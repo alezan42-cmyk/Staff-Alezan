@@ -17,7 +17,7 @@ Il n’y a pas de compte personnel ni d’adresse e-mail du fondateur codés dan
 
 ## Aperçu beta immédiat (sans compte ni configuration)
 
-Ouvre le fichier `preview.html` dans un navigateur (double-clic). Cette maquette interactive fonctionne avant la création de Supabase et Cloudflare : tu peux naviguer dans le tableau de bord, les TODO, les rôles, les récurrences, l’agenda et la rubrique Drive. Elle enregistre les essais uniquement dans le stockage local de ce navigateur. Les pièces jointes sont simulées : aucun fichier n’est envoyé vers Google Drive depuis cette démo. Pour voir la version connectée, il faudra ensuite configurer les services et déployer.
+Le site connecté se lance en local avec `npm install`, puis `npm run dev`. Les comptes, tâches, rôles, scouts et événements sont alors lus et enregistrés dans Supabase. L’adresse locale `http://localhost:5173` ne rend pas le site public et ne nécessite pas Cloudflare.
 
 ## Configuration locale
 
@@ -48,9 +48,9 @@ Les variables `VITE_*` sont publiques dans le navigateur. N’y mets jamais une 
 
 1. Crée le projet dans le compte/organisation qui doit le posséder à long terme.
 2. Exécute `supabase/schema.sql` dans le SQL Editor. Il crée les tables, les règles RLS et la table de paramètres partagés. Il ne contient pas les données propres à une troupe.
-3. Pour initialiser Alezan, exécute ensuite `supabase/seed_alezan.sql`. Ne lance pas ce fichier pour une autre troupe. L’import apporte les 8 membres et les 17 tâches observés dans la feuille actuelle; les numéros de téléphone ne sont pas importés.
-4. Dans **Authentication → Users**, invite les chefs. L’inscription publique est désactivée par conception.
-5. Chaque nouvel utilisateur reçoit le rôle `member` et ne peut pas lire les données du staff. Pour autoriser un chef, après son invitation, exécute (remplace l’adresse) :
+3. Pour initialiser Alezan, exécute ensuite `supabase/seed_alezan.sql`. Ne lance pas ce fichier pour une autre troupe. L’import apporte les 8 fiches de roster et les 17 tâches observées dans la feuille actuelle; les numéros de téléphone ne sont pas importés. Il ne crée aucun compte ni profil de connexion. Les profils de connexion apparaissent uniquement lorsqu’un compte est créé dans Auth.
+4. Pour créer un compte depuis l’application, active **Authentication → Sign In / Providers → Allow new users to sign up**. L’écran de connexion propose alors **Créer un compte**. Le déclencheur SQL crée automatiquement une ligne `profiles` au statut `member`; ce statut n’accorde aucun accès aux données du staff.
+5. Après inscription et confirmation de l’adresse si elle est demandée, un chef autorisé peut passer ce compte au statut chef depuis le SQL Editor (remplace l’adresse) :
 
 ```sql
 update public.profiles set role = 'chef' where id = (
@@ -58,7 +58,7 @@ update public.profiles set role = 'chef' where id = (
 );
 ```
 
-Après sa première connexion, le chef ouvre **Mon profil**, associe son compte à sa fiche staff et coche les rôles qu’il occupe pour la saison courante. Le lien compte ↔ membre est conservé dans `profiles.staff_member_id`; les rôles cochés sont enregistrés dans `role_assignments` pour la saison affichée.
+Après son autorisation et sa connexion, le chef ouvre **Mon profil**, associe son compte à sa fiche staff et coche les rôles qu’il occupe pour la saison courante. Le lien compte ↔ membre est conservé dans `profiles.staff_member_id`; les rôles cochés sont enregistrés dans `role_assignments` pour la saison affichée. Les comptes non autorisés restent sur un écran d’attente.
 
 ## Créer Supabase avant Cloudflare
 
@@ -75,6 +75,8 @@ Transfère les ressources dans leurs services respectifs plutôt que de changer 
 Le site remplace la feuille : tâches, événements, scouts, rôles et affectations sont conservés dans Supabase. La vue TODO suit l’équipe, les responsables, l’urgence, l’échéance, le lieu et l’avancement.
 
 Les rôles sont indépendants des personnes et leurs affectations sont plusieurs-à-plusieurs, comme la colonne de rôles du tableau : une personne peut avoir plusieurs rôles et un rôle peut avoir plusieurs responsables. Au début de chaque saison, réaffecte les personnes dans **Rôles**. Crée ensuite dans **Récurrences** un modèle annuel associé à un rôle, puis génère les tâches de la saison : le site attribue chaque nouvelle tâche aux personnes actuellement liées à ce rôle et évite les doublons. Les tâches déjà créées restent dans l’historique de leur saison.
+
+Les descriptions de rôles documentées s’appuient sur le carnet de bord Alezan 2026-2027. Elles s’affichent dans **Rôles** et dans le panneau des tâches liées au rôle. Les rôles sans description dans le carnet restent à compléter par le staff.
 
 Chaque tâche dispose d’un **Panneau** accessible depuis la liste TODO par les chefs connectés. Il contient la description, le lien et le nom du fichier Drive, des TODO regroupés par mois (avec état et description) et un fil de notes horodatées avec leur auteur. Les TODO mensuels et les notes sont stockés dans `task_monthly_todos` et `task_notes`, liés à la ligne `tasks` correspondante.
 
@@ -116,5 +118,5 @@ Les fichiers envoyés sont détenus par le compte Google qui autorise et effectu
 - `src/main.js` : interface, accès Supabase et espace Drive.
 - `styles.css` : présentation responsive.
 - `supabase/schema.sql` : schéma générique, sécurité RLS, rôles saisonniers et paramètres de staff.
-- `preview.html` : aperçu local interactif, utilisable avant toute configuration cloud.
+- `index.html`, `src/main.js`, `styles.css` : application web connectée à Supabase.
 - `supabase/seed_alezan.sql` : exemple d’import Alezan, à ne pas utiliser tel quel par une autre troupe.
