@@ -78,3 +78,26 @@ on conflict (source_key) do update set
 update public.tasks t set role_id = r.id
 from public.staff_roles r
 where t.role_id is null and lower(trim(t.team)) = lower(trim(r.name));
+update public.tasks set season='2026-2027' where source_key like 'alezan-task-%';
+
+-- Modèles récurrents repris de l’onglet « Tâches » du classeur Alezan.
+insert into public.staff_roles (name) values ('Staff') on conflict (name) do nothing;
+insert into public.task_templates (source_key, title, role_id, due_month, due_day, schedule_hint, priority)
+select v.source_key, v.title, r.id, v.due_month, v.due_day, v.schedule_hint, 'normal'
+from (values
+  ('alezan-template-01','T-shirt orange 24h','Vêtements',2,1,'Début février'),
+  ('alezan-template-02','Vêtement de staff','Vêtements',null,null,null),
+  ('alezan-template-03','Vêtement de vélo (+form)','Vêtements',null,null,null),
+  ('alezan-template-04','Pré-Inscription 24h','24h',10,1,'Début octobre'),
+  ('alezan-template-05','Listing 24h','24h',10,1,'Octobre'),
+  ('alezan-template-06','Contacter les pio pour vente','24h',10,1,'Début octobre'),
+  ('alezan-template-07','Inscription 24h','24h',11,1,'Début novembre'),
+  ('alezan-template-08','Organiser réunion staff fin février','24h',2,15,'Mi-février'),
+  ('alezan-template-09','Groupe Whatsapp 4e','Staff',9,1,'Septembre'),
+  ('alezan-template-10','Canal Whatsapp','Staff',9,1,'Septembre'),
+  ('alezan-template-11','Malle Intendance : nettoyage + checklist','Intendance',6,1,'Juin - avant le camp')
+) as v(source_key,title,role_name,due_month,due_day,schedule_hint)
+join public.staff_roles r on r.name=v.role_name
+on conflict (source_key) do update set title=excluded.title, role_id=excluded.role_id,
+  due_month=excluded.due_month, due_day=excluded.due_day, schedule_hint=excluded.schedule_hint,
+  active=true;
