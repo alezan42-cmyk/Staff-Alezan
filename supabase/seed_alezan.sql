@@ -14,6 +14,22 @@ on conflict (source_key) do update set
   task_urgent=excluded.task_urgent, task_todo=excluded.task_todo,
   task_doing=excluded.task_doing, task_done=excluded.task_done;
 
+-- Convert the CSV role lists to reusable role records and 2026-2027 assignments.
+insert into public.staff_roles (name)
+select distinct trim(role_name)
+from public.staff_members m
+cross join lateral unnest(string_to_array(coalesce(m.roles,''), ',')) as roles(role_name)
+where m.source_key like 'alezan-member-%' and trim(role_name) <> ''
+on conflict (name) do nothing;
+
+insert into public.role_assignments (role_id, staff_member_id, season)
+select r.id, m.id, '2026-2027'
+from public.staff_members m
+cross join lateral unnest(string_to_array(coalesce(m.roles,''), ',')) as roles(role_name)
+join public.staff_roles r on r.name = trim(role_name)
+where m.source_key like 'alezan-member-%' and trim(role_name) <> ''
+on conflict (role_id, staff_member_id, season) do nothing;
+
 insert into public.tasks
   (source_key, title, team, assignee, status, priority, due_date, work_location, progress_note, source_link, created_at, completed_at)
 values
