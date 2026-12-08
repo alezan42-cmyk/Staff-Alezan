@@ -58,6 +58,12 @@ update public.profiles set role = 'chef' where id = (
 );
 ```
 
+Après sa première connexion, le chef ouvre **Mon profil**, associe son compte à sa fiche staff et coche les rôles qu’il occupe pour la saison courante. Le lien compte ↔ membre est conservé dans `profiles.staff_member_id`; les rôles cochés sont enregistrés dans `role_assignments` pour la saison affichée.
+
+## Créer Supabase avant Cloudflare
+
+Tu peux créer Supabase et initialiser les tables sans avoir encore le domaine Cloudflare. Pour essayer l’application en local, lance `npm run dev`, puis dans **Authentication → URL Configuration** utilise `http://localhost:5173` comme **Site URL** et autorise `http://localhost:5173/**` dans les URL de redirection. Après le déploiement Cloudflare, remplace la Site URL par le domaine final et ajoute les domaines Cloudflare de production et de prévisualisation aux URL autorisées. Supabase utilise ces réglages pour les retours des courriels d’invitation, de confirmation et de réinitialisation.
+
 Les opérations sur les données sont vérifiées par RLS côté Supabase. L’interface seule ne constitue pas la protection.
 
 ### Changer l’adresse propriétaire
