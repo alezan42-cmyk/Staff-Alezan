@@ -1,51 +1,97 @@
-# Alezan Staff
+# Staff Portal
 
-Base d’un portail privé pour les chefs : tableau de bord, suivi TODO, liste scout et calendrier.
+Portail web réutilisable pour une équipe scoute : tâches, calendrier, suivi des scouts et espace de fichiers Google Drive. L’application est conçue pour être clonée par une autre troupe et reliée à ses propres services.
 
-## Données de départ
+## Changer le nom ou reprendre le projet
 
-Le fichier « TODO Alezan 26-27 - Staff.csv » sert de référence pour les colonnes d’état des tâches et les informations de l’équipe. Il donne des totaux par chef, pas les intitulés individuels des tâches. Le SQL importe les noms, totems, patrouilles, rôles et compteurs disponibles; il ne fabrique pas de tâches détaillées et n’importe pas les numéros de téléphone. Le CSV original reste inchangé.
+Le nom affiché, la saison, l’adresse de Supabase et les identifiants Google sont des réglages, pas des valeurs liées au compte de l’auteur du dépôt. Pour une nouvelle troupe :
 
-## Ce qu’il te faut
+1. Utilise **Use this template** sur GitHub si le dépôt est configuré comme modèle, ou crée un fork/clone dans le compte GitHub de la troupe.
+2. Crée un projet Supabase et un projet Pages Cloudflare appartenant à la troupe.
+3. Configure les variables d’environnement décrites ci-dessous avec les identifiants de ses projets.
+4. Exécute `supabase/schema.sql` dans le SQL Editor de son Supabase, puis importe ses propres données avec un fichier SQL séparé. `supabase/seed_alezan.sql` est uniquement l’exemple de données Alezan.
+5. Configure ses comptes chefs, son dossier Google Drive et ses URL de connexion.
+6. Change `VITE_STAFF_NAME` et `VITE_SEASON`. Le nom de l’onglet du navigateur reprend automatiquement le nom du staff.
 
-- Un compte GitHub ayant accès au dépôt privé Staff-Alezan.
-- Un compte Cloudflare avec accès à Pages.
-- Un compte Supabase et un nouveau projet Supabase (région proche de la Belgique conseillée).
-- Node.js 20 ou plus récent pour développer sur ton ordinateur.
-- L’URL du projet Supabase et sa clé publishable (ou ancienne clé anon). La clé service_role ne doit jamais être utilisée dans le site.
+Il n’y a pas de compte personnel ni d’adresse e-mail du fondateur codés dans l’application. Le dépôt GitHub, le projet Supabase et le projet Cloudflare sont trois ressources séparées : pour transférer le projet à l’adresse de l’Alezan, transfère le dépôt à son compte/organisation GitHub, ajoute son compte comme propriétaire/admin de l’organisation Supabase et Cloudflare, puis reconnecte Pages au dépôt. Dans Supabase, invite d’abord le nouveau chef, donne-lui le rôle chef, vérifie sa connexion, puis retire l’ancien administrateur. Les comptes d’authentification sont rattachés à des utilisateurs, pas à l’adresse du créateur du site.
+
+## Configuration locale
+
+Prérequis : Node.js 20+.
+
+```sh
+npm install
+cp .env.example .env.local
+npm run dev
+```
+
+Renseigne `.env.local` avant de te connecter :
+
+| Variable | Obligatoire | Valeur |
+| --- | --- | --- |
+| `VITE_SUPABASE_URL` | Oui | URL du projet Supabase |
+| `VITE_SUPABASE_ANON_KEY` | Oui | Clé publishable (ou ancienne clé `anon`) |
+| `VITE_STAFF_NAME` | Non | Nom affiché, par exemple `Alezan` |
+| `VITE_SEASON` | Non | Saison, par exemple `2026-2027` |
+| `VITE_GOOGLE_CLIENT_ID` | Pour Drive | ID OAuth de l’application Web Google |
+| `VITE_GOOGLE_API_KEY` | Pour Drive | Clé API limitée à Picker et Drive API |
+| `VITE_GOOGLE_APP_ID` | Pour Drive | Numéro du projet Google Cloud |
+| `VITE_GOOGLE_DRIVE_FOLDER_ID` | Non | ID d’un dossier Drive déjà sélectionné/configuré |
+
+Les variables `VITE_*` sont publiques dans le navigateur. N’y mets jamais une clé privée, un secret OAuth client, une clé Supabase `service_role` ou un jeton de rafraîchissement.
 
 ## Préparer Supabase
 
-1. Crée un projet Supabase et garde son URL et sa clé publishable sous la main.
-2. Dans SQL Editor, exécute le fichier supabase/schema.sql du dépôt. Il crée les tables, les règles d’accès et importe les membres et compteurs du CSV.
-3. Invite les chefs dans Authentication → Users. La création publique de comptes n’est pas prévue.
-4. Chaque nouveau profil a par défaut le rôle member et ne peut pas consulter les données. Pour accorder l’accès chef après l’invitation, lance cette requête en remplaçant l’adresse :
+1. Crée le projet dans le compte/organisation qui doit le posséder à long terme.
+2. Exécute `supabase/schema.sql` dans le SQL Editor. Il crée les tables, les règles RLS et la table de paramètres partagés. Il ne contient pas les données propres à une troupe.
+3. Pour initialiser Alezan, exécute ensuite `supabase/seed_alezan.sql`. Ne lance pas ce fichier pour une autre troupe. L’import apporte les 8 membres et les 17 tâches observés dans la feuille actuelle; les numéros de téléphone ne sont pas importés.
+4. Dans **Authentication → Users**, invite les chefs. L’inscription publique est désactivée par conception.
+5. Chaque nouvel utilisateur reçoit le rôle `member` et ne peut pas lire les données du staff. Pour autoriser un chef, après son invitation, exécute (remplace l’adresse) :
 
-    update public.profiles set role = 'chef' where id = (select id from auth.users where email = 'adresse@exemple.be');
+```sql
+update public.profiles set role = 'chef' where id = (
+  select id from auth.users where email = 'chef@exemple.be'
+);
+```
 
-Les règles RLS de la base imposent le rôle chef côté serveur. La clé publishable/anon est prévue pour le navigateur; la sécurité repose sur ces règles et les mots de passe des comptes chefs.
+Les opérations sur les données sont vérifiées par RLS côté Supabase. L’interface seule ne constitue pas la protection.
 
-## Lancer sur ton ordinateur
+### Changer l’adresse propriétaire
 
-1. Clone le dépôt, puis place-toi dans son dossier.
-2. Lance npm install.
-3. Copie .env.example vers .env.local et renseigne VITE_SUPABASE_URL et VITE_SUPABASE_ANON_KEY.
-4. Lance npm run dev et ouvre l’adresse locale indiquée par Vite.
+Transfère les ressources dans leurs services respectifs plutôt que de changer les adresses dans le code : GitHub permet de transférer le dépôt à un autre compte/organisation; Supabase et Cloudflare permettent d’ajouter des administrateurs et de déplacer le projet vers la bonne organisation selon les accès disponibles. Avant de retirer l’ancien compte, vérifie que le nouveau compte peut déployer le site, gérer les variables, inviter un chef et modifier la base. Garde au moins deux administrateurs de confiance.
 
-## Mise en ligne sur Cloudflare Pages
+## Tâches et calendrier
 
-1. Dans Cloudflare, ouvre Workers & Pages → Create → Pages → Connect to Git et choisis Gauthierbdlt/Staff-Alezan.
-2. Configure le preset Vite, la commande de build npm run build et le dossier de sortie dist.
-3. Dans les variables d’environnement du projet Pages, ajoute VITE_SUPABASE_URL et VITE_SUPABASE_ANON_KEY pour la production et les aperçus de branche.
-4. Après le premier déploiement, copie le domaine Pages fourni par Cloudflare dans Supabase → Authentication → URL Configuration : règle le Site URL sur le domaine de production et ajoute les domaines de production et de prévisualisation à Redirect URLs.
-5. Redéploie le site. Les prochains push sur GitHub déclencheront automatiquement un nouveau déploiement.
+Le site remplace la feuille de calcul : les tâches et événements créés/modifiés dans le site sont enregistrés directement dans Supabase. La vue TODO prend en charge équipe, responsable(s), urgence, échéance, lieu, progression et lien. L’import Alezan est dans `supabase/seed_alezan.sql` pour faciliter la transition; une fois les données importées et vérifiées, le tableur peut être archivé. Le seed utilise une clé stable et peut être relancé sans doubler les lignes.
 
-Les variables VITE_* sont intégrées au code navigateur lors de la compilation; elles ne doivent contenir que l’URL et la clé publishable/anon, jamais de secret serveur.
+## Google Drive
 
-## Périmètre actuel
+La rubrique **Google Drive** permet de choisir le dossier partagé, rechercher parmi les fichiers de ce dossier et y envoyer des pièces jointes. Le dossier sélectionné est enregistré dans `app_settings` pour tous les chefs. Chaque chef autorise son propre compte Google; ce compte doit déjà avoir accès au dossier partagé.
 
-- Seuls les comptes dont le rôle Supabase vaut chef peuvent consulter et modifier le contenu.
-- TODO : créer une tâche, filtrer par état ou responsable, marquer terminée.
-- Scouts : créer une piste, mettre à jour statut et notes.
-- Calendrier : consulter les événements mensuels et en ajouter.
-- Les événements sont à la journée pour cette première version.
+Pour activer l’intégration pour une troupe :
+
+1. Crée un projet Google Cloud appartenant à l’organisation de la troupe.
+2. Active **Google Drive API** et **Google Picker API**.
+3. Configure l’écran de consentement OAuth et crée un identifiant **OAuth client ID → Web application**. Ajoute le domaine Cloudflare de production et le domaine de prévisualisation aux origines JavaScript autorisées.
+4. Crée une clé API limitée à Google Picker API et Google Drive API; autorise `docs.google.com` et les domaines Cloudflare dans les restrictions HTTP de la clé.
+5. Dans Cloudflare Pages, renseigne `VITE_GOOGLE_CLIENT_ID`, `VITE_GOOGLE_API_KEY` et `VITE_GOOGLE_APP_ID`, puis redéploie.
+6. Dans le site, connecte-toi comme chef, ouvre **Google Drive → Choisir le dossier**, autorise le compte Google et sélectionne le dossier partagé de la troupe.
+
+L’application demande la portée `drive.file`, qui donne un accès limité aux fichiers choisis/utilisés avec l’application. Le Picker permet de sélectionner un dossier; selon les droits Google Drive du compte, les fichiers enfants peuvent nécessiter que le dossier ou les fichiers soient explicitement accessibles à l’application. Si la liste du dossier reste vide, partage les documents concernés avec le compte Google utilisé et réessaie. Pour chercher arbitrairement dans tout un Drive, il faudrait demander une portée Drive plus large et faire vérifier l’application Google; ce n’est pas le mode retenu.
+
+Les fichiers envoyés sont détenus par le compte Google qui autorise et effectue l’envoi. Pour conserver l’accès lors d’un changement d’adresse, utilise un Drive partagé appartenant à l’organisation, et assure-toi que chaque chef autorisé a accès à ce Drive avant d’uploader.
+
+## Déploiement Cloudflare Pages
+
+1. Dans Cloudflare **Workers & Pages → Create → Pages → Connect to Git**, connecte le dépôt de la troupe.
+2. Choisis Vite; commande `npm run build`; dossier de sortie `dist`.
+3. Ajoute toutes les variables `VITE_*` requises dans les environnements Production et Preview. Les variables doivent être définies avant chaque compilation.
+4. Dans Supabase **Authentication → URL Configuration**, définis le domaine Pages de production comme **Site URL**, puis ajoute les URL de production et de prévisualisation dans **Redirect URLs**.
+5. Déploie. Les prochains commits sur la branche principale déclenchent un nouveau déploiement.
+
+## Structure
+
+- `src/main.js` : interface, accès Supabase et espace Drive.
+- `styles.css` : présentation responsive.
+- `supabase/schema.sql` : schéma générique, sécurité RLS et paramètres de staff.
+- `supabase/seed_alezan.sql` : exemple d’import Alezan, à ne pas utiliser tel quel par une autre troupe.
