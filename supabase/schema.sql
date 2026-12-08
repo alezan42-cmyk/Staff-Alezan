@@ -45,6 +45,8 @@ create table if not exists public.staff_members (
   task_done integer not null default 0,
   created_at timestamptz not null default now()
 );
+alter table public.profiles add column if not exists staff_member_id uuid references public.staff_members(id) on delete set null;
+create unique index if not exists profiles_staff_member_id_unique on public.profiles(staff_member_id) where staff_member_id is not null;
 create table if not exists public.staff_roles (
   id uuid primary key default gen_random_uuid(),
   name text not null unique,
