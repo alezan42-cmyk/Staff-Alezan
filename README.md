@@ -68,13 +68,17 @@ Transfère les ressources dans leurs services respectifs plutôt que de changer 
 
 Le site remplace la feuille : tâches, événements, scouts, rôles et affectations sont conservés dans Supabase. La vue TODO suit l’équipe, les responsables, l’urgence, l’échéance, le lieu et l’avancement.
 
-Les rôles sont indépendants des personnes. Au début de chaque saison, attribue chaque rôle à un membre dans **Rôles**. Crée ensuite dans **Récurrences** un modèle annuel associé à un rôle, puis génère les tâches de la saison : le site attribue chaque nouvelle tâche à la personne actuellement responsable de ce rôle et évite les doublons. Les tâches déjà créées restent dans l’historique de leur saison.
+Les rôles sont indépendants des personnes et leurs affectations sont plusieurs-à-plusieurs, comme la colonne de rôles du tableau : une personne peut avoir plusieurs rôles et un rôle peut avoir plusieurs responsables. Au début de chaque saison, réaffecte les personnes dans **Rôles**. Crée ensuite dans **Récurrences** un modèle annuel associé à un rôle, puis génère les tâches de la saison : le site attribue chaque nouvelle tâche aux personnes actuellement liées à ce rôle et évite les doublons. Les tâches déjà créées restent dans l’historique de leur saison.
+
+L’onglet **Équipe** reprend les colonnes du CSV disponible : prénom, totem, contact, patrouille(s), rôles, tâches urgentes, à faire, en cours, terminées, total et avancement. « Urgente » est un indicateur qui peut se superposer à « à faire » ou « en cours »; le pourcentage d’une ligne correspond aux tâches finies sur le total de ses tâches. Une tâche partagée apparaît dans le suivi de chacun de ses responsables. Le tableau source contient aussi la ligne « TOUT le monde » pour les tâches du staff; la moyenne affichée reprend les membres et cette ligne. Les contacts ne sont pas inclus dans le seed d’exemple afin de ne pas publier de numéros personnels dans le code.
 
 L’agenda permet de préciser la date et les heures, le lieu ou lien de visioconférence, les chefs responsables, les notes et le lien vers un document Drive (ordre du jour, compte rendu, etc.). Le seed Alezan facilite la transition; vérifie les données importées avant d’archiver le tableur.
 
 ## Google Drive
 
 La rubrique **Google Drive** permet de choisir le dossier partagé, rechercher parmi les fichiers de ce dossier et y envoyer des pièces jointes. Le dossier sélectionné est enregistré dans `app_settings` pour tous les chefs. Chaque chef autorise son propre compte Google; ce compte doit déjà avoir accès au dossier partagé.
+
+Les nouveaux fichiers envoyés sont renommés automatiquement selon le format `AAAA-MM-JJ_NomDuStaff_NomDuFichier.ext` (accents et espaces normalisés), pour faciliter le tri et les recherches. Le fichier d’origine sur l’ordinateur n’est pas renommé.
 
 Pour activer l’intégration pour une troupe :
 
