@@ -15,6 +15,10 @@ Le nom affiché, la saison, l’adresse de Supabase et les identifiants Google s
 
 Il n’y a pas de compte personnel ni d’adresse e-mail du fondateur codés dans l’application. Le dépôt GitHub, le projet Supabase et le projet Cloudflare sont trois ressources séparées : pour transférer le projet à l’adresse de l’Alezan, transfère le dépôt à son compte/organisation GitHub, ajoute son compte comme propriétaire/admin de l’organisation Supabase et Cloudflare, puis reconnecte Pages au dépôt. Dans Supabase, invite d’abord le nouveau chef, donne-lui le rôle chef, vérifie sa connexion, puis retire l’ancien administrateur. Les comptes d’authentification sont rattachés à des utilisateurs, pas à l’adresse du créateur du site.
 
+## Aperçu beta immédiat (sans compte ni configuration)
+
+Ouvre le fichier `preview.html` dans un navigateur (double-clic). Cette maquette interactive fonctionne avant la création de Supabase et Cloudflare : tu peux naviguer dans le tableau de bord, les TODO, les rôles, les récurrences, l’agenda et la rubrique Drive. Elle enregistre les essais uniquement dans le stockage local de ce navigateur. Les pièces jointes sont simulées : aucun fichier n’est envoyé vers Google Drive depuis cette démo. Pour voir la version connectée, il faudra ensuite configurer les services et déployer.
+
 ## Configuration locale
 
 Prérequis : Node.js 20+.
@@ -60,9 +64,13 @@ Les opérations sur les données sont vérifiées par RLS côté Supabase. L’i
 
 Transfère les ressources dans leurs services respectifs plutôt que de changer les adresses dans le code : GitHub permet de transférer le dépôt à un autre compte/organisation; Supabase et Cloudflare permettent d’ajouter des administrateurs et de déplacer le projet vers la bonne organisation selon les accès disponibles. Avant de retirer l’ancien compte, vérifie que le nouveau compte peut déployer le site, gérer les variables, inviter un chef et modifier la base. Garde au moins deux administrateurs de confiance.
 
-## Tâches et calendrier
+## Tâches, rôles et calendrier
 
-Le site remplace la feuille de calcul : les tâches et événements créés/modifiés dans le site sont enregistrés directement dans Supabase. La vue TODO prend en charge équipe, responsable(s), urgence, échéance, lieu, progression et lien. L’import Alezan est dans `supabase/seed_alezan.sql` pour faciliter la transition; une fois les données importées et vérifiées, le tableur peut être archivé. Le seed utilise une clé stable et peut être relancé sans doubler les lignes.
+Le site remplace la feuille : tâches, événements, scouts, rôles et affectations sont conservés dans Supabase. La vue TODO suit l’équipe, les responsables, l’urgence, l’échéance, le lieu et l’avancement.
+
+Les rôles sont indépendants des personnes. Au début de chaque saison, attribue chaque rôle à un membre dans **Rôles**. Crée ensuite dans **Récurrences** un modèle annuel associé à un rôle, puis génère les tâches de la saison : le site attribue chaque nouvelle tâche à la personne actuellement responsable de ce rôle et évite les doublons. Les tâches déjà créées restent dans l’historique de leur saison.
+
+L’agenda permet de préciser la date et les heures, le lieu ou lien de visioconférence, les chefs responsables, les notes et le lien vers un document Drive (ordre du jour, compte rendu, etc.). Le seed Alezan facilite la transition; vérifie les données importées avant d’archiver le tableur.
 
 ## Google Drive
 
@@ -76,6 +84,8 @@ Pour activer l’intégration pour une troupe :
 4. Crée une clé API limitée à Google Picker API et Google Drive API; autorise `docs.google.com` et les domaines Cloudflare dans les restrictions HTTP de la clé.
 5. Dans Cloudflare Pages, renseigne `VITE_GOOGLE_CLIENT_ID`, `VITE_GOOGLE_API_KEY` et `VITE_GOOGLE_APP_ID`, puis redéploie.
 6. Dans le site, connecte-toi comme chef, ouvre **Google Drive → Choisir le dossier**, autorise le compte Google et sélectionne le dossier partagé de la troupe.
+
+Le projet Google Cloud peut être créé sans frais. Pour les appels REST Drive utilisés par cette application, Google annonce un niveau Standard gratuit avec quotas; il n’est pas nécessaire de souscrire à l’essai Cloud pour commencer. Les quotas et règles peuvent évoluer, donc vérifie la console avant une utilisation importante. L’essai général Cloud est distinct : nouveaux clients éligibles, 300 $ de crédit pendant 90 jours, sans facturation durant l’essai; il peut demander un moyen de paiement pour vérification. La création du projet Cloud ne veut pas dire que tu dois activer des services payants.
 
 L’application demande la portée `drive.file`, qui donne un accès limité aux fichiers choisis/utilisés avec l’application. Le Picker permet de sélectionner un dossier; selon les droits Google Drive du compte, les fichiers enfants peuvent nécessiter que le dossier ou les fichiers soient explicitement accessibles à l’application. Si la liste du dossier reste vide, partage les documents concernés avec le compte Google utilisé et réessaie. Pour chercher arbitrairement dans tout un Drive, il faudrait demander une portée Drive plus large et faire vérifier l’application Google; ce n’est pas le mode retenu.
 
@@ -93,5 +103,6 @@ Les fichiers envoyés sont détenus par le compte Google qui autorise et effectu
 
 - `src/main.js` : interface, accès Supabase et espace Drive.
 - `styles.css` : présentation responsive.
-- `supabase/schema.sql` : schéma générique, sécurité RLS et paramètres de staff.
+- `supabase/schema.sql` : schéma générique, sécurité RLS, rôles saisonniers et paramètres de staff.
+- `preview.html` : aperçu local interactif, utilisable avant toute configuration cloud.
 - `supabase/seed_alezan.sql` : exemple d’import Alezan, à ne pas utiliser tel quel par une autre troupe.

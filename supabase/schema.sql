@@ -44,6 +44,20 @@ create table if not exists public.staff_members (
   task_done integer not null default 0,
   created_at timestamptz not null default now()
 );
+create table if not exists public.staff_roles (
+  id uuid primary key default gen_random_uuid(),
+  name text not null unique,
+  description text,
+  created_at timestamptz not null default now()
+);
+create table if not exists public.role_assignments (
+  id uuid primary key default gen_random_uuid(),
+  role_id uuid not null references public.staff_roles(id) on delete cascade,
+  staff_member_id uuid not null references public.staff_members(id) on delete cascade,
+  season text not null,
+  created_at timestamptz not null default now(),
+  unique(role_id, staff_member_id, season)
+);
 create table if not exists public.tasks (
   id uuid primary key default gen_random_uuid(),
   source_key text unique,
@@ -56,10 +70,29 @@ create table if not exists public.tasks (
   work_location text,
   progress_note text,
   source_link text,
+  role_id uuid references public.staff_roles(id) on delete set null,
+  recurring_template_id uuid,
+  recurring_season text,
+  recurring_assignee_id uuid references public.staff_members(id) on delete set null,
   completed_at timestamptz,
   created_by uuid references auth.users(id) on delete set null,
   created_at timestamptz not null default now()
 );
+create table if not exists public.task_templates (
+  id uuid primary key default gen_random_uuid(),
+  title text not null,
+  team text,
+  role_id uuid not null references public.staff_roles(id) on delete restrict,
+  priority text not null default 'normal' check (priority in ('normal','urgent')),
+  due_month integer check (due_month between 1 and 12),
+  due_day integer check (due_day between 1 and 31),
+  active boolean not null default true,
+  created_by uuid references auth.users(id) on delete set null,
+  created_at timestamptz not null default now()
+);
+create unique index if not exists tasks_recurring_instance_unique
+on public.tasks (recurring_template_id, recurring_season, recurring_assignee_id)
+where recurring_template_id is not null;
 create table if not exists public.scout_lists (
   id uuid primary key default gen_random_uuid(),
   name text not null,
@@ -73,8 +106,13 @@ create table if not exists public.calendar_events (
   id uuid primary key default gen_random_uuid(),
   title text not null,
   starts_at date not null,
+  starts_time time,
+  ends_time time,
   location text,
   notes text,
+  file_name text,
+  file_url text,
+  responsible_names text[] not null default '{}',
   created_by uuid references auth.users(id) on delete set null,
   created_at timestamptz not null default now()
 );
@@ -87,7 +125,10 @@ create table if not exists public.app_settings (
 
 alter table public.profiles enable row level security;
 alter table public.staff_members enable row level security;
+alter table public.staff_roles enable row level security;
+alter table public.role_assignments enable row level security;
 alter table public.tasks enable row level security;
+alter table public.task_templates enable row level security;
 alter table public.scout_lists enable row level security;
 alter table public.calendar_events enable row level security;
 alter table public.app_settings enable row level security;
@@ -98,12 +139,12 @@ drop policy if exists "Chefs can manage profiles" on public.profiles;
 create policy "Chefs can manage profiles" on public.profiles for all to authenticated using (private.is_chef()) with check (private.is_chef());
 
 do $$ declare t text; begin
-  foreach t in array array['staff_members','tasks','scout_lists','calendar_events','app_settings'] loop
+  foreach t in array array['staff_members','staff_roles','role_assignments','tasks','task_templates','scout_lists','calendar_events','app_settings'] loop
     execute format('drop policy if exists "Chefs only" on public.%I',t);
     execute format('create policy "Chefs only" on public.%I for all to authenticated using (private.is_chef()) with check (private.is_chef())',t);
   end loop;
 end $$;
 
 grant usage on schema public to authenticated;
-grant select, insert, update, delete on public.profiles, public.staff_members, public.tasks, public.scout_lists, public.calendar_events, public.app_settings to authenticated;
+grant select, insert, update, delete on public.profiles, public.staff_members, public.staff_roles, public.role_assignments, public.tasks, public.task_templates, public.scout_lists, public.calendar_events, public.app_settings to authenticated;
 
