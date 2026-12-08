@@ -63,6 +63,7 @@ create table if not exists public.tasks (
   id uuid primary key default gen_random_uuid(),
   source_key text unique,
   title text not null,
+  description text,
   team text,
   assignee text,
   status text not null default 'todo' check (status in ('todo','doing','done')),
@@ -71,6 +72,8 @@ create table if not exists public.tasks (
   work_location text,
   progress_note text,
   source_link text,
+  drive_file_url text,
+  drive_file_name text,
   role_id uuid references public.staff_roles(id) on delete set null,
   recurring_template_id uuid,
   recurring_season text,
@@ -79,6 +82,30 @@ create table if not exists public.tasks (
   created_by uuid references auth.users(id) on delete set null,
   created_at timestamptz not null default now()
 );
+alter table public.tasks add column if not exists description text;
+alter table public.tasks add column if not exists drive_file_url text;
+alter table public.tasks add column if not exists drive_file_name text;
+create table if not exists public.task_monthly_todos (
+  id uuid primary key default gen_random_uuid(),
+  task_id uuid not null references public.tasks(id) on delete cascade,
+  month integer not null check (month between 1 and 12),
+  title text not null,
+  description text,
+  completed boolean not null default false,
+  position integer not null default 0,
+  created_by uuid references auth.users(id) on delete set null,
+  created_at timestamptz not null default now(),
+  completed_at timestamptz
+);
+create index if not exists task_monthly_todos_task_month_idx on public.task_monthly_todos(task_id, month, position);
+create table if not exists public.task_notes (
+  id uuid primary key default gen_random_uuid(),
+  task_id uuid not null references public.tasks(id) on delete cascade,
+  author_id uuid not null references public.profiles(id) on delete restrict,
+  body text not null check (char_length(trim(body)) between 1 and 5000),
+  created_at timestamptz not null default now()
+);
+create index if not exists task_notes_task_created_idx on public.task_notes(task_id, created_at desc);
 create table if not exists public.task_templates (
   id uuid primary key default gen_random_uuid(),
   title text not null,
@@ -129,6 +156,8 @@ alter table public.staff_members enable row level security;
 alter table public.staff_roles enable row level security;
 alter table public.role_assignments enable row level security;
 alter table public.tasks enable row level security;
+alter table public.task_monthly_todos enable row level security;
+alter table public.task_notes enable row level security;
 alter table public.task_templates enable row level security;
 alter table public.scout_lists enable row level security;
 alter table public.calendar_events enable row level security;
@@ -140,12 +169,18 @@ drop policy if exists "Chefs can manage profiles" on public.profiles;
 create policy "Chefs can manage profiles" on public.profiles for all to authenticated using (private.is_chef()) with check (private.is_chef());
 
 do $$ declare t text; begin
-  foreach t in array array['staff_members','staff_roles','role_assignments','tasks','task_templates','scout_lists','calendar_events','app_settings'] loop
+  foreach t in array array['staff_members','staff_roles','role_assignments','tasks','task_monthly_todos','task_templates','scout_lists','calendar_events','app_settings'] loop
     execute format('drop policy if exists "Chefs only" on public.%I',t);
     execute format('create policy "Chefs only" on public.%I for all to authenticated using (private.is_chef()) with check (private.is_chef())',t);
   end loop;
 end $$;
 
+drop policy if exists "Chefs can read task notes" on public.task_notes;
+create policy "Chefs can read task notes" on public.task_notes for select to authenticated using (private.is_chef());
+drop policy if exists "Chefs can add task notes" on public.task_notes;
+create policy "Chefs can add task notes" on public.task_notes for insert to authenticated with check (private.is_chef() and author_id = (select auth.uid()));
+
 grant usage on schema public to authenticated;
-grant select, insert, update, delete on public.profiles, public.staff_members, public.staff_roles, public.role_assignments, public.tasks, public.task_templates, public.scout_lists, public.calendar_events, public.app_settings to authenticated;
+grant select, insert, update, delete on public.profiles, public.staff_members, public.staff_roles, public.role_assignments, public.tasks, public.task_monthly_todos, public.task_templates, public.scout_lists, public.calendar_events, public.app_settings to authenticated;
+grant select, insert on public.task_notes to authenticated;
 
