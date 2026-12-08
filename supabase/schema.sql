@@ -36,6 +36,7 @@ create table if not exists public.staff_members (
   source_key text unique,
   name text not null,
   totem text,
+  contact text,
   patrols text[] not null default '{}',
   roles text,
   task_urgent integer not null default 0,
