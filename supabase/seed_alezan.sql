@@ -22,24 +22,6 @@ cross join lateral unnest(string_to_array(coalesce(m.roles,''), ',')) as roles(r
 where m.source_key like 'alezan-member-%' and trim(role_name) <> ''
 on conflict (name) do nothing;
 
--- Descriptions de référence tirées de « Carnet de bord Alezan 26-27 ».
-insert into public.staff_roles (name, description) values
-('Centrale - Matos','Gestion de la centrale et rangement. Les responsables préparent le matériel nécessaire aux réunions. Le carnet conseille de confier ce rôle à une personne véhiculée et habitant à proximité.'),
-('Intendance','Suivi des goûters préparés par les patrouilles, rappel hebdomadaire et intendance des hikes et du camp.'),
-('Pharmacie - infirmerie','Garder la pharmacie en ordre et approvisionnée; être la personne de référence en cas de visite à l’hôpital ou de besoin médical.'),
-('Logistique','Réserver les transports et les lieux pour les activités, hikes et camps; prévoir le camion pour les 24h vélo et le camp, ainsi que les perches et les cordes.'),
-('Communication','Gérer la boîte mail de la troupe, les annonces et les relations avec les parents.'),
-('Photos','Gérer l’appareil photo, le rapporter à certaines réunions, organiser le Drive photos et être responsable des dias.'),
-('24h','Organiser les 24h vélo : planning, réservations, matériel nécessaire et révision des vélos.'),
-('24h vélo','Organiser les 24h vélo : planning, réservations, matériel nécessaire et révision des vélos.'),
-('Vêtements','Concevoir et commander les vêtements du staff suffisamment tôt; gérer le t-shirt orange des 24h vélo et les vêtements du camp.'),
-('Calendrier','Organiser la vente des calendriers scouts.'),
-('Trésorerie','Gérer le budget du staff et des patrouilles, rappeler les budgets aux scouts en début d’année et suivre leurs dépenses.'),
-('Présence','Noter les présences et absences, et sensibiliser à l’importance d’être présent aux réunions en vue du camp.'),
-('Réseau sociaux','Gérer Instagram et Facebook : rappels des réunions et publications de teasing.'),
-('Scribe','Prendre les notes pendant les réunions et les partager ensuite.')
-on conflict (name) do update set description=excluded.description;
-
 insert into public.role_assignments (role_id, staff_member_id, season)
 select r.id, m.id, '2026-2027'
 from public.staff_members m
@@ -73,8 +55,3 @@ on conflict (source_key) do update set
   priority=excluded.priority, due_date=excluded.due_date, work_location=excluded.work_location,
   progress_note=excluded.progress_note, source_link=excluded.source_link,
   created_at=excluded.created_at, completed_at=excluded.completed_at;
-
--- Relie les tâches importées au rôle équivalent lorsqu’il existe.
-update public.tasks t set role_id = r.id
-from public.staff_roles r
-where t.role_id is null and lower(trim(t.team)) = lower(trim(r.name));
