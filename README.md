@@ -58,7 +58,7 @@ update public.profiles set role = 'chef' where id = (
 );
 ```
 
-Après son autorisation et sa connexion, le chef ouvre **Mon profil**, associe son compte à sa fiche staff et coche les rôles qu’il occupe pour la saison courante. Le lien compte ↔ membre est conservé dans `profiles.staff_member_id`; les rôles cochés sont enregistrés dans `role_assignments` pour la saison affichée. Les comptes non autorisés restent sur un écran d’attente.
+Après son autorisation et sa connexion, le chef ouvre **Mon profil**, associe son compte à une fiche staff (ou en crée une), indique les saisons auxquelles il participe — saison actuelle et prochaine — puis coche ses rôles pour chacune. Seuls les membres qui ont choisi la saison actuelle apparaissent dans l’équipe et dans **Mes rôles**. S’il retire la saison actuelle de son profil, ses rôles de cette saison sont retirés; l’historique des saisons passées est conservé. Le lien compte ↔ fiche staff est conservé dans `profiles.staff_member_id`, les années dans `staff_seasons`, et les rôles dans `role_assignments`.
 
 ## Créer Supabase avant Cloudflare
 
@@ -74,9 +74,9 @@ Transfère les ressources dans leurs services respectifs plutôt que de changer 
 
 Le site remplace la feuille : tâches, événements, scouts, rôles et affectations sont conservés dans Supabase. La vue TODO suit l’équipe, les responsables, l’urgence, l’échéance, le lieu et l’avancement.
 
-Les rôles sont indépendants des personnes et leurs affectations sont plusieurs-à-plusieurs, comme la colonne de rôles du tableau : une personne peut avoir plusieurs rôles et un rôle peut avoir plusieurs responsables. Au début de chaque saison, réaffecte les personnes dans **Rôles**. Crée ensuite dans **Récurrences** un modèle annuel associé à un rôle, puis génère les tâches de la saison : le site attribue chaque nouvelle tâche aux personnes actuellement liées à ce rôle et évite les doublons. Les tâches déjà créées restent dans l’historique de leur saison.
+Les rôles sont indépendants des personnes et leurs affectations sont plusieurs-à-plusieurs, comme la colonne de rôles du tableau : une personne peut avoir plusieurs rôles et un rôle peut avoir plusieurs responsables. Les chefs s’inscrivent aux rôles dans **Mon profil**. Le menu déroulant **Mes rôles** n’affiche que les rôles choisis par les membres actifs de la saison. Chaque rôle ouvre son espace avec les activités, le lien Drive, les documents et les notes de la saison. Crée ensuite dans **Récurrences** un modèle annuel associé à un rôle, puis génère les tâches de la saison : le site attribue chaque nouvelle tâche aux personnes actuellement liées à ce rôle et évite les doublons. Les tâches déjà créées restent dans l’historique de leur saison.
 
-Les descriptions de rôles documentées s’appuient sur le carnet de bord Alezan 2026-2027. Elles s’affichent dans **Rôles** et dans le panneau des tâches liées au rôle. Les rôles sans description dans le carnet restent à compléter par le staff.
+Les descriptions de rôles documentées s’appuient sur le carnet de bord Alezan 2026-2027. Elles s’affichent dans les espaces de rôle et dans les panneaux des tâches liées au rôle. Les rôles sans description dans le carnet restent à compléter par le staff.
 
 Chaque tâche dispose d’un **Panneau** accessible depuis la liste TODO par les chefs connectés. Il contient la description, le lien et le nom du fichier Drive, des TODO regroupés par mois (avec état et description) et un fil de notes horodatées avec leur auteur. Les TODO mensuels et les notes sont stockés dans `task_monthly_todos` et `task_notes`, liés à la ligne `tasks` correspondante.
 
@@ -86,7 +86,7 @@ L’agenda permet de préciser la date et les heures, le lieu ou lien de visioco
 
 ## Google Drive
 
-La rubrique **Google Drive** permet de choisir le dossier partagé, rechercher parmi les fichiers de ce dossier et y envoyer des pièces jointes. Le dossier sélectionné est enregistré dans `app_settings` pour tous les chefs. Chaque chef autorise son propre compte Google; ce compte doit déjà avoir accès au dossier partagé.
+L’onglet **Documents** regroupe la recherche et les dépôts Google Drive ainsi qu’un registre Supabase pour classer les documents par catégorie, saison et rôle. On peut aussi y ajouter des liens Drive existants. Les uploads depuis le site sont ajoutés automatiquement au registre. Le dossier sélectionné est enregistré dans `app_settings` pour tous les chefs. Chaque chef autorise son propre compte Google; ce compte doit déjà avoir accès au dossier partagé.
 
 Les nouveaux fichiers envoyés sont renommés automatiquement selon le format `AAAA-MM-JJ_NomDuStaff_NomDuFichier.ext` (accents et espaces normalisés), pour faciliter le tri et les recherches. Le fichier d’origine sur l’ordinateur n’est pas renommé.
 
@@ -97,7 +97,7 @@ Pour activer l’intégration pour une troupe :
 3. Configure l’écran de consentement OAuth et crée un identifiant **OAuth client ID → Web application**. Ajoute le domaine Cloudflare de production et le domaine de prévisualisation aux origines JavaScript autorisées.
 4. Crée une clé API limitée à Google Picker API et Google Drive API; autorise `docs.google.com` et les domaines Cloudflare dans les restrictions HTTP de la clé.
 5. Dans Cloudflare Pages, renseigne `VITE_GOOGLE_CLIENT_ID`, `VITE_GOOGLE_API_KEY` et `VITE_GOOGLE_APP_ID`, puis redéploie.
-6. Dans le site, connecte-toi comme chef, ouvre **Google Drive → Choisir le dossier**, autorise le compte Google et sélectionne le dossier partagé de la troupe.
+6. Dans le site, connecte-toi comme chef, ouvre **Documents → Choisir le dossier**, autorise le compte Google et sélectionne le dossier partagé de la troupe.
 
 Le projet Google Cloud peut être créé sans frais. Pour les appels REST Drive utilisés par cette application, Google annonce un niveau Standard gratuit avec quotas; il n’est pas nécessaire de souscrire à l’essai Cloud pour commencer. Les quotas et règles peuvent évoluer, donc vérifie la console avant une utilisation importante. L’essai général Cloud est distinct : nouveaux clients éligibles, 300 $ de crédit pendant 90 jours, sans facturation durant l’essai; il peut demander un moyen de paiement pour vérification. La création du projet Cloud ne veut pas dire que tu dois activer des services payants.
 
@@ -117,6 +117,7 @@ Les fichiers envoyés sont détenus par le compte Google qui autorise et effectu
 
 - `src/main.js` : interface, accès Supabase et espace Drive.
 - `styles.css` : présentation responsive.
-- `supabase/schema.sql` : schéma générique, sécurité RLS, rôles saisonniers et paramètres de staff.
+- `supabase/schema.sql` : schéma générique, sécurité RLS, saisons, rôles, documents et paramètres de staff.
+- `supabase/migrations/20261209_staff_seasons_roles_documents.sql` puis `supabase/migrations/20261210_staff_wide_templates.sql` : à exécuter dans cet ordre sur une base Alezan déjà initialisée; ces évolutions conservent les tâches et ajoutent les espaces par rôle, les saisons, le registre Documents et les modèles annuels du classeur.
 - `index.html`, `src/main.js`, `styles.css` : application web connectée à Supabase.
 - `supabase/seed_alezan.sql` : exemple d’import Alezan, à ne pas utiliser tel quel par une autre troupe.

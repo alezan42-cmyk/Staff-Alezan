@@ -61,6 +61,35 @@ create table if not exists public.role_assignments (
   created_at timestamptz not null default now(),
   unique(role_id, staff_member_id, season)
 );
+create table if not exists public.staff_seasons (
+  staff_member_id uuid not null references public.staff_members(id) on delete cascade,
+  season text not null,
+  joined_at timestamptz not null default now(),
+  primary key(staff_member_id, season)
+);
+create table if not exists public.role_workspaces (
+  id uuid primary key default gen_random_uuid(),
+  role_id uuid not null references public.staff_roles(id) on delete cascade,
+  season text not null,
+  drive_url text,
+  drive_folder_id text,
+  updated_by uuid references auth.users(id) on delete set null,
+  updated_at timestamptz not null default now(),
+  unique(role_id, season)
+);
+create table if not exists public.role_notes (
+  id uuid primary key default gen_random_uuid(),
+  role_id uuid not null references public.staff_roles(id) on delete cascade,
+  season text not null,
+  author_id uuid not null references public.profiles(id) on delete restrict,
+  body text not null check (char_length(trim(body)) between 1 and 5000),
+  created_at timestamptz not null default now()
+);
+create index if not exists role_notes_role_created_idx on public.role_notes(role_id, season, created_at desc);
+drop policy if exists "Chefs can read role notes" on public.role_notes;
+create policy "Chefs can read role notes" on public.role_notes for select to authenticated using (private.is_chef());
+drop policy if exists "Chefs can add role notes" on public.role_notes;
+create policy "Chefs can add role notes" on public.role_notes for insert to authenticated with check (private.is_chef() and author_id = (select auth.uid()));
 create table if not exists public.tasks (
   id uuid primary key default gen_random_uuid(),
   source_key text unique,
@@ -79,6 +108,7 @@ create table if not exists public.tasks (
   role_id uuid references public.staff_roles(id) on delete set null,
   recurring_template_id uuid,
   recurring_season text,
+  season text,
   recurring_assignee_id uuid references public.staff_members(id) on delete set null,
   completed_at timestamptz,
   created_by uuid references auth.users(id) on delete set null,
@@ -87,6 +117,7 @@ create table if not exists public.tasks (
 alter table public.tasks add column if not exists description text;
 alter table public.tasks add column if not exists drive_file_url text;
 alter table public.tasks add column if not exists drive_file_name text;
+alter table public.tasks add column if not exists season text;
 create table if not exists public.task_monthly_todos (
   id uuid primary key default gen_random_uuid(),
   task_id uuid not null references public.tasks(id) on delete cascade,
@@ -110,16 +141,21 @@ create table if not exists public.task_notes (
 create index if not exists task_notes_task_created_idx on public.task_notes(task_id, created_at desc);
 create table if not exists public.task_templates (
   id uuid primary key default gen_random_uuid(),
+  source_key text,
   title text not null,
   team text,
   role_id uuid not null references public.staff_roles(id) on delete restrict,
   priority text not null default 'normal' check (priority in ('normal','urgent')),
   due_month integer check (due_month between 1 and 12),
   due_day integer check (due_day between 1 and 31),
+  schedule_hint text,
   active boolean not null default true,
   created_by uuid references auth.users(id) on delete set null,
   created_at timestamptz not null default now()
 );
+alter table public.task_templates add column if not exists source_key text;
+alter table public.task_templates add column if not exists schedule_hint text;
+create unique index if not exists task_templates_source_key_unique on public.task_templates(source_key);
 create unique index if not exists tasks_recurring_instance_unique
 on public.tasks (recurring_template_id, recurring_season, recurring_assignee_id)
 where recurring_template_id is not null;
@@ -152,11 +188,31 @@ create table if not exists public.app_settings (
   updated_at timestamptz not null default now(),
   updated_by uuid references auth.users(id) on delete set null
 );
+create table if not exists public.staff_documents (
+  id uuid primary key default gen_random_uuid(),
+  title text not null,
+  category text not null default 'Autre',
+  season text,
+  role_id uuid references public.staff_roles(id) on delete set null,
+  task_id uuid references public.tasks(id) on delete set null,
+  file_name text,
+  drive_file_id text unique,
+  file_url text not null,
+  description text,
+  created_by uuid references auth.users(id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists staff_documents_role_season_idx on public.staff_documents(role_id, season);
 
 alter table public.profiles enable row level security;
 alter table public.staff_members enable row level security;
 alter table public.staff_roles enable row level security;
 alter table public.role_assignments enable row level security;
+alter table public.staff_seasons enable row level security;
+alter table public.role_workspaces enable row level security;
+alter table public.role_notes enable row level security;
+alter table public.staff_documents enable row level security;
 alter table public.tasks enable row level security;
 alter table public.task_monthly_todos enable row level security;
 alter table public.task_notes enable row level security;
@@ -171,7 +227,7 @@ drop policy if exists "Chefs can manage profiles" on public.profiles;
 create policy "Chefs can manage profiles" on public.profiles for all to authenticated using (private.is_chef()) with check (private.is_chef());
 
 do $$ declare t text; begin
-  foreach t in array array['staff_members','staff_roles','role_assignments','tasks','task_monthly_todos','task_templates','scout_lists','calendar_events','app_settings'] loop
+  foreach t in array array['staff_members','staff_roles','role_assignments','staff_seasons','role_workspaces','staff_documents','tasks','task_monthly_todos','task_templates','scout_lists','calendar_events','app_settings'] loop
     execute format('drop policy if exists "Chefs only" on public.%I',t);
     execute format('create policy "Chefs only" on public.%I for all to authenticated using (private.is_chef()) with check (private.is_chef())',t);
   end loop;
@@ -183,6 +239,7 @@ drop policy if exists "Chefs can add task notes" on public.task_notes;
 create policy "Chefs can add task notes" on public.task_notes for insert to authenticated with check (private.is_chef() and author_id = (select auth.uid()));
 
 grant usage on schema public to authenticated;
-grant select, insert, update, delete on public.profiles, public.staff_members, public.staff_roles, public.role_assignments, public.tasks, public.task_monthly_todos, public.task_templates, public.scout_lists, public.calendar_events, public.app_settings to authenticated;
+grant select, insert, update, delete on public.profiles, public.staff_members, public.staff_roles, public.role_assignments, public.staff_seasons, public.role_workspaces, public.staff_documents, public.tasks, public.task_monthly_todos, public.task_templates, public.scout_lists, public.calendar_events, public.app_settings to authenticated;
+grant select, insert on public.role_notes to authenticated;
 grant select, insert on public.task_notes to authenticated;
 
