@@ -125,3 +125,17 @@ Les fichiers envoyés sont détenus par le compte Google qui autorise et effectu
 - `src/components/` et `src/lib/` : éléments communs et utilitaires CSV / XLSX, calendrier ICS et HTML.
 - `index.html`, `src/main.js`, `styles.css` : structure, orchestration de l’application et présentation responsive.
 - `supabase/seed_alezan.sql` : exemple d’import Alezan, à ne pas utiliser tel quel par une autre troupe.
+
+
+## Changements récents
+
+- Le calendrier affiche les événements avec horaires, lieu, responsables et lien de fichier; export iCalendar (.ics) conservé.
+- Les promotions des scouts gardent une trace par lot et peuvent être annulées. La progression reconnait Eclai-1 → Eclai-2 → Eclai-3 → Eclai-4 → Pio1, puis Pio1 → Pio2.
+- Les fiches scouts ont un téléphone propre et deux contacts parents. Le listing Patrouilles peut être filtré, exporté en XLSX ou imprimé en PDF filtré.
+- Les chefs de patrouille sont affectés par saison depuis le profil.
+- Les notes de rôle peuvent être éditées, supprimées et déplacées. Les rôles peuvent être renommés ou supprimés (archivés pour préserver l’historique). « 24h vélo » a été fusionné dans « 24h ».
+- Une entrée du registre scout dans Documents peut pointer vers une fiche de scout dans Patrouilles.
+
+### Migration Supabase
+
+La migration `20261213_roster_roles_notes.sql` a été appliquée au projet Alezan. Pour un autre staff ou un autre projet Supabase, exécute `supabase/schema.sql` dans l’éditeur SQL. La migration ajoute les colonnes de contacts, l’historique des promotions, l’affectation des chefs de patrouille par saison, la gestion des notes et l’archivage des rôles. Elle corrige également la promotion importée par erreur depuis `Listing Troupe + Pios + Chefs 2027.xlsx` pour l’instance Alezan.
