@@ -2,7 +2,7 @@ import { taskSectionTabs } from '../components/task-section-tabs.js';
 import { esc } from '../lib/escape-html.js';
 
 export function todoPage({ members, taskRows }) {
-  return `${taskSectionTabs('TODO')}<section class="card"><div class="list-head"><div><h2>TODO du staff</h2><p class="subheading" style="margin-top:5px">Une tâche, une équipe et/ou plusieurs personnes, un état partagé.</p></div><button class="button" id="add-task">+ Nouvelle tâche</button></div><div class="filters"><select id="task-filter"><option value="all">Tous les états</option><option value="todo">À faire</option><option value="doing">En cours</option><option value="done">Terminée</option></select><select id="person-filter"><option value="all">Toute l’équipe</option>${members.map(m => `<option>${esc(m.name)}</option>`).join('')}</select></div><div id="task-list">${taskRows}</div></section>`;
+  return `${taskSectionTabs('TODO')}<section class="card"><div class="list-head"><div><h2>TODO du staff</h2><p class="subheading" style="margin-top:5px">Une tâche, une équipe et/ou plusieurs personnes, un état partagé.</p></div><button class="button" id="add-task">+ Nouvelle tâche</button></div><div class="filters"><select id="task-filter"><option value="active">À traiter</option><option value="all">Toutes (terminées repliées)</option><option value="todo">À faire</option><option value="doing">En cours</option><option value="done">Terminées</option></select><select id="person-filter"><option value="all">Toute l’équipe</option>${members.map(m => `<option>${esc(m.name)}</option>`).join('')}</select></div><div id="task-list">${taskRows}</div></section>`;
 }
 
 export function recurrencesPage({ templates, season, esc }) {

@@ -84,6 +84,15 @@
 .patrol-tools .scout-table-component .table-wrap{display:block;width:100%;min-width:0;max-width:100%;overflow-x:auto;overscroll-behavior-x:contain}
 .patrol-tools .scout-table{width:max-content;min-width:1220px;max-width:none}
 .document-category-custom[hidden]{display:none}
+/* Finished tasks stay available in a compact, closed archive. */
+.completed-task-list{margin-top:16px;border:1px solid var(--line);border-radius:12px;background:#fafbf9;overflow:hidden}
+.completed-task-list>summary{display:flex;align-items:center;gap:9px;padding:12px 14px;color:#52645b;font-size:13px;font-weight:700;cursor:pointer;list-style:none}
+.completed-task-list>summary::-webkit-details-marker{display:none}
+.completed-task-list>summary:before{content:'›';font-size:20px;line-height:12px;transition:transform .15s ease}
+.completed-task-list[open]>summary:before{transform:rotate(90deg)}
+.completed-task-list>summary span{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 6px;border-radius:20px;background:#e8eee6;color:#5d6e63;font-size:11px}
+.completed-task-items{padding:0 14px 10px;border-top:1px solid var(--line)}
+.completed-task-items .task-row{opacity:.82}
 /* Phone app navigation: keep the three frequent destinations within thumb reach. */
 .mobile-dock{display:none}
 @media(max-width:700px){
