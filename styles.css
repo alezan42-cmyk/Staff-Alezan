@@ -33,11 +33,6 @@
 .task-row .row-main{flex:1 1 48%;min-width:190px;}
 .task-row .badge{margin-left:auto;}
 .task-row>.button{flex:0 0 auto;}
-.patrol-board{width:100%;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));}
-.patrol-card{min-width:0;width:100%;}
-.patrol-card li>span{flex:1 1 auto;min-width:0;overflow-wrap:anywhere;}
-.patrol-card li>.page-actions{flex:0 0 auto;}
-.patrol-card .patrol-scout-details{display:grid;gap:3px;margin-top:6px;overflow-wrap:anywhere;}
 .settings-role-list .member-row{align-items:flex-start;flex-wrap:wrap;}
 .settings-role-list .member-row>.row-main{flex:1 1 220px;min-width:0;}
 .settings-role-list .member-row>.page-actions{flex:1 1 100%;justify-content:flex-end;}
@@ -47,7 +42,7 @@
 .icon-button:hover,.icon-button:focus-visible{background:#f1f5ed;outline:2px solid #c5d774;}
 .role-description-editor[hidden]{display:none;}
 .recipe-import-notice:empty{display:none;}
-@media(max-width:650px){.modal-backdrop{padding:8px}.modal{max-height:calc(100dvh - 16px);padding:18px}.task-row{gap:8px}.task-row .row-main{flex-basis:100%;order:1}.task-row>.badge{order:2;margin-left:0}.task-row>.button{order:3}.settings-role-list .member-row>.page-actions{justify-content:flex-start}.patrol-card li{align-items:flex-start}.patrol-card li>.page-actions .button{white-space:nowrap}}
+@media(max-width:650px){.modal-backdrop{padding:8px}.modal{max-height:calc(100dvh - 16px);padding:18px}.task-row{gap:8px}.task-row .row-main{flex-basis:100%;order:1}.task-row>.badge{order:2;margin-left:0}.task-row>.button{order:3}.settings-role-list .member-row>.page-actions{justify-content:flex-start}}
 
 #recipe-import-notice:empty{display:none}
 
@@ -58,19 +53,4 @@
 .announcement-board{margin:-7px 0 22px;padding:18px;border:1px solid var(--line);border-radius:16px;background:#fff}.announcement-board-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}.announcement-board-head h2{margin:4px 0 0;color:var(--green);font:700 18px Manrope}.announcement-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:10px}.announcement-card{padding:14px 16px;border-radius:12px;border-left:5px solid var(--announcement-color);background:var(--announcement-bg);min-width:0}.announcement-card h3{margin:0;color:var(--green);font:700 15px Manrope}.announcement-card p{margin:8px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55;font-size:13px}.announcement-card-head{display:flex;align-items:center;justify-content:space-between;gap:10px}.announcement-card .page-actions{flex-wrap:nowrap}.announcement-empty{margin:0;color:var(--muted);font-size:13px}.announcement-green{--announcement-color:#6f943c;--announcement-bg:#f1f6e8}.announcement-blue{--announcement-color:#397ba4;--announcement-bg:#edf4fa}.announcement-yellow{--announcement-color:#d1a42c;--announcement-bg:#fff8df}.announcement-pink{--announcement-color:#b76585;--announcement-bg:#faeef3}.announcement-coral{--announcement-color:#d36b51;--announcement-bg:#fff0eb}.announcement-purple{--announcement-color:#8065a8;--announcement-bg:#f3eef9}
 /* Role assignment matrix */
 .role-matrix-scroll{max-width:100%;overflow:auto;border:1px solid var(--line);border-radius:12px}.role-matrix{width:max-content;min-width:100%;border-collapse:separate;border-spacing:0}.role-matrix th,.role-matrix td{padding:10px 12px;border-bottom:1px solid var(--line);border-right:1px solid var(--line);text-align:center;min-width:86px}.role-matrix thead th{position:sticky;top:0;background:#f7f9f7;z-index:2}.role-matrix thead th:first-child,.role-matrix tbody th{position:sticky;left:0;z-index:3;background:#f7f9f7;text-align:left;min-width:190px}.role-matrix tbody th{background:white;font-size:12px;white-space:nowrap}.role-matrix-heading{display:grid;gap:8px;justify-items:center;min-width:120px}.role-matrix-heading>strong{font-size:12px;white-space:normal}.role-matrix-heading .page-actions{justify-content:center}.role-matrix-heading .button{font-size:10px;padding:6px 8px}.role-matrix-check{display:grid;place-items:center;cursor:pointer}.role-matrix-check input{width:18px;height:18px;accent-color:#537a3d;cursor:pointer}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
-/* Patrol summary: title, section and count have stable rows. */
-.patrol-summary{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto;align-items:center;gap:4px 12px}.patrol-title{grid-column:1;grid-row:1}.patrol-count{grid-column:1;grid-row:2;font-size:12px;line-height:1.4;white-space:nowrap}.patrol-summary:after{display:none}.patrol-toggle{grid-column:2;grid-row:1/3;justify-self:center;color:var(--patrol-color);font-size:22px;line-height:1}.patrol-card[open] .patrol-toggle{transform:rotate(180deg)}
 @media(max-width:650px){.announcement-board{padding:14px}.announcement-card-head{align-items:flex-start;flex-direction:column}.announcement-card .page-actions{width:auto}.role-matrix thead th:first-child,.role-matrix tbody th{min-width:145px}.role-matrix th,.role-matrix td{padding:8px}.role-matrix-heading{min-width:100px}}
-
-
-/* Restore the earlier always-visible patrol cards. */
-.patrol-tools .patrol-board{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px;align-items:start}
-.patrol-tools .patrol-board>.patrol-card{display:block;min-width:0;padding:0;border:1px solid var(--line,#dce5df);border-top:4px solid var(--patrol-color,#89958d);border-radius:16px;background:#fff;box-shadow:0 6px 20px rgba(27,54,43,.05);overflow:hidden}
-.patrol-tools .patrol-board>.patrol-card>header{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px;align-items:center;padding:12px 12px 10px;background:color-mix(in srgb,var(--patrol-color) 10%,white)}
-.patrol-tools .patrol-board>.patrol-card>header .patrol-title{display:grid;gap:4px;min-width:0}
-.patrol-tools .patrol-board>.patrol-card>header .patrol-title h3{margin:0;color:var(--green);font:700 16px Manrope;overflow-wrap:anywhere}
-.patrol-tools .patrol-board>.patrol-card>header .patrol-title small{font-size:10px;color:var(--muted)}
-.patrol-tools .patrol-board>.patrol-card>header .patrol-count{font-size:11px;color:var(--muted);white-space:nowrap}
-.patrol-tools .patrol-board>.patrol-card>header .page-actions{display:flex;grid-column:1/-1;justify-content:flex-end;flex-wrap:wrap}
-.patrol-tools .patrol-board>.patrol-card .patrol-leader{margin:0}
-@media(max-width:720px){.patrol-tools .patrol-board{grid-template-columns:minmax(0,1fr)}}
