@@ -82,3 +82,50 @@
 .patrol-tools .scout-listing,.patrol-tools .scout-table-component{width:100%;min-width:0;max-width:100%;overflow:hidden}
 .patrol-tools .scout-table-component .table-wrap{display:block;width:100%;min-width:0;max-width:100%;overflow-x:auto;overscroll-behavior-x:contain}
 .patrol-tools .scout-table{width:max-content;min-width:1220px;max-width:none}
+.document-category-custom[hidden]{display:none}
+@media(max-width:700px){
+  .topbar{height:auto;min-height:64px;gap:8px;padding:10px 14px}
+  .topbar-start{flex:1;gap:10px}
+  .brand{gap:8px;font-size:16px}
+  .brand small{display:none}
+  .main-shell{padding:20px 14px 38px}
+  .nav{gap:2px;margin:17px -14px 16px;padding:0 14px;scrollbar-width:none;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch}
+  .nav::-webkit-scrollbar{display:none}
+  .nav button,.nav-dropdown>summary{min-height:44px;padding:10px 12px;scroll-snap-align:start}
+  .nav-dropdown[open] .nav-menu{position:fixed;left:14px;right:14px;top:auto;bottom:14px;min-width:0;max-height:65dvh;border-radius:14px}
+  .nav-menu button{min-height:44px}
+  .card{padding:16px;border-radius:14px}
+  .list-head{align-items:flex-start;flex-wrap:wrap;gap:10px}
+  .list-head>.page-actions,.card-title>.page-actions{width:100%;justify-content:flex-start}
+  .page-actions{width:100%;flex-wrap:wrap;justify-content:flex-start}
+  .page-actions .button{min-height:42px}
+  .form-grid{grid-template-columns:minmax(0,1fr);gap:10px}
+  .form-grid .wide{grid-column:auto}
+  .form-grid label{min-width:0}
+  .form-grid .field,.form-grid select,.form-grid textarea{min-width:0}
+  .filters{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+  .filters select,.filters .field{max-width:none;width:100%}
+  .role-page-heading{flex-direction:column;gap:12px}
+  .role-owners{width:100%;min-width:0}
+  .role-page-grid,.grid.two,.two{grid-template-columns:minmax(0,1fr)}
+  .calendar-scroll{width:100%;overflow-x:auto;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
+  .calendar{min-width:600px}
+  .event-row{align-items:flex-start;flex-wrap:wrap}
+  .event-row .row-main{flex:1 1 calc(100% - 80px)}
+  .table-wrap{max-width:100%;overflow-x:auto;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
+  .modal-backdrop{padding:8px;align-items:flex-start}
+  .modal{width:100%;max-width:560px;max-height:calc(100dvh - 16px);padding:18px}
+}
+@media(max-width:420px){
+  .topbar{padding:9px 11px}
+  .main-shell{padding:16px 10px 32px}
+  .nav{margin-right:-10px;margin-left:-10px;padding-right:10px;padding-left:10px}
+  .card{padding:14px}
+  .heading{font-size:28px}
+  .month-head{gap:6px}
+  .month-head strong{min-width:110px;font-size:14px}
+  .calendar{min-width:560px}
+  .login-wrap{padding:14px}
+  .login-card{padding:22px}
+  .role-documents>.card-title .page-actions .button{flex:1 1 100%}
+}
