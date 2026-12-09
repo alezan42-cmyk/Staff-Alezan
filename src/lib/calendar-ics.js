@@ -30,12 +30,12 @@ export function buildCalendarIcs(events, calendarName = 'Calendrier du staff') {
   ];
   for (const event of events) {
     const start = event.starts_time || null;
-    let endDate = event.starts_at;
+    let endDate = event.ends_at || event.starts_at;
     let end = event.ends_time || (start ? `${String((Number(start.slice(0, 2)) + 1) % 24).padStart(2, '0')}:${start.slice(3, 5)}` : null);
-    if (start && end && minutesOfDay(end) <= minutesOfDay(start)) endDate = nextDate(event.starts_at);
+    if (start && end && endDate === event.starts_at && minutesOfDay(end) <= minutesOfDay(start)) endDate = nextDate(event.starts_at);
     lines.push('BEGIN:VEVENT', `UID:${event.id}@staff-portal`, `DTSTAMP:${new Date().toISOString().replaceAll('-', '').replaceAll(':', '').replace(/\.\d{3}/, '')}`,
       eventDateTime(event.starts_at, start),
-      start ? `DTEND:${compactDate(endDate)}T${compactTime(end)}` : `DTEND;VALUE=DATE:${compactDate(nextDate(event.starts_at))}`,
+      start ? `DTEND:${compactDate(endDate)}T${compactTime(end)}` : `DTEND;VALUE=DATE:${compactDate(nextDate(endDate))}`,
       `SUMMARY:${icsEscape(event.title)}`);
     if (event.location) lines.push(`LOCATION:${icsEscape(event.location)}`);
     const details = [event.notes, event.responsible_names?.length ? `Responsables : ${event.responsible_names.join(', ')}` : '', event.file_url ? `${event.file_name || 'Document lié'} : ${event.file_url}` : ''].filter(Boolean).join('\n');

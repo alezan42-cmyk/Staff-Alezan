@@ -217,6 +217,8 @@ create table if not exists public.calendar_events (
   id uuid primary key default gen_random_uuid(),
   title text not null,
   starts_at date not null,
+  ends_at date,
+  constraint calendar_events_valid_date_range check (ends_at is null or ends_at >= starts_at),
   starts_time time,
   ends_time time,
   all_day boolean not null default false,
