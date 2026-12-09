@@ -35,7 +35,7 @@ Renseigne `.env.local` avant de te connecter : la valeur `YOUR_PROJECT` est un e
 | --- | --- | --- |
 | `VITE_SUPABASE_URL` | Oui | URL du projet Supabase |
 | `VITE_SUPABASE_ANON_KEY` | Oui | Clé publishable (ou ancienne clé `anon`) |
-| `VITE_STAFF_NAME` | Non | Nom affiché, par exemple `Alezan` |
+| `VITE_STAFF_NAME` | Non | Nom affiché; par défaut `Alezan Staff` |
 | `VITE_SEASON` | Non | Saison, par exemple `2026-2027` |
 | `VITE_GOOGLE_CLIENT_ID` | Pour Drive | ID OAuth de l’application Web Google |
 | `VITE_GOOGLE_API_KEY` | Pour Drive | Clé API limitée à Picker et Drive API |
