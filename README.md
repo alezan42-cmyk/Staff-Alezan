@@ -200,3 +200,10 @@ select id from auth.users
 where lower(email) = lower('baudeletgauthier@gmail.com')
 on conflict (user_id) do nothing;
 ```
+
+
+### Rôles en matrice et annonces
+
+L’onglet Paramètres présente les rôles en colonnes et les membres actifs de la saison en lignes. Coche une case pour ajouter ou retirer immédiatement cette affectation.
+
+Les annonces de l’accueil sont partagées avec le staff connecté; elles peuvent être créées, modifiées et supprimées, avec une couleur choisie parmi six teintes. Sur une base Supabase existante, applique `supabase/migrations/20261219_announcements.sql` avant de recharger l’application. Pour une nouvelle base, `supabase/schema.sql` contient déjà cette table et ses règles RLS.
