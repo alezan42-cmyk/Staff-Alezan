@@ -24,7 +24,7 @@ import { downloadCalendarIcs } from './lib/calendar-ics.js';
 const config = {
   url: import.meta.env.VITE_SUPABASE_URL || '',
   key: import.meta.env.VITE_SUPABASE_ANON_KEY || '',
-  staffName: import.meta.env.VITE_STAFF_NAME || 'Mon staff',
+  staffName: import.meta.env.VITE_STAFF_NAME || 'Alezan Staff',
   season: import.meta.env.VITE_SEASON || '',
   googleClientId: import.meta.env.VITE_GOOGLE_CLIENT_ID || '',
   googleApiKey: import.meta.env.VITE_GOOGLE_API_KEY || '',
