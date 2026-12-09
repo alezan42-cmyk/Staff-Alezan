@@ -57,3 +57,22 @@
 /* Role assignment matrix */
 .role-matrix-scroll{max-width:100%;overflow:auto;border:1px solid var(--line);border-radius:12px}.role-matrix{width:max-content;min-width:100%;border-collapse:separate;border-spacing:0}.role-matrix th,.role-matrix td{padding:10px 12px;border-bottom:1px solid var(--line);border-right:1px solid var(--line);text-align:center;min-width:86px}.role-matrix thead th{position:sticky;top:0;background:#f7f9f7;z-index:2}.role-matrix thead th:first-child,.role-matrix tbody th{position:sticky;left:0;z-index:3;background:#f7f9f7;text-align:left;min-width:190px}.role-matrix tbody th{background:white;font-size:12px;white-space:nowrap}.role-matrix-heading{display:grid;gap:8px;justify-items:center;min-width:120px}.role-matrix-heading>strong{font-size:12px;white-space:normal}.role-matrix-heading .page-actions{justify-content:center}.role-matrix-heading .button{font-size:10px;padding:6px 8px}.role-matrix-check{display:grid;place-items:center;cursor:pointer}.role-matrix-check input{width:18px;height:18px;accent-color:#537a3d;cursor:pointer}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 @media(max-width:650px){.announcement-board{padding:14px}.announcement-card-head{align-items:flex-start;flex-direction:column}.announcement-card .page-actions{width:auto}.role-matrix thead th:first-child,.role-matrix tbody th{min-width:145px}.role-matrix th,.role-matrix td{padding:8px}.role-matrix-heading{min-width:100px}}
+
+/* Keep patrol cards and their controls inside the available width. */
+.patrol-tools,.patrol-board,.patrol-card,.patrol-card-content{min-width:0;max-width:100%;box-sizing:border-box}
+.patrol-board{width:100%;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr))}
+.patrol-summary{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:center;min-width:0}
+.patrol-title{min-width:0;overflow-wrap:anywhere}
+.patrol-count{min-width:0;white-space:normal;overflow-wrap:anywhere;font-size:12px;line-height:1.4}
+.patrol-summary:after{grid-column:2;grid-row:1/3;align-self:center}
+.patrol-card-content{overflow:hidden}
+.patrol-card-content>.page-actions,.patrol-tools>.list-head>.page-actions{display:flex;flex-wrap:wrap;justify-content:flex-start;min-width:0;max-width:100%}
+.patrol-card-content .page-actions .button,.patrol-tools>.list-head .button{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.patrol-card li{min-width:0;align-items:flex-start}
+.patrol-card li>span{min-width:0;flex:1;overflow-wrap:anywhere}
+.patrol-card li>.page-actions{flex:0 0 auto;max-width:100%}
+.patrol-card li small{overflow-wrap:anywhere}
+.patrol-scout-details summary{cursor:pointer;overflow-wrap:anywhere}
+.patrol-tools>.list-head{min-width:0;flex-wrap:wrap}
+.patrol-tools>.list-head>div:first-child{min-width:min(100%,260px);flex:1 1 260px}
+@media(max-width:650px){.patrol-board{grid-template-columns:minmax(0,1fr)}.patrol-summary{padding:14px}.patrol-card-content{padding:0 14px 14px}.patrol-tools>.list-head>.page-actions{width:100%;justify-content:flex-start}.patrol-tools>.list-head .button,.patrol-tools>.list-head .field{max-width:100%}}
