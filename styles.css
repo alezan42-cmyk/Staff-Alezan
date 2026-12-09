@@ -84,6 +84,10 @@
 .patrol-tools .scout-table-component .table-wrap{display:block;width:100%;min-width:0;max-width:100%;overflow-x:auto;overscroll-behavior-x:contain}
 .patrol-tools .scout-table{width:max-content;min-width:1220px;max-width:none}
 .document-category-custom[hidden]{display:none}
+.role-matrix-role-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:225px}
+.role-matrix-role-heading>strong{min-width:0;overflow-wrap:anywhere;text-align:left}
+.role-matrix-role-heading .page-actions{flex-wrap:wrap;justify-content:flex-end}
+.role-matrix-member-heading{min-width:112px;max-width:170px;white-space:normal;overflow-wrap:anywhere;font-size:12px;line-height:1.35}
 /* Finished tasks stay available in a compact, closed archive. */
 .completed-task-list{margin-top:16px;border:1px solid var(--line);border-radius:12px;background:#fafbf9;overflow:hidden}
 .completed-task-list>summary{display:flex;align-items:center;gap:9px;padding:12px 14px;color:#52645b;font-size:13px;font-weight:700;cursor:pointer;list-style:none}
