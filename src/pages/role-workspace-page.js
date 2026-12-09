@@ -2,7 +2,7 @@ import { renderLatexDescription } from '../lib/latex.js';
 
 export function roleWorkspacePage({ role, season, owners, tasks, documents, esc, taskRows, documentRows, canManage = false, canWriteLatex = false }) {
   const latexHelp = canWriteLatex
-    ? '<small>Formules LaTeX : <code>$...$</code> en ligne ou <code>$$...$$</code> sur une ligne séparée. Ex. <code>$E=mc^2$</code>.</small>'
+    ? '<small>Formules LaTeX : <code>$...$</code> en ligne ou <code>$$...$$</code> sur une ligne séparée. Ex. <code>$E=mc^2$</code>. Pour un lien cliquable, colle une URL <code>https://...</code> ou écris <code>\\url{https://...}</code>.</small>'
     : '<small>La rédaction et la modification des formules LaTeX sont réservées au Web developer. Conserve les formules existantes à l’identique.</small>';
   const descriptionEditor = canManage ? `<button type="button" class="icon-button role-description-edit" data-edit-role-description aria-label="Modifier la description du rôle" title="Modifier la description">✎</button><form id="role-description-form" class="role-description-editor" hidden><label for="role-description">Description et responsabilité</label><textarea class="field" id="role-description" name="description" rows="3" maxlength="4000">${esc(role.description || '')}</textarea>${latexHelp}<div class="page-actions"><button class="button secondary small" type="button" data-cancel-role-description>Annuler</button><button class="button small">Enregistrer</button></div></form>` : '';
   const taskActions = canManage ? `<div class="page-actions"><button class="button secondary small" id="add-role-task">+ Tâche ponctuelle</button><button class="button secondary small" id="add-role-template">+ Tâche annuelle</button></div>` : '';

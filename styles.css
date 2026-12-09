@@ -39,6 +39,7 @@
 .role-description{display:block;}
 .role-description-edit{margin-left:7px;vertical-align:middle;}
 .role-description .katex-display{margin:.5em 0;max-width:100%;overflow-x:auto;overflow-y:hidden;padding:.15em 0}
+.role-description a,.role-guidance-description a,.role-summary-description a{color:#245c4e;text-decoration:underline;overflow-wrap:anywhere}
 .role-summary-description{min-width:0;overflow-wrap:anywhere}
 .icon-button{width:30px;height:30px;padding:0;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--green);cursor:pointer;font-size:17px;line-height:1;}
 .icon-button:hover,.icon-button:focus-visible{background:#f1f5ed;outline:2px solid #c5d774;}
