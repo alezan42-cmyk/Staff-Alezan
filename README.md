@@ -173,3 +173,12 @@ Les rôles et leurs responsables se règlent désormais dans **Paramètres**. Le
 Pour une base existante, exécute les migrations dans l’ordre : `20261216_parent_emails_and_recipes.sql`, puis `20261217_calendar_all_day_recipe_categories.sql`. La seconde ajoute l’indicateur de journée entière aux événements et les catégories Petit dej, Diner, Souper, Gouter et 5e bouffe aux recettes. `supabase/schema.sql` intègre le schéma complet pour une nouvelle installation.
 
 Les horaires suggérés sont 14 h–17 h 30 pour une réunion classique et toute la journée pour une grande journée. Le listing scout conserve une mise en page tabulaire pendant l’édition; les pages Documents et Communication proposent aussi filtre et tri par patrouille. Les exports XLSX portent sur les lignes visibles et permettent de choisir les colonnes.
+
+
+### Accès Web developer et gestion des rôles
+
+Sur une base Alezan déjà installée, applique `supabase/migrations/20261218_webdeveloper_role_management.sql` dans le SQL Editor Supabase. Les migrations précédentes de calendrier et de recettes restent déjà en place. Pour une nouvelle base, `supabase/schema.sql` inclut désormais ces droits.
+
+L’accès **Web developer** se donne par SQL à un compte déjà créé. La page affiche les deux commandes à adapter : elles attribuent le statut chef puis ajoutent le compte à `public.web_developers`. Cette table n’accepte aucune attribution depuis le site; seul un administrateur Supabase peut la modifier. Le développeur voit tous les rôles.
+
+Un chef inscrit à un rôle pendant la saison en cours peut modifier sa description/responsabilité et créer des tâches ponctuelles ou annuelles depuis la page du rôle. Il peut aussi gérer les TODO mensuels de ces tâches. Les mêmes actions sont disponibles aux Web developers. Les règles RLS Supabase appliquent les mêmes droits côté base.
