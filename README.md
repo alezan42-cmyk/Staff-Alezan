@@ -149,3 +149,10 @@ La migration `20261213_roster_roles_notes.sql` a été appliquée au projet Alez
 - Les fiches scouts, le registre scout, les fiches des chefs, l’historique annuel, les présences et les e-mails parents ont RLS forcé et des politiques réservées aux comptes chef. Ne jamais utiliser une clé Supabase service role dans le navigateur.
 
 Pour une nouvelle installation Alezan, exécute `supabase/schema.sql`, puis `supabase/seed_alezan.sql`. Pour le projet Alezan déjà en service, les migrations `20261214_settings_history_presence_parents.sql` et `20261215_archive_patrols.sql` sont appliquées. Les patrouilles retirées sont archivées et peuvent être réactivées sans effacer les anciens rattachements. Les rôles Présence et Communication utilisent leurs modules dans `src/pages/roles/`; les autres rôles gardent la page de base commune, avec leur propre fiche Drive, notes, tâches et documents liés par identifiant de rôle.
+
+
+## Mise à jour du 16 décembre 2026
+
+Pour ajouter les adresses e-mail des parents et les recettes d’Intendance sur une base déjà créée, exécute `supabase/migrations/20261216_parent_emails_and_recipes.sql` dans l’éditeur SQL Supabase. Cette migration ajoute deux colonnes e-mail au dossier scout et une table `role_recipes` protégée par RLS, réservée aux chefs. Pour une nouvelle base, `supabase/schema.sql` contient déjà ces changements.
+
+Les rôles et leurs responsables se règlent désormais dans **Paramètres**. Le calendrier permet de modifier et supprimer chaque événement. Le listing scouts réutilise le même composant dans **Patrouilles** et **Documents**. La page Intendance gère les recettes et calcule les ingrédients selon le nombre de personnes.
