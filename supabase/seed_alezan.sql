@@ -1,9 +1,9 @@
 -- Données initiales d'Alezan issues du CSV staff et de l'onglet TODO.
 -- À exécuter une seule fois après schema.sql. Les téléphones ne sont pas importés.
-insert into public.patrols (name, color, position) values
-('Jaguars','#3d7a2c',1),('Bisons','#438d36',2),('Cougars','#4d9b40',3),('Faucons','#399b42',4),('Condors','#4da757',5),
-('Girafes','#3478bd',6),('Gazelles','#438aca',7),('Lynx','#5299d4',8),('Marmottes','#60a7db',9)
-on conflict (name) do nothing;
+insert into public.patrols (name, gender, color, position) values
+('Jaguars','boys','#397ba4',1),('Bisons','boys','#397ba4',2),('Cougars','boys','#397ba4',3),('Faucons','boys','#397ba4',4),('Condors','boys','#397ba4',5),
+('Girafes','girls','#b76585',6),('Gazelles','girls','#b76585',7),('Lynx','girls','#b76585',8),('Marmottes','girls','#b76585',9)
+on conflict (name) do update set gender=excluded.gender,color=excluded.color;
 
 insert into public.staff_members (source_key, name, totem, patrols, roles, task_urgent, task_todo, task_doing, task_done) values
 ('alezan-member-aquila','Gauthier','Aquila',array['Condors','Faucons'],'Intendance, 24h, Chef Proxi, Drive, Site',0,2,1,4),
