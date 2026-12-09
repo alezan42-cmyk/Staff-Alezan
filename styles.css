@@ -36,8 +36,10 @@
 .settings-role-list .member-row{align-items:flex-start;flex-wrap:wrap;}
 .settings-role-list .member-row>.row-main{flex:1 1 220px;min-width:0;}
 .settings-role-list .member-row>.page-actions{flex:1 1 100%;justify-content:flex-end;}
-.role-description{display:inline;}
+.role-description{display:block;}
 .role-description-edit{margin-left:7px;vertical-align:middle;}
+.role-description .katex-display{margin:.5em 0;max-width:100%;overflow-x:auto;overflow-y:hidden;padding:.15em 0}
+.role-summary-description{min-width:0;overflow-wrap:anywhere}
 .icon-button{width:30px;height:30px;padding:0;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--green);cursor:pointer;font-size:17px;line-height:1;}
 .icon-button:hover,.icon-button:focus-visible{background:#f1f5ed;outline:2px solid #c5d774;}
 .role-description-editor[hidden]{display:none;}
