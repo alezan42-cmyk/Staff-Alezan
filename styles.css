@@ -25,3 +25,30 @@
 
 /* Directly editable calendar events and role management controls. */
 .event-chip{border:0;cursor:pointer;text-align:left;width:100%;font:inherit}.event-chip:hover,.event-chip:focus-visible{outline:2px solid #245c4e;outline-offset:1px}.role-description-editor{display:grid;gap:8px;margin-top:16px;max-width:680px}.sql-snippet{white-space:pre-wrap;overflow-wrap:anywhere;padding:16px;border-radius:12px;background:#f3f6f3;border:1px solid #dfe7e1}.webdeveloper-role-list{display:grid;gap:8px}
+
+/* Layout and scrolling refinements for long forms and narrow screens. */
+.modal-backdrop{display:flex;align-items:flex-start;justify-content:center;overflow-y:auto;overscroll-behavior:contain;padding:16px;}
+.modal{margin:auto;max-height:calc(100dvh - 32px);overflow-y:auto;-webkit-overflow-scrolling:touch;flex:0 0 auto;}
+.task-row{align-items:flex-start;flex-wrap:wrap;}
+.task-row .row-main{flex:1 1 48%;min-width:190px;}
+.task-row .badge{margin-left:auto;}
+.task-row>.button{flex:0 0 auto;}
+.patrol-board{width:100%;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));}
+.patrol-card{min-width:0;width:100%;}
+.patrol-card li>span{flex:1 1 auto;min-width:0;overflow-wrap:anywhere;}
+.patrol-card li>.page-actions{flex:0 0 auto;}
+.patrol-card .patrol-scout-details{display:grid;gap:3px;margin-top:6px;overflow-wrap:anywhere;}
+.settings-role-list .member-row{align-items:flex-start;flex-wrap:wrap;}
+.settings-role-list .member-row>.row-main{flex:1 1 220px;min-width:0;}
+.settings-role-list .member-row>.page-actions{flex:1 1 100%;justify-content:flex-end;}
+.role-description{display:inline;}
+.role-description-edit{margin-left:7px;vertical-align:middle;}
+.icon-button{width:30px;height:30px;padding:0;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--green);cursor:pointer;font-size:17px;line-height:1;}
+.icon-button:hover,.icon-button:focus-visible{background:#f1f5ed;outline:2px solid #c5d774;}
+.role-description-editor[hidden]{display:none;}
+.recipe-import-notice:empty{display:none;}
+@media(max-width:650px){.modal-backdrop{padding:8px}.modal{max-height:calc(100dvh - 16px);padding:18px}.task-row{gap:8px}.task-row .row-main{flex-basis:100%;order:1}.task-row>.badge{order:2;margin-left:0}.task-row>.button{order:3}.settings-role-list .member-row>.page-actions{justify-content:flex-start}.patrol-card li{align-items:flex-start}.patrol-card li>.page-actions .button{white-space:nowrap}}
+
+#recipe-import-notice:empty{display:none}
+
+.settings-patrol-row select{min-width:0}
