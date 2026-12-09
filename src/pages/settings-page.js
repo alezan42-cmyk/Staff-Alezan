@@ -1,7 +1,7 @@
 export function settingsPage({ season, seasons, members, staffSeasons, patrols, leaders, roles = [], assignments = [], staffMemberId = null, isWebDeveloper = false, esc }) {
   const active = new Set(staffSeasons.filter(x => x.season === season).map(x => x.staff_member_id));
   const activeMembers = members.filter(member => active.has(member.id));
-  const memberHeaders = activeMembers.map(member => `<th scope="col"><div class="role-matrix-member-heading">${esc(member.totem ? `${member.totem} · ${member.name}` : member.name)}</div></th>`).join('');
+  const memberHeaders = activeMembers.map(member => `<th scope="col" aria-label="${esc(member.name)}" title="${esc(member.name)}"><div class="role-matrix-member-heading">${esc(member.totem || '—')}</div></th>`).join('');
   const matrixRows = roles.map(role => {
     const roleHeading = `<div class="role-matrix-heading role-matrix-role-heading"><strong>${esc(role.name)}</strong></div>`;
     return `<tr><th scope="row">${roleHeading}</th>${activeMembers.map(member => {
