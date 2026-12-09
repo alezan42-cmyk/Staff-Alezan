@@ -139,3 +139,13 @@ Les fichiers envoyés sont détenus par le compte Google qui autorise et effectu
 ### Migration Supabase
 
 La migration `20261213_roster_roles_notes.sql` a été appliquée au projet Alezan. Pour un autre staff ou un autre projet Supabase, exécute `supabase/schema.sql` dans l’éditeur SQL. Le schéma de base ajoute les colonnes de contacts, l’historique des promotions, l’affectation des chefs de patrouille par saison, la gestion des notes et l’archivage des rôles. La remise en état du listing déjà importé est une opération propre à l’instance Alezan et ne s’applique pas aux autres staffs.
+
+## Paramètres, années scouts et présence
+
+- Les saisons d’inscription au staff et les chefs de proximité sont réglés au même endroit dans **Paramètres**. Les profils ne gèrent plus ces deux réglages.
+- Les patrouilles exigent un genre Filles/Garçons et leur couleur est générée automatiquement. Pour Alezan : Marmottes, Girafes, Gazelles et Lynx sont des patrouilles filles ; Jaguars, Bisons, Cougars, Faucons et Condors sont des patrouilles garçons.
+- Le suivi annuel ne garde que les sections ECLAI-1 à ECLAI-4. Chaque changement conserve une fiche d’année dans `scout_year_records`. Eclai-4 n’est pas promu dans le listing Pio.
+- Le rôle Présence possède sa page XLSX. Le rôle Communication a son répertoire des contacts parents avec import/export CSV.
+- Les fiches scouts, le registre scout, les fiches des chefs, l’historique annuel, les présences et les e-mails parents ont RLS forcé et des politiques réservées aux comptes chef. Ne jamais utiliser une clé Supabase service role dans le navigateur.
+
+Pour une nouvelle installation Alezan, exécute `supabase/schema.sql`, puis `supabase/seed_alezan.sql`. Pour le projet Alezan déjà en service, les migrations `20261214_settings_history_presence_parents.sql` et `20261215_archive_patrols.sql` sont appliquées. Les patrouilles retirées sont archivées et peuvent être réactivées sans effacer les anciens rattachements. Les rôles Présence et Communication utilisent leurs modules dans `src/pages/roles/`; les autres rôles gardent la page de base commune, avec leur propre fiche Drive, notes, tâches et documents liés par identifiant de rôle.
