@@ -1,6 +1,10 @@
 -- Parent addresses belong on the scout record; recipes are maintained by Intendance.
 alter table public.scouts add column if not exists parent_email_1 text;
 alter table public.scouts add column if not exists parent_email_2 text;
+alter table public.scout_year_records add column if not exists birth_date date;
+alter table public.scout_year_records add column if not exists parent_email_1 text;
+alter table public.scout_year_records add column if not exists parent_email_2 text;
+update public.scout_year_records r set birth_date=s.birth_date,parent_email_1=s.parent_email_1,parent_email_2=s.parent_email_2 from public.scouts s where s.id=r.scout_id and (r.birth_date is null or r.parent_email_1 is null or r.parent_email_2 is null);
 
 create table if not exists public.role_recipes (
   id uuid primary key default gen_random_uuid(),

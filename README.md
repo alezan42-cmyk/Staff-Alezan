@@ -156,3 +156,13 @@ Pour une nouvelle installation Alezan, exécute `supabase/schema.sql`, puis `sup
 Pour ajouter les adresses e-mail des parents et les recettes d’Intendance sur une base déjà créée, exécute `supabase/migrations/20261216_parent_emails_and_recipes.sql` dans l’éditeur SQL Supabase. Cette migration ajoute deux colonnes e-mail au dossier scout et une table `role_recipes` protégée par RLS, réservée aux chefs. Pour une nouvelle base, `supabase/schema.sql` contient déjà ces changements.
 
 Les rôles et leurs responsables se règlent désormais dans **Paramètres**. Le calendrier permet de modifier et supprimer chaque événement. Le listing scouts réutilise le même composant dans **Patrouilles** et **Documents**. La page Intendance gère les recettes et calcule les ingrédients selon le nombre de personnes.
+
+## Ergonomie, exports et accès
+
+- Un nouveau chef doit être approuvé, puis relier son compte à sa fiche staff depuis **Mon profil**. Le site ouvre cette étape avant les autres pages si aucune fiche n’est encore associée.
+- La page de connexion propose « Mot de passe oublié ? ». Configure l’URL du site (localhost pour les essais et l’URL Cloudflare en production) dans les URL de redirection autorisées de Supabase Auth.
+- Les fiches scouts, contacts et archives annuelles sont visibles depuis les listings Patrouilles, Documents et Communication. Le tableau propose une seule commande d’édition, avec les détails repliés par scout.
+- L’export du listing scout et des contacts parents est en XLSX et permet de choisir les colonnes. L’import des e-mails parents accepte un CSV.
+- Les patrouilles et les scouts à répartir sont repliables afin de garder une vue d’ensemble lisible.
+- Les réunions se modifient dans Calendrier. L’accueil montre seulement les prochains rendez-vous, sans commandes de modification.
+- Les ingrédients des recettes d’Intendance se saisissent dans des champs quantité, unité et ingrédient; le calcul par nombre de personnes est disponible.
