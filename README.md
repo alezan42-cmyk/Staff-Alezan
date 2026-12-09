@@ -29,7 +29,7 @@ cp .env.example .env.local
 npm run dev
 ```
 
-Renseigne `.env.local` avant de te connecter :
+Renseigne `.env.local` avant de te connecter : la valeur `YOUR_PROJECT` est un exemple et doit être remplacée par l’URL réelle du projet (pour Alezan : `https://coxkepingoqtdgyeznwn.supabase.co`) ainsi que sa clé publishable. Sans cela, le navigateur tentera de joindre un hôte inexistant.
 
 | Variable | Obligatoire | Valeur |
 | --- | --- | --- |
@@ -98,7 +98,7 @@ Pour activer l’intégration pour une troupe :
 2. Active **Google Drive API** et **Google Picker API**.
 3. Configure l’écran de consentement OAuth et crée un identifiant **OAuth client ID → Web application**. Ajoute le domaine Cloudflare de production et le domaine de prévisualisation aux origines JavaScript autorisées.
 4. Crée une clé API limitée à Google Picker API et Google Drive API; autorise `docs.google.com` et les domaines Cloudflare dans les restrictions HTTP de la clé.
-5. Dans Cloudflare Pages, renseigne `VITE_GOOGLE_CLIENT_ID`, `VITE_GOOGLE_API_KEY` et `VITE_GOOGLE_APP_ID`, puis redéploie.
+5. Dans Cloudflare Pages, renseigne aussi `VITE_SUPABASE_URL` et `VITE_SUPABASE_ANON_KEY` avec les identifiants du projet Supabase de la troupe. Dans Cloudflare Pages, renseigne `VITE_GOOGLE_CLIENT_ID`, `VITE_GOOGLE_API_KEY` et `VITE_GOOGLE_APP_ID`, puis redéploie.
 6. Dans le site, connecte-toi comme chef, ouvre **Documents → Choisir le dossier**, autorise le compte Google et sélectionne le dossier partagé de la troupe.
 
 Le projet Google Cloud peut être créé sans frais. Pour les appels REST Drive utilisés par cette application, Google annonce un niveau Standard gratuit avec quotas; il n’est pas nécessaire de souscrire à l’essai Cloud pour commencer. Les quotas et règles peuvent évoluer, donc vérifie la console avant une utilisation importante. L’essai général Cloud est distinct : nouveaux clients éligibles, 300 $ de crédit pendant 90 jours, sans facturation durant l’essai; il peut demander un moyen de paiement pour vérification. La création du projet Cloud ne veut pas dire que tu dois activer des services payants.

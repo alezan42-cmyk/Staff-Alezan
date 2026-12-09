@@ -29,6 +29,7 @@ const config = {
   googleAppId: import.meta.env.VITE_GOOGLE_APP_ID || '',
   googleDriveFolderId: import.meta.env.VITE_GOOGLE_DRIVE_FOLDER_ID || ''
 };
+const supabaseConfigured = Boolean(config.url && config.key && !/your[_-]?project|example\.supabase/i.test(config.url) && !/^YOUR_/i.test(config.key));
 const main = document.querySelector('#main');
 const userArea = document.querySelector('#user-area');
 const logoutArea = document.querySelector('#logout-area');
@@ -56,7 +57,7 @@ function renderPasswordRecovery(){main.innerHTML=`<section class="login-wrap"><f
 function renderLogin(message='') {
   userArea.innerHTML = '';
   logoutArea.innerHTML = '';
-  main.innerHTML = authPage({staffName:config.staffName,season:config.season,message,configured:Boolean(config.url&&config.key)});
+  main.innerHTML = authPage({staffName:config.staffName,season:config.season,message,configured:supabaseConfigured});
   let mode='login';
   document.querySelectorAll('[data-auth-mode]').forEach(button=>button.onclick=()=>{mode=button.dataset.authMode;const signup=mode==='signup';document.querySelector('#display-name').hidden=!signup;document.querySelector('#display-name-label').hidden=!signup;document.querySelector('#display-name').required=signup;document.querySelector('#password').autocomplete=signup?'new-password':'current-password';document.querySelector('#auth-submit').textContent=signup?'Créer mon compte':'Se connecter';document.querySelector('#login-notice').textContent='';});
   document.querySelector('#login-form').addEventListener('submit',e=>mode==='signup'?signup(e):login(e));document.querySelector('#forgot-password').onclick=async()=>{if(mode==='signup')return;const email=document.querySelector('#email').value.trim(),notice=document.querySelector('#login-notice');if(!email){notice.textContent='Saisis ton adresse e-mail avant de demander un lien de récupération.';return;}const {error}=await supabase.auth.resetPasswordForEmail(email,{redirectTo:window.location.origin});notice.textContent=error?error.message:'Si un compte correspond à cette adresse, un e-mail de récupération vient d’être envoyé.';};
@@ -79,7 +80,7 @@ async function signup(e) {
   notice.textContent='Compte créé. Consulte ta boîte mail pour confirmer l’adresse, puis connecte-toi. Un chef devra ensuite autoriser ton accès au staff.';
 }
 async function start() {
-  if (!config.url || !config.key) return renderLogin();
+  if (!supabaseConfigured) return renderLogin('Remplace les valeurs d’exemple de VITE_SUPABASE_URL et VITE_SUPABASE_ANON_KEY par celles de ton projet Supabase.');
   supabase = createClient(config.url, config.key);
   const {data:{session:current}} = await supabase.auth.getSession();
   session = current;
