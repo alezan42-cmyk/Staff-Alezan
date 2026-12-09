@@ -3,9 +3,7 @@ export function settingsPage({ season, seasons, members, staffSeasons, patrols, 
   const activeMembers = members.filter(member => active.has(member.id));
   const memberHeaders = activeMembers.map(member => `<th scope="col"><div class="role-matrix-member-heading">${esc(member.totem ? `${member.totem} · ${member.name}` : member.name)}</div></th>`).join('');
   const matrixRows = roles.map(role => {
-    const assigned = assignments.some(a => a.role_id === role.id && a.staff_member_id === staffMemberId && a.season === season);
-    const mayManage = isWebDeveloper || assigned;
-    const roleHeading = `<div class="role-matrix-heading role-matrix-role-heading"><strong>${esc(role.name)}</strong>${mayManage ? `<span class="page-actions"><button class="button secondary small" type="button" data-rename-role="${role.id}" aria-label="Renommer ${esc(role.name)}">Renommer</button><button class="button secondary small" type="button" data-archive-role="${role.id}">Archiver</button></span>` : ''}</div>`;
+    const roleHeading = `<div class="role-matrix-heading role-matrix-role-heading"><strong>${esc(role.name)}</strong></div>`;
     return `<tr><th scope="row">${roleHeading}</th>${activeMembers.map(member => {
     const checked = assignments.some(a => a.role_id === role.id && a.staff_member_id === member.id && a.season === season);
     return `<td><label class="role-matrix-check"><input type="checkbox" data-role-toggle data-role-id="${role.id}" data-member-id="${member.id}" ${checked ? 'checked' : ''} aria-label="${checked?'Retirer':'Affecter'} ${esc(role.name)} ${esc(member.totem||member.name)}"><span class="sr-only">${esc(role.name)} · ${esc(member.totem||member.name)}</span></label></td>`;
