@@ -33,6 +33,7 @@
 .task-row .row-main{flex:1 1 48%;min-width:190px;}
 .task-row .badge{margin-left:auto;}
 .task-row>.button{flex:0 0 auto;}
+.personal-task-status{display:grid;gap:4px;min-width:118px;color:var(--muted);font-size:10px;font-weight:700}.personal-task-status select{padding:7px 9px;font-size:11px}.my-tasks-summary{margin-bottom:16px}.my-task-list{display:grid;gap:0}
 .settings-role-list .member-row{align-items:flex-start;flex-wrap:wrap;}
 .settings-role-list .member-row>.row-main{flex:1 1 220px;min-width:0;}
 .settings-role-list .member-row>.page-actions{flex:1 1 100%;justify-content:flex-end;}
