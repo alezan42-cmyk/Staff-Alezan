@@ -31,6 +31,9 @@ const config = {
   googleAppId: import.meta.env.VITE_GOOGLE_APP_ID || '',
   googleDriveFolderId: import.meta.env.VITE_GOOGLE_DRIVE_FOLDER_ID || ''
 };
+const appVersion = import.meta.env.VITE_APP_VERSION || 'dev';
+const versionLabel = document.querySelector('#app-version');
+if (versionLabel) versionLabel.textContent = `commit ${appVersion}`;
 const supabaseConfigured = Boolean(config.url && config.key && !/your[_-]?project|example\.supabase/i.test(config.url) && !/^YOUR_/i.test(config.key));
 const main = document.querySelector('#main');
 const userArea = document.querySelector('#user-area');
