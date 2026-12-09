@@ -367,33 +367,3 @@ begin
     update public.staff_roles set is_active=false where id=source_id;
   end if;
 end $$;
-
--- Correct the mistaken 2027-2028 numeric promotion from the uploaded 2027 workbook.
--- Keep an audit trail so the restoration remains explicit and verifiable.
-do $$
-declare batch uuid := gen_random_uuid();
-begin
-  insert into public.scout_year_changes(batch_id, scout_id, previous_season, previous_year_group,
-    next_season, next_year_group, change_type, reversed_at)
-  select batch, id, '2026-2027', case year_group
-      when 'ECLAI-2' then 'ECLAI-1'
-      when 'ECLAI-3' then 'ECLAI-2'
-      when 'ECLAI-4' then 'ECLAI-3'
-      when 'ECLAI-5' then 'ECLAI-4'
-    end, season, year_group, 'correction', now()
-  from public.scouts
-  where season='2027-2028' and source_file='Listing Troupe + Pios + Chefs 2027.xlsx'
-    and year_group in ('ECLAI-2','ECLAI-3','ECLAI-4','ECLAI-5');
-
-  update public.scouts set
-    season='2026-2027',
-    year_group=case year_group
-      when 'ECLAI-2' then 'ECLAI-1'
-      when 'ECLAI-3' then 'ECLAI-2'
-      when 'ECLAI-4' then 'ECLAI-3'
-      when 'ECLAI-5' then 'ECLAI-4'
-    end,
-    updated_at=now()
-  where season='2027-2028' and source_file='Listing Troupe + Pios + Chefs 2027.xlsx'
-    and year_group in ('ECLAI-2','ECLAI-3','ECLAI-4','ECLAI-5');
-end $$;
