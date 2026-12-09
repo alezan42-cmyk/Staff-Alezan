@@ -149,17 +149,6 @@ create table if not exists public.task_monthly_todos (
   completed_at timestamptz
 );
 create index if not exists task_monthly_todos_task_month_idx on public.task_monthly_todos(task_id, month, position);
-create table if not exists public.task_member_progress (
-  id uuid primary key default gen_random_uuid(),
-  task_id uuid not null references public.tasks(id) on delete cascade,
-  staff_member_id uuid not null references public.staff_members(id) on delete cascade,
-  season text not null,
-  status text not null default 'todo' check (status in ('todo','doing','done')),
-  updated_by uuid references auth.users(id) on delete set null,
-  updated_at timestamptz not null default now(),
-  unique(task_id, staff_member_id, season)
-);
-create index if not exists task_member_progress_member_season_idx on public.task_member_progress(staff_member_id, season);
 create table if not exists public.task_notes (
   id uuid primary key default gen_random_uuid(),
   task_id uuid not null references public.tasks(id) on delete cascade,
@@ -270,8 +259,6 @@ alter table public.role_workspaces enable row level security;
 alter table public.role_notes enable row level security;
 alter table public.staff_documents enable row level security;
 alter table public.tasks enable row level security;
-alter table public.task_member_progress enable row level security;
-alter table public.task_member_progress force row level security;
 alter table public.task_monthly_todos enable row level security;
 alter table public.task_notes enable row level security;
 alter table public.task_templates enable row level security;
@@ -300,7 +287,6 @@ create policy "Chefs can add task notes" on public.task_notes for insert to auth
 
 grant usage on schema public to authenticated;
 grant select, insert, update, delete on public.profiles, public.staff_members, public.staff_roles, public.role_assignments, public.staff_seasons, public.role_workspaces, public.staff_documents, public.tasks, public.task_monthly_todos, public.task_templates, public.scout_lists, public.patrols, public.scouts, public.calendar_events, public.app_settings to authenticated;
-grant select, insert, update on public.task_member_progress to authenticated;
 grant select, insert on public.role_notes to authenticated;
 grant select, insert on public.task_notes to authenticated;
 
@@ -524,6 +510,8 @@ grant execute on function private.is_web_developer() to authenticated;
 create or replace function private.can_manage_role(target_role_id uuid)
 returns boolean language sql stable security definer set search_path = '' as $$
   select private.is_web_developer() or exists (
+    select 1 from public.staff_roles r where r.id=target_role_id and r.name='Staff' and private.is_chef()
+  ) or exists (
     select 1
     from public.role_assignments a
     join public.profiles p on p.staff_member_id = a.staff_member_id
@@ -540,35 +528,33 @@ $$;
 revoke all on function private.can_manage_role(uuid) from public, anon;
 grant execute on function private.can_manage_role(uuid) to authenticated;
 
-create or replace function private.can_access_task_progress(target_task_id uuid, target_staff_member_id uuid, target_season text)
+create or replace function private.can_manage_task(target_task_id uuid)
 returns boolean language sql stable security definer set search_path = '' as $$
-  select exists (
-    select 1
-    from public.profiles p
-    join public.staff_seasons ss on ss.staff_member_id = p.staff_member_id and ss.season = target_season
-    join public.tasks t on t.id = target_task_id and coalesce(t.season,target_season) = target_season and t.role_id is not null
-    join public.staff_roles r on r.id = t.role_id
-    where p.id = (select auth.uid()) and p.role = 'chef'
-      and p.staff_member_id = target_staff_member_id
-      and (
-        r.name = 'Staff'
-        or exists (select 1 from public.role_assignments a where a.role_id=t.role_id and a.staff_member_id=p.staff_member_id and a.season=target_season)
+  select private.is_web_developer() or exists (
+    select 1 from public.tasks t
+    where t.id=target_task_id and (
+      t.role_id is null or private.can_manage_role(t.role_id)
+      or exists (
+        select 1 from public.staff_roles r
+        where private.can_manage_role(r.id)
+          and lower(trim(r.name)) = any(array(
+            select lower(trim(token)) from regexp_split_to_table(coalesce(t.team,''), ',') as token
+          ))
       )
+      or exists (
+        select 1 from public.profiles p join public.staff_members m on m.id=p.staff_member_id
+        where p.id=(select auth.uid()) and p.role='chef' and (
+          lower(trim(m.name)) = any(array(select lower(trim(token)) from regexp_split_to_table(coalesce(t.assignee,''), ',') as token))
+          or lower(trim(coalesce(m.totem,''))) = any(array(select lower(trim(token)) from regexp_split_to_table(coalesce(t.assignee,''), ',') as token))
+          or 'staff' = any(array(select lower(trim(token)) from regexp_split_to_table(coalesce(t.team,''), ',') as token))
+          or 'staff' = any(array(select lower(trim(token)) from regexp_split_to_table(coalesce(t.assignee,''), ',') as token))
+        )
+      )
+    )
   );
 $$;
-revoke all on function private.can_access_task_progress(uuid, uuid, text) from public, anon;
-grant execute on function private.can_access_task_progress(uuid, uuid, text) to authenticated;
-
-drop policy if exists "Members read own task progress" on public.task_member_progress;
-create policy "Members read own task progress" on public.task_member_progress for select to authenticated
-  using (private.can_access_task_progress(task_id, staff_member_id, season));
-drop policy if exists "Members add own task progress" on public.task_member_progress;
-create policy "Members add own task progress" on public.task_member_progress for insert to authenticated
-  with check (private.can_access_task_progress(task_id, staff_member_id, season) and updated_by=(select auth.uid()));
-drop policy if exists "Members update own task progress" on public.task_member_progress;
-create policy "Members update own task progress" on public.task_member_progress for update to authenticated
-  using (private.can_access_task_progress(task_id, staff_member_id, season))
-  with check (private.can_access_task_progress(task_id, staff_member_id, season) and updated_by=(select auth.uid()));
+revoke all on function private.can_manage_task(uuid) from public, anon;
+grant execute on function private.can_manage_task(uuid) to authenticated;
 
 -- A role's current owners and Web developers may edit its description and archive it.
 drop policy if exists "Chefs only" on public.staff_roles;
@@ -586,13 +572,14 @@ drop policy if exists "Chefs only" on public.tasks;
 drop policy if exists "Chefs can read tasks" on public.tasks;
 drop policy if exists "Role managers can add tasks" on public.tasks;
 drop policy if exists "Role managers can update tasks" on public.tasks;
+drop policy if exists "Assigned chefs can update tasks" on public.tasks;
 drop policy if exists "Role managers can delete tasks" on public.tasks;
 create policy "Chefs can read tasks" on public.tasks for select to authenticated using (private.is_chef());
 create policy "Role managers can add tasks" on public.tasks for insert to authenticated
   with check (private.is_chef() and ((role_id is null) or private.can_manage_role(role_id)));
-create policy "Role managers can update tasks" on public.tasks for update to authenticated
-  using (private.is_chef() and ((role_id is null) or private.can_manage_role(role_id)))
-  with check (private.is_chef() and ((role_id is null) or private.can_manage_role(role_id)));
+create policy "Assigned chefs can update tasks" on public.tasks for update to authenticated
+  using (private.is_chef() and private.can_manage_task(id))
+  with check (private.is_chef() and private.can_manage_task(id));
 create policy "Role managers can delete tasks" on public.tasks for delete to authenticated
   using (private.is_chef() and ((role_id is null) or private.can_manage_role(role_id)));
 
@@ -619,24 +606,12 @@ drop policy if exists "Role managers can update monthly todos" on public.task_mo
 drop policy if exists "Role managers can delete monthly todos" on public.task_monthly_todos;
 create policy "Chefs can read monthly todos" on public.task_monthly_todos for select to authenticated using (private.is_chef());
 create policy "Role managers can add monthly todos" on public.task_monthly_todos for insert to authenticated
-  with check (private.is_chef() and exists (
-    select 1 from public.tasks t where t.id = task_id
-      and (t.role_id is null or private.can_manage_role(t.role_id))
-  ));
+  with check (private.is_chef() and private.can_manage_task(task_id));
 create policy "Role managers can update monthly todos" on public.task_monthly_todos for update to authenticated
-  using (private.is_chef() and exists (
-    select 1 from public.tasks t where t.id = task_id
-      and (t.role_id is null or private.can_manage_role(t.role_id))
-  ))
-  with check (private.is_chef() and exists (
-    select 1 from public.tasks t where t.id = task_id
-      and (t.role_id is null or private.can_manage_role(t.role_id))
-  ));
+  using (private.is_chef() and private.can_manage_task(task_id))
+  with check (private.is_chef() and private.can_manage_task(task_id));
 create policy "Role managers can delete monthly todos" on public.task_monthly_todos for delete to authenticated
-  using (private.is_chef() and exists (
-    select 1 from public.tasks t where t.id = task_id
-      and (t.role_id is null or private.can_manage_role(t.role_id))
-  ));
+  using (private.is_chef() and private.can_manage_task(task_id));
 
 
 -- Home page announcements.
