@@ -46,9 +46,3 @@ drop policy if exists "Members update own task progress" on public.task_member_p
 create policy "Members update own task progress" on public.task_member_progress for update to authenticated
   using (private.can_access_task_progress(task_id, staff_member_id, season))
   with check (private.can_access_task_progress(task_id, staff_member_id, season) and updated_by=(select auth.uid()));
-
--- New yearly tasks have no individual owner. This index makes generation idempotent.
-drop index if exists public.tasks_recurring_instance_unique;
-create unique index if not exists tasks_recurring_role_instance_unique
-  on public.tasks(recurring_template_id, recurring_season)
-  where recurring_template_id is not null and recurring_assignee_id is null;
