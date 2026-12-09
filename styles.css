@@ -76,3 +76,7 @@
 .patrol-tools>.list-head{min-width:0;flex-wrap:wrap}
 .patrol-tools>.list-head>div:first-child{min-width:min(100%,260px);flex:1 1 260px}
 @media(max-width:650px){.patrol-board{grid-template-columns:minmax(0,1fr)}.patrol-summary{padding:14px}.patrol-card-content{padding:0 14px 14px}.patrol-tools>.list-head>.page-actions{width:100%;justify-content:flex-start}.patrol-tools>.list-head .button,.patrol-tools>.list-head .field{max-width:100%}}
+.patrol-tools>*{min-width:0;max-width:100%}
+.patrol-tools .scout-listing,.patrol-tools .scout-table-component{width:100%;min-width:0;max-width:100%;overflow:hidden}
+.patrol-tools .scout-table-component .table-wrap{display:block;width:100%;min-width:0;max-width:100%;overflow-x:auto;overscroll-behavior-x:contain}
+.patrol-tools .scout-table{width:max-content;min-width:1220px;max-width:none}
