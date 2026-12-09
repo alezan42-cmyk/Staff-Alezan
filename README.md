@@ -68,7 +68,7 @@ Transfère les ressources dans leurs services respectifs plutôt que de changer 
 
 ## Tâches, rôles et calendrier
 
-Le site remplace la feuille : tâches, événements, scouts, rôles et affectations sont conservés dans Supabase. Une tâche est créée une fois pour un rôle; tous les chefs inscrits à ce rôle la voient, mais chacun suit son propre état (« à faire », « en cours », « terminée »). Le suivi individuel est stocké dans `task_member_progress`, tandis que `tasks.status` garde l’état général de l’équipe. L’entrée **Mes tâches**, juste après Accueil, affiche les tâches personnelles de la saison. Les modèles récurrents génèrent une seule tâche par rôle et par saison.
+Le site remplace la feuille : tâches, événements, scouts, rôles et affectations sont conservés dans Supabase. Une tâche peut viser une ou plusieurs équipes, une ou plusieurs personnes, ou les deux. Elle n’existe qu’une fois et son état (« à faire », « en cours », « terminée ») est partagé par toutes les personnes concernées. L’entrée **Mes tâches**, juste après Accueil, filtre les tâches liées à tes rôles ou à ton nom/totem. Les modèles annuels de l’onglet « Tâches » génèrent les tâches récurrentes de la saison.
 
 Les rôles sont indépendants des personnes et leurs affectations sont plusieurs-à-plusieurs, comme la colonne de rôles du tableau : une personne peut avoir plusieurs rôles et un rôle peut avoir plusieurs responsables. Les chefs s’inscrivent aux rôles dans **Mon profil**. Le menu déroulant **Mes rôles** n’affiche que les rôles choisis par la personne connectée pour la saison active. Chaque rôle ouvre son espace avec les responsables actifs, les activités, le lien Drive, les documents et les notes affichées en haut de page. Les rôles et les pages sont des données de Supabase présentées par des composants réutilisables, afin qu’une autre troupe puisse créer ses propres rôles. Dans l’onglet **TODO**, les sous-onglets regroupent la liste des tâches et les **Récurrences** : un modèle annuel associé à un rôle génère les tâches de la saison et évite les doublons. Les tâches déjà créées restent dans l’historique de leur saison.
 
@@ -136,7 +136,7 @@ Les fichiers envoyés sont détenus par le compte Google qui autorise et effectu
 - Les fiches scouts ont un téléphone propre et deux contacts parents. Le listing Patrouilles peut être filtré, exporté en XLSX ou imprimé en PDF filtré.
 - Les chefs de patrouille sont affectés par saison depuis le profil.
 - Les notes de rôle peuvent être éditées, supprimées et déplacées. Les rôles peuvent être renommés ou supprimés (archivés pour préserver l’historique). « 24h vélo » a été fusionné dans « 24h ».
-- Les tâches sont partagées par rôle et créées une seule fois; l’état individuel de chaque membre est stocké séparément. La migration `20261221_task_member_progress.sql` doit être exécutée dans Supabase avant d’utiliser la nouvelle vue **Mes tâches**.
+- Les tâches suivent le classeur : affectation à une équipe, à une personne ou aux deux. La vue **Mes tâches** est filtrée automatiquement; l’état reste commun à la tâche.
 - Une entrée du registre scout dans Documents peut pointer vers une fiche de scout dans Patrouilles.
 
 ### Migration Supabase
@@ -160,7 +160,7 @@ Pour ajouter les adresses e-mail des parents et les recettes d’Intendance sur 
 
 Les rôles et leurs responsables se règlent désormais dans **Paramètres**. Le calendrier permet de modifier et supprimer chaque événement. Le listing scouts réutilise le même composant dans **Patrouilles** et **Documents**. La page Intendance gère les recettes et calcule les ingrédients selon le nombre de personnes.
 
-Sur la base Alezan déjà existante, exécute aussi `supabase/migrations/20261221_task_member_progress.sql` dans le SQL Editor Supabase. Elle crée `task_member_progress` et ses règles RLS. Ensuite, les tâches associées à un rôle apparaissent une fois dans **Mes tâches** pour chaque membre inscrit à ce rôle. Chacun met à jour son propre état; cela ne modifie pas l’avancement personnel des autres. Les tâches récurrentes sont générées une seule fois par rôle et par saison. Les nouvelles tâches doivent obligatoirement être rattachées à un rôle.
+Sur la base Alezan déjà existante, exécute `supabase/migrations/20261222_simple_task_assignments.sql` dans le SQL Editor Supabase. Pour vider toutes les tâches et les recréer à partir des 17 lignes de l’onglet « TODO » et des 11 modèles de l’onglet « Tâches », exécute ensuite `supabase/reset_tasks_alezan.sql`. Cette remise à zéro efface les tâches, leurs notes et leurs listes mensuelles; elle conserve les rôles, les scouts, le calendrier, les documents et les modèles personnalisés. Le fichier SQL est volontairement propre au staff Alezan.
 
 ## Ergonomie, exports et accès
 
