@@ -50,6 +50,9 @@ create table if not exists public.staff_members (
   id uuid primary key default gen_random_uuid(),
   source_key text unique,
   name text not null,
+  first_name text,
+  last_name text,
+  birth_date date,
   totem text,
   contact text,
   patrols text[] not null default '{}',
@@ -184,6 +187,32 @@ create table if not exists public.scout_lists (
   created_by uuid references auth.users(id) on delete set null,
   created_at timestamptz not null default now()
 );
+create table if not exists public.patrols (
+  id uuid primary key default gen_random_uuid(),
+  name text not null unique,
+  color text not null default '#477d61',
+  position integer not null default 0,
+  created_by uuid references auth.users(id) on delete set null,
+  created_at timestamptz not null default now()
+);
+create table if not exists public.scouts (
+  id uuid primary key default gen_random_uuid(),
+  source_key text unique,
+  first_name text not null default '',
+  last_name text not null default '',
+  name text not null,
+  birth_date date,
+  year_group text,
+  contact text,
+  email text,
+  patrol_id uuid references public.patrols(id) on delete set null,
+  season text not null,
+  source_file text,
+  created_by uuid references auth.users(id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists scouts_season_patrol_idx on public.scouts(season, patrol_id);
 create table if not exists public.calendar_events (
   id uuid primary key default gen_random_uuid(),
   title text not null,
@@ -234,6 +263,8 @@ alter table public.task_monthly_todos enable row level security;
 alter table public.task_notes enable row level security;
 alter table public.task_templates enable row level security;
 alter table public.scout_lists enable row level security;
+alter table public.patrols enable row level security;
+alter table public.scouts enable row level security;
 alter table public.calendar_events enable row level security;
 alter table public.app_settings enable row level security;
 
@@ -243,7 +274,7 @@ drop policy if exists "Chefs can manage profiles" on public.profiles;
 create policy "Chefs can manage profiles" on public.profiles for all to authenticated using (private.is_chef()) with check (private.is_chef());
 
 do $$ declare t text; begin
-  foreach t in array array['staff_members','staff_roles','role_assignments','staff_seasons','role_workspaces','staff_documents','tasks','task_monthly_todos','task_templates','scout_lists','calendar_events','app_settings'] loop
+  foreach t in array array['staff_members','staff_roles','role_assignments','staff_seasons','role_workspaces','staff_documents','tasks','task_monthly_todos','task_templates','scout_lists','patrols','scouts','calendar_events','app_settings'] loop
     execute format('drop policy if exists "Chefs only" on public.%I',t);
     execute format('create policy "Chefs only" on public.%I for all to authenticated using (private.is_chef()) with check (private.is_chef())',t);
   end loop;
@@ -255,7 +286,7 @@ drop policy if exists "Chefs can add task notes" on public.task_notes;
 create policy "Chefs can add task notes" on public.task_notes for insert to authenticated with check (private.is_chef() and author_id = (select auth.uid()));
 
 grant usage on schema public to authenticated;
-grant select, insert, update, delete on public.profiles, public.staff_members, public.staff_roles, public.role_assignments, public.staff_seasons, public.role_workspaces, public.staff_documents, public.tasks, public.task_monthly_todos, public.task_templates, public.scout_lists, public.calendar_events, public.app_settings to authenticated;
+grant select, insert, update, delete on public.profiles, public.staff_members, public.staff_roles, public.role_assignments, public.staff_seasons, public.role_workspaces, public.staff_documents, public.tasks, public.task_monthly_todos, public.task_templates, public.scout_lists, public.patrols, public.scouts, public.calendar_events, public.app_settings to authenticated;
 grant select, insert on public.role_notes to authenticated;
 grant select, insert on public.task_notes to authenticated;
 
