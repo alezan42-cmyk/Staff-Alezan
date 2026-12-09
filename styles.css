@@ -61,3 +61,15 @@
 /* Patrol summary: title, section and count have stable rows. */
 .patrol-summary{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto;align-items:center;gap:4px 12px}.patrol-title{grid-column:1;grid-row:1}.patrol-count{grid-column:1;grid-row:2;font-size:12px;line-height:1.4;white-space:nowrap}.patrol-summary:after{display:none}.patrol-toggle{grid-column:2;grid-row:1/3;justify-self:center;color:var(--patrol-color);font-size:22px;line-height:1}.patrol-card[open] .patrol-toggle{transform:rotate(180deg)}
 @media(max-width:650px){.announcement-board{padding:14px}.announcement-card-head{align-items:flex-start;flex-direction:column}.announcement-card .page-actions{width:auto}.role-matrix thead th:first-child,.role-matrix tbody th{min-width:145px}.role-matrix th,.role-matrix td{padding:8px}.role-matrix-heading{min-width:100px}}
+
+
+/* Final patrol layout: deliberately limited to readable card widths and stable rows. */
+.patrol-tools .patrol-board{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,350px),1fr));gap:16px;align-items:start;width:100%;}
+.patrol-tools .patrol-board>.patrol-card{display:block;min-width:0;width:100%;}
+.patrol-tools .patrol-board>.patrol-card>.patrol-summary{display:grid;grid-template-columns:minmax(0,1fr) 24px;grid-template-rows:auto auto;align-items:center;gap:4px 12px;padding:16px 18px;white-space:normal;}
+.patrol-tools .patrol-board>.patrol-card>.patrol-summary:after{display:none;content:none;}
+.patrol-tools .patrol-board>.patrol-card>.patrol-summary .patrol-title{grid-column:1;grid-row:1;min-width:0;}
+.patrol-tools .patrol-board>.patrol-card>.patrol-summary .patrol-count{grid-column:1;grid-row:2;white-space:nowrap;font-size:12px;line-height:1.4;}
+.patrol-tools .patrol-board>.patrol-card>.patrol-summary .patrol-toggle{grid-column:2;grid-row:1/3;justify-self:center;align-self:center;color:var(--patrol-color);font-size:22px;line-height:1;}
+.patrol-tools .patrol-board>.patrol-card[open]>.patrol-summary .patrol-toggle{transform:rotate(180deg);}
+@media(max-width:720px){.patrol-tools .patrol-board{grid-template-columns:minmax(0,1fr);}.patrol-tools .patrol-board>.patrol-card{max-width:none;}}

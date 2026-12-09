@@ -186,7 +186,7 @@ Un chef inscrit à un rôle pendant la saison en cours peut modifier sa descript
 
 ### Importer les recettes d’Intendance par JSON
 
-Dans le rôle Intendance, choisis **Importer JSON** ou télécharge le modèle avec **Modèle JSON**. Le format version 1 est illustré dans [`docs/format-import-recettes.json`](docs/format-import-recettes.json). Le document comporte `version: 1`, puis `recipes`; chaque recette contient `category` (`petit dej`, `diner`, `souper`, `gouter` ou `5e bouffe`), `title`, une `description` facultative et `ingredients_per_person`, une liste d’objets avec `quantity` (nombre), `unit` et `name`. Un titre existant dans ce rôle est mis à jour; un nouveau titre est ajouté.
+Dans le rôle Intendance, choisis **Importer JSON** ou télécharge le modèle avec **Modèle JSON**. L’import accepte `toutes_les_recettes.json` ou plusieurs fichiers de catégorie sélectionnés ensemble; les catégories `dejeuner` sont converties en `diner`, et les entrées dont les quantités ne sont pas connues sont gardées avec leur description et une liste d’ingrédients vide. Le format version 1 est illustré dans [`docs/format-import-recettes.json`](docs/format-import-recettes.json). Le document comporte `version: 1`, puis `recipes`; chaque recette contient `category` (`petit dej`, `diner`, `souper`, `gouter` ou `5e bouffe`), `title`, une `description` facultative et `ingredients_per_person`, une liste d’objets avec `quantity` (nombre), `unit` et `name`. Un titre existant dans ce rôle est mis à jour; un nouveau titre est ajouté.
 
 Pour nommer le compte `baudeletgauthier@gmail.com` Web developer, après avoir exécuté la migration `20261218_webdeveloper_role_management.sql`, lance ces commandes dans le SQL Editor Supabase :
 
@@ -207,3 +207,6 @@ on conflict (user_id) do nothing;
 L’onglet Paramètres présente les rôles en colonnes et les membres actifs de la saison en lignes. Coche une case pour ajouter ou retirer immédiatement cette affectation.
 
 Les annonces de l’accueil sont partagées avec le staff connecté; elles peuvent être créées, modifiées et supprimées, avec une couleur choisie parmi six teintes. Sur une base Supabase existante, applique `supabase/migrations/20261219_announcements.sql` avant de recharger l’application. Pour une nouvelle base, `supabase/schema.sql` contient déjà cette table et ses règles RLS.
+
+
+Les six fichiers fournis dans `recettes_intendance_2026` peuvent être importés ensemble. Les doublons sont fusionnés par catégorie et titre; un import répété met à jour les recettes du rôle plutôt que de les ajouter une seconde fois.
