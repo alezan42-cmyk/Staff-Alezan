@@ -185,10 +185,6 @@ create table if not exists public.task_templates (
 alter table public.task_templates add column if not exists source_key text;
 alter table public.task_templates add column if not exists schedule_hint text;
 create unique index if not exists task_templates_source_key_unique on public.task_templates(source_key);
-drop index if exists public.tasks_recurring_instance_unique;
-create unique index if not exists tasks_recurring_role_instance_unique
-on public.tasks (recurring_template_id, recurring_season)
-where recurring_template_id is not null and recurring_assignee_id is null;
 create table if not exists public.scout_lists (
   id uuid primary key default gen_random_uuid(),
   name text not null,
