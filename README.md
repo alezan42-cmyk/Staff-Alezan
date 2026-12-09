@@ -166,3 +166,10 @@ Les rôles et leurs responsables se règlent désormais dans **Paramètres**. Le
 - Les patrouilles et les scouts à répartir sont repliables afin de garder une vue d’ensemble lisible.
 - Les réunions se modifient dans Calendrier. L’accueil montre seulement les prochains rendez-vous, sans commandes de modification.
 - Les ingrédients des recettes d’Intendance se saisissent dans des champs quantité, unité et ingrédient; le calcul par nombre de personnes est disponible.
+
+
+## Mise à jour calendrier, recettes et exports
+
+Pour une base existante, exécute les migrations dans l’ordre : `20261216_parent_emails_and_recipes.sql`, puis `20261217_calendar_all_day_recipe_categories.sql`. La seconde ajoute l’indicateur de journée entière aux événements et les catégories Petit dej, Diner, Souper, Gouter et 5e bouffe aux recettes. `supabase/schema.sql` intègre le schéma complet pour une nouvelle installation.
+
+Les horaires suggérés sont 14 h–17 h 30 pour une réunion classique et toute la journée pour une grande journée. Le listing scout conserve une mise en page tabulaire pendant l’édition; les pages Documents et Communication proposent aussi filtre et tri par patrouille. Les exports XLSX portent sur les lignes visibles et permettent de choisir les colonnes.

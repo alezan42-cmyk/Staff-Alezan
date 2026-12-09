@@ -219,6 +219,7 @@ create table if not exists public.calendar_events (
   starts_at date not null,
   starts_time time,
   ends_time time,
+  all_day boolean not null default false,
   location text,
   notes text,
   file_name text,
@@ -464,6 +465,7 @@ create table if not exists public.role_recipes (
   id uuid primary key default gen_random_uuid(),
   role_id uuid not null references public.staff_roles(id) on delete cascade,
   title text not null,
+  category text not null default 'souper' check (category in ('petit dej','diner','souper','gouter','5e bouffe')),
   description text,
   ingredients_per_person jsonb not null default '[]'::jsonb check (jsonb_typeof(ingredients_per_person) = 'array'),
   created_by uuid references auth.users(id) on delete set null,
@@ -476,3 +478,9 @@ drop policy if exists "Chefs only" on public.role_recipes;
 create policy "Chefs only" on public.role_recipes for all to authenticated using (private.is_chef()) with check (private.is_chef());
 grant select, insert, update, delete on public.role_recipes to authenticated;
 revoke all on public.role_recipes from anon, public;
+
+
+alter table public.calendar_events add column if not exists all_day boolean not null default false;
+alter table public.role_recipes add column if not exists category text not null default 'souper';
+alter table public.role_recipes drop constraint if exists role_recipes_category_check;
+alter table public.role_recipes add constraint role_recipes_category_check check (category in ('petit dej','diner','souper','gouter','5e bouffe'));
