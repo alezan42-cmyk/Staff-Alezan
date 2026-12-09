@@ -86,7 +86,9 @@
 .document-category-custom[hidden]{display:none}
 .role-matrix-role-heading{display:block;min-width:190px}
 .role-matrix-role-heading>strong{min-width:0;overflow-wrap:anywhere;text-align:left}
-.role-matrix-member-heading{min-width:112px;max-width:170px;white-space:normal;overflow-wrap:anywhere;font-size:12px;line-height:1.35}
+.role-matrix thead th:not(:first-child){width:76px;min-width:62px;max-width:116px;padding:8px 5px}
+.role-matrix tbody td{width:76px;min-width:62px;max-width:116px;padding:8px 5px}
+.role-matrix-member-heading{min-width:0;max-width:106px;white-space:normal;overflow-wrap:anywhere;text-align:center;font-size:11px;line-height:1.3}
 /* Finished tasks stay available in a compact, closed archive. */
 .completed-task-list{margin-top:16px;border:1px solid var(--line);border-radius:12px;background:#fafbf9;overflow:hidden}
 .completed-task-list>summary{display:flex;align-items:center;gap:9px;padding:12px 14px;color:#52645b;font-size:13px;font-weight:700;cursor:pointer;list-style:none}
