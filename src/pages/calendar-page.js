@@ -1,0 +1,8 @@
+export function calendarPage({ monthName, days, monthIndex, year, events, esc, todayISO, eventRow }) {
+  const dayCells = days.map(day => {
+    const key = `${day.getFullYear()}-${String(day.getMonth()+1).padStart(2,'0')}-${String(day.getDate()).padStart(2,'0')}`;
+    return `<div class="day ${day.getMonth()!==monthIndex?'outside':''} ${key===todayISO()?'today':''}"><span class="day-number">${day.getDate()}</span>${events.filter(event=>event.starts_at===key).map((event,index)=>`<div class="event-chip ${index%2?'blue':''}" title="${esc(event.title)}">${esc(event.title)}</div>`).join('')}</div>`;
+  }).join('');
+  const monthEvents=events.filter(event=>{const date=new Date(`${event.starts_at}T12:00:00`);return date.getMonth()===monthIndex&&date.getFullYear()===year;}).sort((a,b)=>a.starts_at.localeCompare(b.starts_at));
+  return `<section class="card"><div class="list-head"><div class="month-head"><button class="button secondary small" id="prev">←</button><strong>${esc(monthName)}</strong><button class="button secondary small" id="next">→</button></div><button class="button" id="add-event">+ Réunion / événement</button></div><div class="calendar">${['Lun','Mar','Mer','Jeu','Ven','Sam','Dim'].map(day=>`<div class="weekday">${day}</div>`).join('')}${dayCells}</div><h2 style="margin:20px 0 8px">Détails des rendez-vous</h2>${monthEvents.map(eventRow).join('')||'<div class="empty">Aucun rendez-vous ce mois-ci.</div>'}</section>`;
+}

@@ -49,16 +49,19 @@ Les variables `VITE_*` sont publiques dans le navigateur. N’y mets jamais une 
 1. Crée le projet dans le compte/organisation qui doit le posséder à long terme.
 2. Exécute `supabase/schema.sql` dans le SQL Editor. Il crée les tables, les règles RLS et la table de paramètres partagés. Il ne contient pas les données propres à une troupe.
 3. Pour initialiser Alezan, exécute ensuite `supabase/seed_alezan.sql`. Ne lance pas ce fichier pour une autre troupe. L’import apporte les 8 fiches de roster et les 17 tâches observées dans la feuille actuelle; les numéros de téléphone ne sont pas importés. Il ne crée aucun compte ni profil de connexion. Les profils de connexion apparaissent uniquement lorsqu’un compte est créé dans Auth.
-4. Pour créer un compte depuis l’application, active **Authentication → Sign In / Providers → Allow new users to sign up**. L’écran de connexion propose alors **Créer un compte**. Le déclencheur SQL crée automatiquement une ligne `profiles` au statut `member`; ce statut n’accorde aucun accès aux données du staff.
-5. Après inscription et confirmation de l’adresse si elle est demandée, un chef autorisé peut passer ce compte au statut chef depuis le SQL Editor (remplace l’adresse) :
+4. Pour créer un compte depuis l’application, active **Authentication → Sign In / Providers → Allow new users to sign up**. Le déclencheur SQL crée automatiquement un profil `member` et conserve son adresse e-mail pour la demande d’accès.
+5. Un chef déjà autorisé ouvre **Équipe → Inscriptions à valider** et clique sur **Valider l’inscription**. Il n’est plus nécessaire de modifier le statut dans le SQL Editor. Les comptes en attente ne peuvent pas lire les données du staff.
 
-```sql
-update public.profiles set role = 'chef' where id = (
-  select id from auth.users where email = 'chef@exemple.be'
-);
-```
+Après son autorisation et sa connexion, le chef ouvre **Mon profil** depuis le bouton de profil en haut à gauche, associe son compte à une fiche staff (ou en crée une), indique les saisons auxquelles il participe — saison actuelle et prochaine — puis coche ses rôles pour chacune. **Mes rôles** n’affiche que les rôles choisis par la personne connectée pour la saison actuelle. S’il retire la saison actuelle de son profil, ses rôles de cette saison sont retirés; l’historique des saisons passées est conservé. Le lien compte ↔ fiche staff est conservé dans `profiles.staff_member_id`, les années dans `staff_seasons`, et les rôles dans `role_assignments`.
 
-Après son autorisation et sa connexion, le chef ouvre **Mon profil**, associe son compte à une fiche staff (ou en crée une), indique les saisons auxquelles il participe — saison actuelle et prochaine — puis coche ses rôles pour chacune. Seuls les membres qui ont choisi la saison actuelle apparaissent dans l’équipe et dans **Mes rôles**. S’il retire la saison actuelle de son profil, ses rôles de cette saison sont retirés; l’historique des saisons passées est conservé. Le lien compte ↔ fiche staff est conservé dans `profiles.staff_member_id`, les années dans `staff_seasons`, et les rôles dans `role_assignments`.
+### Connexion Google et Apple
+
+Les boutons utilisent Supabase Auth OAuth (`google` et `apple`). L’authentification sociale est incluse au forfait Supabase Free, dans ses quotas. Active les fournisseurs dans **Authentication → Sign In / Providers** et ajoute dans **URL Configuration** les URL locales, Cloudflare Production et Preview autorisées.
+
+- **Google** : crée un client OAuth de type Web dans Google Cloud; dans Supabase, renseigne le client ID et le secret. Configure comme URL de redirection autorisée du client Google le callback affiché par Supabase (format `https://<project-ref>.supabase.co/auth/v1/callback`).
+- **Apple** : configure un Services ID, un Team ID et une clé Sign in with Apple dans Apple Developer, puis renseigne les identifiants demandés par Supabase. Le programme Apple Developer coûte actuellement 99 USD par an; l’authentification elle-même n’ajoute pas de frais Supabase. Le secret client Apple doit être renouvelé tous les six mois. Apple ne renvoie pas le nom complet lors de ce flux web : le profil commence avec l’adresse e-mail et reste modifiable dans le site.
+
+Pour les deux fournisseurs, ajoute aussi `http://localhost:5173` et le domaine Cloudflare dans les URLs de redirection autorisées par Supabase.
 
 ## Créer Supabase avant Cloudflare
 
@@ -74,7 +77,7 @@ Transfère les ressources dans leurs services respectifs plutôt que de changer 
 
 Le site remplace la feuille : tâches, événements, scouts, rôles et affectations sont conservés dans Supabase. La vue TODO suit l’équipe, les responsables, l’urgence, l’échéance, le lieu et l’avancement.
 
-Les rôles sont indépendants des personnes et leurs affectations sont plusieurs-à-plusieurs, comme la colonne de rôles du tableau : une personne peut avoir plusieurs rôles et un rôle peut avoir plusieurs responsables. Les chefs s’inscrivent aux rôles dans **Mon profil**. Le menu déroulant **Mes rôles** donne accès à l’espace de chaque rôle créé (y compris avant qu’un responsable s’y inscrive), afin de pouvoir préparer sa transmission. Chaque espace montre les responsables actifs de la saison, les activités, le lien Drive, les documents et les notes de la saison. Crée ensuite dans **Récurrences** un modèle annuel associé à un rôle, puis génère les tâches de la saison : le site attribue chaque nouvelle tâche aux personnes actuellement liées à ce rôle et évite les doublons. Les tâches déjà créées restent dans l’historique de leur saison.
+Les rôles sont indépendants des personnes et leurs affectations sont plusieurs-à-plusieurs, comme la colonne de rôles du tableau : une personne peut avoir plusieurs rôles et un rôle peut avoir plusieurs responsables. Les chefs s’inscrivent aux rôles dans **Mon profil**. Le menu déroulant **Mes rôles** n’affiche que les rôles choisis par la personne connectée pour la saison active. Chaque rôle ouvre son espace avec les responsables actifs, les activités, le lien Drive, les documents et les notes affichées en haut de page. Les rôles et les pages sont des données de Supabase présentées par des composants réutilisables, afin qu’une autre troupe puisse créer ses propres rôles. Dans l’onglet **TODO**, les sous-onglets regroupent la liste des tâches et les **Récurrences** : un modèle annuel associé à un rôle génère les tâches de la saison et évite les doublons. Les tâches déjà créées restent dans l’historique de leur saison.
 
 Les descriptions de rôles documentées s’appuient sur le carnet de bord Alezan 2026-2027. Elles s’affichent dans les espaces de rôle et dans les panneaux des tâches liées au rôle. Les rôles sans description dans le carnet restent à compléter par le staff.
 
@@ -86,7 +89,7 @@ L’agenda permet de préciser la date et les heures, le lieu ou lien de visioco
 
 ## Google Drive
 
-L’onglet **Documents** regroupe la recherche et les dépôts Google Drive ainsi qu’un registre Supabase pour classer les documents par catégorie, saison et rôle. On peut aussi y ajouter des liens Drive existants. Les uploads depuis le site sont ajoutés automatiquement au registre. Le dossier sélectionné est enregistré dans `app_settings` pour tous les chefs. Chaque chef autorise son propre compte Google; ce compte doit déjà avoir accès au dossier partagé.
+L’onglet **Documents** regroupe la recherche et les dépôts Google Drive, le registre Supabase et le tableau **Liste scout**. Le tableau scout peut être téléchargé et réimporté en CSV; les colonnes acceptées sont `Nom`, `Patrouille`, `Source`, `Statut` et `Notes`. Le CSV exporté comprend aussi un identifiant pour réimporter des modifications. Les autres liens Drive peuvent être classés par catégorie, saison et rôle. Les uploads depuis le site sont ajoutés automatiquement au registre. Le dossier sélectionné est enregistré dans `app_settings` pour tous les chefs. Chaque chef autorise son propre compte Google; ce compte doit déjà avoir accès au dossier partagé.
 
 Les nouveaux fichiers envoyés sont renommés automatiquement selon le format `AAAA-MM-JJ_NomDuStaff_NomDuFichier.ext` (accents et espaces normalisés), pour faciliter le tri et les recherches. Le fichier d’origine sur l’ordinateur n’est pas renommé.
 
@@ -118,6 +121,8 @@ Les fichiers envoyés sont détenus par le compte Google qui autorise et effectu
 - `src/main.js` : interface, accès Supabase et espace Drive.
 - `styles.css` : présentation responsive.
 - `supabase/schema.sql` : schéma générique, sécurité RLS, saisons, rôles, documents et paramètres de staff.
-- `supabase/migrations/20261209_staff_seasons_roles_documents.sql` puis `supabase/migrations/20261210_staff_wide_templates.sql` : à exécuter dans cet ordre sur une base Alezan déjà initialisée; ces évolutions conservent les tâches et ajoutent les espaces par rôle, les saisons, le registre Documents et les modèles annuels du classeur.
-- `index.html`, `src/main.js`, `styles.css` : application web connectée à Supabase.
+- `supabase/migrations/20261209_staff_seasons_roles_documents.sql`, `20261210_staff_wide_templates.sql` puis `20261211_social_auth_approvals_scout_source.sql` : à exécuter dans cet ordre sur une base Alezan déjà initialisée. Elles ajoutent les saisons, les espaces par rôle, le registre de documents, les modèles annuels, l’adresse des profils pour les validations et la source des pistes scout.
+- `src/pages/` : vues séparées de l’accueil, du profil, de l’équipe, des tâches, des récurrences, du calendrier, des documents, de la connexion et des espaces de rôle.
+- `src/components/` et `src/lib/` : éléments communs et utilitaires CSV / HTML.
+- `index.html`, `src/main.js`, `styles.css` : structure, orchestration de l’application et présentation responsive.
 - `supabase/seed_alezan.sql` : exemple d’import Alezan, à ne pas utiliser tel quel par une autre troupe.
