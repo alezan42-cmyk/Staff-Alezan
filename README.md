@@ -138,4 +138,4 @@ Les fichiers envoyés sont détenus par le compte Google qui autorise et effectu
 
 ### Migration Supabase
 
-La migration `20261213_roster_roles_notes.sql` a été appliquée au projet Alezan. Pour un autre staff ou un autre projet Supabase, exécute `supabase/schema.sql` dans l’éditeur SQL. La migration ajoute les colonnes de contacts, l’historique des promotions, l’affectation des chefs de patrouille par saison, la gestion des notes et l’archivage des rôles. Elle corrige également la promotion importée par erreur depuis `Listing Troupe + Pios + Chefs 2027.xlsx` pour l’instance Alezan.
+La migration `20261213_roster_roles_notes.sql` a été appliquée au projet Alezan. Pour un autre staff ou un autre projet Supabase, exécute `supabase/schema.sql` dans l’éditeur SQL. Le schéma de base ajoute les colonnes de contacts, l’historique des promotions, l’affectation des chefs de patrouille par saison, la gestion des notes et l’archivage des rôles. La remise en état du listing déjà importé est une opération propre à l’instance Alezan et ne s’applique pas aux autres staffs.
