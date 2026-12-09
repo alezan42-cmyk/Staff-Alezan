@@ -74,7 +74,7 @@ Les rôles sont indépendants des personnes et leurs affectations sont plusieurs
 
 Les descriptions de rôles documentées s’appuient sur le carnet de bord Alezan 2026-2027. Elles s’affichent dans les espaces de rôle et dans les panneaux des tâches liées au rôle. Les rôles sans description dans le carnet restent à compléter par le staff.
 
-Les descriptions de rôle acceptent les formules LaTeX : `$E=mc^2$` pour une formule dans une phrase, ou `$$\sum_{i=1}^{n} i$$` sur une ligne séparée pour une formule centrée. Tout le staff voit les formules rendues; seul un compte **Web developer** peut en créer, modifier ou supprimer. Les responsables d’un rôle peuvent toujours modifier le texte en conservant ses formules existantes.
+Les descriptions de rôle acceptent les formules LaTeX : `$E=mc^2$` pour une formule dans une phrase, ou `$$\sum_{i=1}^{n} i$$` sur une ligne séparée pour une formule centrée. Tout le staff voit les formules rendues; seul un compte **Web developer** peut en créer, modifier ou supprimer. Les responsables d’un rôle peuvent toujours modifier le texte en conservant ses formules existantes. Les URL `https://…` (ou `\url{https://…}`) deviennent des liens cliquables.
 
 Chaque tâche dispose d’un **Panneau** accessible depuis la liste TODO par les chefs connectés. Il contient la description, le lien et le nom du fichier Drive, des TODO regroupés par mois (avec état et description) et un fil de notes horodatées avec leur auteur. Les TODO mensuels et les notes sont stockés dans `task_monthly_todos` et `task_notes`, liés à la ligne `tasks` correspondante.
 
