@@ -179,6 +179,24 @@ Les horaires suggérés sont 14 h–17 h 30 pour une réunion classique et toute
 
 Sur une base Alezan déjà installée, applique `supabase/migrations/20261218_webdeveloper_role_management.sql` dans le SQL Editor Supabase. Les migrations précédentes de calendrier et de recettes restent déjà en place. Pour une nouvelle base, `supabase/schema.sql` inclut désormais ces droits.
 
-L’accès **Web developer** se donne par SQL à un compte déjà créé. La page affiche les deux commandes à adapter : elles attribuent le statut chef puis ajoutent le compte à `public.web_developers`. Cette table n’accepte aucune attribution depuis le site; seul un administrateur Supabase peut la modifier. Le développeur voit tous les rôles.
+L’accès **Web developer** se donne par SQL à un compte déjà créé. La page affiche les deux commandes préremplies avec ton adresse : elles attribuent le statut chef puis ajoutent le compte à `public.web_developers`. Cette table n’accepte aucune attribution depuis le site; seul un administrateur Supabase peut la modifier. Le développeur voit tous les rôles.
 
 Un chef inscrit à un rôle pendant la saison en cours peut modifier sa description/responsabilité et créer des tâches ponctuelles ou annuelles depuis la page du rôle. Il peut aussi gérer les TODO mensuels de ces tâches. Les mêmes actions sont disponibles aux Web developers. Les règles RLS Supabase appliquent les mêmes droits côté base.
+
+
+### Importer les recettes d’Intendance par JSON
+
+Dans le rôle Intendance, choisis **Importer JSON** ou télécharge le modèle avec **Modèle JSON**. Le format version 1 est illustré dans [`docs/format-import-recettes.json`](docs/format-import-recettes.json). Le document comporte `version: 1`, puis `recipes`; chaque recette contient `category` (`petit dej`, `diner`, `souper`, `gouter` ou `5e bouffe`), `title`, une `description` facultative et `ingredients_per_person`, une liste d’objets avec `quantity` (nombre), `unit` et `name`. Un titre existant dans ce rôle est mis à jour; un nouveau titre est ajouté.
+
+Pour nommer le compte `baudeletgauthier@gmail.com` Web developer, après avoir exécuté la migration `20261218_webdeveloper_role_management.sql`, lance ces commandes dans le SQL Editor Supabase :
+
+```sql
+update public.profiles
+set role = 'chef'
+where lower(email) = lower('baudeletgauthier@gmail.com');
+
+insert into public.web_developers (user_id)
+select id from auth.users
+where lower(email) = lower('baudeletgauthier@gmail.com')
+on conflict (user_id) do nothing;
+```

@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "recipes": [
+    {
+      "category": "souper",
+      "title": "Pâtes sauce tomate",
+      "description": "Faire cuire les pâtes. Réchauffer la sauce et servir.",
+      "ingredients_per_person": [
+        { "quantity": 100, "unit": "g", "name": "pâtes" },
+        { "quantity": 120, "unit": "g", "name": "sauce tomate" }
+      ]
+    }
+  ]
+}
