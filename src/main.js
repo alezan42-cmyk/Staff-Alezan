@@ -24,7 +24,9 @@ const dateLabel = value => new Intl.DateTimeFormat('fr-BE',{day:'numeric',month:
 const todayISO = () => new Date().toISOString().slice(0,10);
 const activeMembers = () => members.filter(m => staffSeasons.some(x => x.staff_member_id===m.id && x.season===currentSeason));
 const activeAssignments = () => assignments.filter(a => a.season===currentSeason && staffSeasons.some(x => x.staff_member_id===a.staff_member_id && x.season===currentSeason));
-const activeRoles = () => roles.filter(r => r.name!=='Staff' && activeAssignments().some(a => a.role_id===r.id));
+// Every role in Supabase gets a workspace, including roles nobody has picked yet.
+// Membership and assignment still determine who appears as an active owner.
+const availableRoles = () => roles.filter(r => r.name!=='Staff');
 const assignableRoles = () => roles.filter(r => r.name!=='Staff');
 
 function renderLogin(message='') {
@@ -85,7 +87,7 @@ function shell(content) {
   userArea.innerHTML=`<button class="logout" id="logout">${esc(profile.display_name || 'Chef')} · Déconnexion</button>`;
   const roleIds=new Set(activeAssignments().map(a=>a.role_id));
   const navButtons=list=>list.map(v=>`<button data-view="${v}" class="${activeView===v?'active':''}">${v}</button>`).join('');
-  const roleMenu=activeRoles().map(r=>`<button data-role-view="${r.id}" class="${activeView===`role:${r.id}`?'active':''}">${esc(r.name)}</button>`).join('')||'<span class="nav-empty">Aucun rôle inscrit pour cette saison</span>';
+  const roleMenu=availableRoles().map(r=>`<button data-role-view="${r.id}" class="${activeView===`role:${r.id}`?'active':''}">${esc(r.name)}</button>`).join('')||'<span class="nav-empty">Aucun rôle créé pour ce staff</span>';
   main.innerHTML=`<div class="main-shell"><div class="topline"><div><div class="eyebrow">${esc(config.staffName)}${config.season?` · Saison ${esc(config.season)}`:''}</div><h1 class="heading">Le staff, au même endroit.</h1><p class="subheading">Les tâches, les scouts, les fichiers et les rendez-vous de l’équipe.</p></div></div><nav class="nav">${navButtons(views.slice(0,4))}<details class="nav-dropdown ${activeView.startsWith('role:')?'is-active':''}"><summary>Mes rôles</summary><div class="nav-menu">${roleMenu}</div></details>${navButtons(views.slice(4))}</nav>${!profile.staff_member_id?`<div class="profile-reminder">Relie ton compte à une fiche staff et indique tes saisons pour apparaître dans les rôles. <button class="button secondary small" data-view="Mon profil">Compléter mon profil</button></div>`:''}${content}</div>`;
   document.querySelector('#logout').onclick=()=>supabase.auth.signOut();
   document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{activeView=b.dataset.view;render()});
