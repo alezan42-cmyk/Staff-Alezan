@@ -420,7 +420,7 @@ async function searchDrive(){
   try{
     const term=document.querySelector('#drive-search').value.trim().replace(/[\\']/g,'');
     const q=`'${config.googleDriveFolderId}' in parents and trashed = false${term?` and name contains '${term}'`:''}`;
-    const params=new URLSearchParams({q,fields:'files(id,name,mimeType,modifiedTime,webViewLink,size)',pageSize:'50',orderBy:'name'});
+    const params=new URLSearchParams({q,fields:'files(id,name,mimeType,modifiedTime,webViewLink,size)',pageSize:'50',orderBy:'name',supportsAllDrives:'true',includeItemsFromAllDrives:'true'});
     const {files=[]}=await driveRequest(`https://www.googleapis.com/drive/v3/files?${params}`);
     results.innerHTML=files.length?files.map(f=>{const registered=documents.some(d=>d.drive_file_id===f.id);return `<div class="event-row"><div class="avatar">${f.mimeType==='application/vnd.google-apps.folder'?'📁':'📄'}</div><div class="row-main"><strong>${esc(f.name)}</strong><span>${f.modifiedTime?`Modifié le ${new Intl.DateTimeFormat('fr-BE',{dateStyle:'medium'}).format(new Date(f.modifiedTime))}`:''}${f.size?` · ${Math.ceil(Number(f.size)/1024)} Ko`:''}</span></div><a class="button secondary small" href="${esc(f.webViewLink||`https://drive.google.com/open?id=${f.id}`)}" target="_blank" rel="noopener">Ouvrir</a>${registered?' <span class="tag">Au registre</span>':`<button class="button secondary small" data-register-drive="${esc(f.id)}">Répertorier</button>`}</div>`}).join(''):'<div class="empty">Aucun fichier trouvé dans ce dossier.</div>';
     results.querySelectorAll('[data-register-drive]').forEach(button=>button.onclick=()=>addDocumentModal(files.find(f=>f.id===button.dataset.registerDrive)));
@@ -436,7 +436,7 @@ function uploadDriveFile(fixedRoleId=null){
       const metadata={name:fileName,parents:[config.googleDriveFolderId]};
       const boundary='staff_drive_upload_boundary';
       const body=new Blob([`--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(metadata)}\r\n--${boundary}\r\nContent-Type: ${file.type||'application/octet-stream'}\r\n\r\n`,file,`\r\n--${boundary}--`]);
-      const uploaded=await driveRequest('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,webViewLink',{method:'POST',headers:{'Content-Type':`multipart/related; boundary=${boundary}`},body});
+      const uploaded=await driveRequest('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&supportsAllDrives=true&fields=id,name,webViewLink',{method:'POST',headers:{'Content-Type':`multipart/related; boundary=${boundary}`},body});
       const {error}=await supabase.from('staff_documents').insert({title:v.title.trim(),category:(v.category==='__custom__'?v.category_custom:v.category).trim(),season:v.season.trim()||null,role_id:v.role_id||null,scout_id:v.scout_id||null,file_name:uploaded.name||fileName,drive_file_id:uploaded.id,file_url:uploaded.webViewLink||`https://drive.google.com/open?id=${uploaded.id}`,description:v.description.trim()||null,created_by:session.user.id});
       if(error)throw new Error(`Le fichier est dans Drive, mais son inscription au registre a échoué : ${error.message}`);
     });
