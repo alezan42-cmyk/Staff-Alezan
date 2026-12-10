@@ -109,6 +109,14 @@ L’application demande la portée `drive.file`, qui donne un accès limité aux
 
 Les fichiers envoyés sont détenus par le compte Google qui autorise et effectue l’envoi. Pour conserver l’accès lors d’un changement d’adresse, utilise un Drive partagé appartenant à l’organisation, et assure-toi que chaque chef autorisé a accès à ce Drive avant d’uploader.
 
+### Dépannage Drive
+
+- **« Origin mismatch » / popup bloquée** : l'URL exacte du site (production et preview) doit figurer dans *Origines JavaScript autorisées* de l'identifiant OAuth.
+- **« Accès bloqué : l'application n'a pas été validée »** : écran de consentement en mode *Test* ; ajoute chaque chef comme *utilisateur test* (ou passe l'application en production : la portée `drive.file` n'exige pas de vérification Google).
+- **Le sélecteur ne s'ouvre pas** : `VITE_GOOGLE_API_KEY` doit autoriser *Picker API* et le référent HTTP du site ; `VITE_GOOGLE_APP_ID` est le *numéro* du projet (pas son nom).
+- **Dossier vide dans un Drive partagé** : le compte doit être membre du Drive partagé ; les dossiers/fichiers doivent avoir été choisis via le sélecteur (portée `drive.file`).
+- Après modification des variables `VITE_*` dans Cloudflare Pages, il faut **redéployer** (elles sont intégrées au build).
+
 ## Déploiement Cloudflare Pages
 
 1. Dans Cloudflare **Workers & Pages → Create → Pages → Connect to Git**, connecte le dépôt de la troupe.
@@ -119,6 +127,7 @@ Les fichiers envoyés sont détenus par le compte Google qui autorise et effectu
 
 ## Structure
 
+- `src/roles/` : une page par rôle (clé = `slug` du rôle) ; `src/components/role-layout.js` : briques communes. Pour un nouveau rôle, crée `src/roles/<slug>.js` et ajoute-le à `src/roles/index.js`.
 - `src/main.js` : interface, accès Supabase et espace Drive.
 - `styles.css` : présentation responsive.
 - `supabase/schema.sql` : schéma générique, sécurité RLS, saisons, rôles, documents, tâches d’équipe et suivi individuel.
