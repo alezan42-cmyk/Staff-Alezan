@@ -8,6 +8,7 @@ export function privacyPage({ staffName, contact, retentionYears, scouts, season
     : 'Aucun contact RGPD n’est configuré (variable <code>VITE_PRIVACY_CONTACT</code>).';
   return `<section class="card"><span class="eyebrow">Vie privée et RGPD</span><h2>Données personnelles</h2>
 <p><strong>${esc(staffName)}</strong> traite des données de scouts, dont des mineurs (identité, date de naissance, coordonnées, coordonnées des parents, présences) pour organiser les activités. L’accès est réservé aux chefs approuvés. Chaque modification est journalisée (qui, quoi, quand — jamais le contenu).</p>
+<p>Si tu actives les notifications, l’adresse technique de ton appareil (fournie par ton navigateur) est conservée pour t’envoyer les alertes du staff ; tu peux la supprimer à tout moment dans « Mon profil », et elle disparaît avec ton compte.</p>
 <p>${contactLine}</p></section>
 <section class="card"><h3>Droits d’une personne</h3>
 <p>Droit d’accès (export JSON) et droit à l’effacement. L’effacement supprime la fiche et tout ce qui y est rattaché (parents, présences, historique).</p>
