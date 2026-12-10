@@ -5,27 +5,7 @@ insert into public.patrols (name, gender, color, position) values
 ('Girafes','girls','#b76585',6),('Gazelles','girls','#b76585',7),('Lynx','girls','#b76585',8),('Marmottes','girls','#b76585',9)
 on conflict (name) do update set gender=excluded.gender,color=excluded.color;
 
-insert into public.staff_members (source_key, name, totem, patrols, roles, task_urgent, task_todo, task_doing, task_done) values
-('alezan-member-aquila','Gauthier','Aquila',array['Condors','Faucons'],'Intendance, 24h, Chef Proxi, Drive, Site',0,2,1,4),
-('alezan-member-asio','Joséphine','Asio',array['Bisons'],'Intendance, Photos, Vêtements, Trésorerie, Chef Proxi',0,2,2,0),
-('alezan-member-douc','Bastien','Douc',array['Girafes','Jaguars'],'Logistique, Trésorerie, Chef Proxi, Site',0,0,1,1),
-('alezan-member-falabella','Alizée','Falabella',array[]::text[],'Pharmacie - infirmerie, Chef Proxi',0,0,0,0),
-('alezan-member-gecko','Elisa','Gecko',array['Gazelles'],'Communication, Réseau sociaux, Chef Proxi, Actiky, Drive',0,0,0,2),
-('alezan-member-luwak','Touane','Luwak',array['Lynx'],'Logistique, 24h, Calendrier, Présence, Chef Proxi',0,0,0,1),
-('alezan-member-otsoa','Victor','Otsoa',array['Marmottes'],'Centrale - Matos, Logistique, 24h, Scribe, Chef Proxi',0,1,0,0),
-('alezan-member-sajou','Teo','Sajou',array['Cougars'],'Centrale - Matos, 24h, Chef Proxi, Badges',0,1,0,1)
-on conflict (source_key) do update set
-  name=excluded.name, totem=excluded.totem, patrols=excluded.patrols, roles=excluded.roles,
-  task_urgent=excluded.task_urgent, task_todo=excluded.task_todo,
-  task_doing=excluded.task_doing, task_done=excluded.task_done;
-
--- Convert the CSV role lists to reusable role records and 2026-2027 assignments.
-insert into public.staff_roles (name)
-select distinct trim(role_name)
-from public.staff_members m
-cross join lateral unnest(string_to_array(coalesce(m.roles,''), ',')) as roles(role_name)
-where m.source_key like 'alezan-member-%' and trim(role_name) <> ''
-on conflict (name) do nothing;
+-- Les membres du staff ne sont plus pré-créés : chaque chef crée son compte, est validé, puis choisit ses saisons dans « Mon profil ».
 
 -- Descriptions de référence tirées de « Carnet de bord Alezan 26-27 ».
 insert into public.staff_roles (name, description) values
@@ -44,14 +24,6 @@ insert into public.staff_roles (name, description) values
 ('Réseau sociaux','Gérer Instagram et Facebook : rappels des réunions et publications de teasing.'),
 ('Scribe','Prendre les notes pendant les réunions et les partager ensuite.')
 on conflict (name) do update set description=excluded.description;
-
-insert into public.role_assignments (role_id, staff_member_id, season)
-select r.id, m.id, '2026-2027'
-from public.staff_members m
-cross join lateral unnest(string_to_array(coalesce(m.roles,''), ',')) as roles(role_name)
-join public.staff_roles r on r.name = trim(role_name)
-where m.source_key like 'alezan-member-%' and trim(role_name) <> ''
-on conflict (role_id, staff_member_id, season) do nothing;
 
 insert into public.tasks
   (source_key, title, team, assignee, status, priority, due_date, work_location, progress_note, source_link, created_at, completed_at)
@@ -106,3 +78,6 @@ join public.staff_roles r on r.name=v.role_name
 on conflict (source_key) do update set title=excluded.title, role_id=excluded.role_id,
   due_month=excluded.due_month, due_day=excluded.due_day, schedule_hint=excluded.schedule_hint,
   active=true;
+
+-- Aucune tâche n'est attribuée à une personne à l'installation : les responsables se choisissent ensuite dans l'application.
+update public.tasks set assignee = null, status = 'todo', completed_at = null, progress_note = null where source_key like 'alezan-task-%';
