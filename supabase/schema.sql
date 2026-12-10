@@ -860,3 +860,7 @@ end $$;
 revoke all on function public.get_calendar_feed_token(), public.rotate_calendar_feed_token(), public.calendar_feed_events(text) from public;
 grant execute on function public.get_calendar_feed_token(), public.rotate_calendar_feed_token() to authenticated;
 grant execute on function public.calendar_feed_events(text) to anon, authenticated;
+-- Événements répétés : un identifiant de série permet de modifier / supprimer « cet événement et les suivants ».
+-- Migration additive : aucune donnée existante n'est modifiée.
+alter table public.calendar_events add column if not exists series_id uuid;
+create index if not exists calendar_events_series_idx on public.calendar_events (series_id, starts_at) where series_id is not null;

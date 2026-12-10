@@ -36,7 +36,7 @@ Renseigne `.env.local` avant de te connecter : la valeur `YOUR_PROJECT` est un e
 | `VITE_SUPABASE_URL` | Oui | URL du projet Supabase |
 | `VITE_SUPABASE_ANON_KEY` | Oui | Clé publishable (ou ancienne clé `anon`) |
 | `VITE_STAFF_NAME` | Non | Nom affiché; par défaut `Alezan Staff` |
-| `VITE_SEASON` | Non | Saison, par exemple `2026-2027` |
+| `VITE_SEASON` | Non | Saison de départ, par exemple `2026-2027`. Une fois l'assistant utilisé (Paramètres → « Passer à la saison »), la saison active est enregistrée en base et prime sur cette variable |
 | `VITE_GOOGLE_CLIENT_ID` | Pour Drive | ID OAuth de l’application Web Google |
 | `VITE_GOOGLE_API_KEY` | Pour Drive | Clé API limitée à Picker et Drive API |
 | `VITE_GOOGLE_APP_ID` | Pour Drive | Numéro du projet Google Cloud |
@@ -87,6 +87,10 @@ Dans **Équipe**, la section **Adresses e-mail du staff** liste les adresses des
 Dans **Patrouilles**, la troupe s’affiche en colonnes colorées inspirées du tableau de référence. Les chefs peuvent créer, renommer et retirer des patrouilles, ajouter des scouts et changer leurs affectations. La liste est conservée dans les tables `scouts` et `patrols`. Les saisons actuelle et suivante ont chacune leur vue. **Passer à l’année suivante** fait avancer les libellés de type `Pio1` vers `Pio2` et déplace les fiches de la saison choisie vers la suivante; les nouveaux scouts peuvent ensuite être ajoutés et répartis manuellement.
 
 L’import XLSX se fait dans le navigateur : choisis la feuille, la ligne des en-têtes, puis les colonnes correspondant au nom/prénom, à l’année, à la date de naissance et aux coordonnées. Un filtre permet de limiter l’import à une valeur de colonne (par exemple `Pio2` en colonne C). Un aperçu est affiché avant confirmation. Les lignes absentes du fichier ne sont jamais supprimées. Le lecteur XLSX est chargé depuis le CDN officiel SheetJS au moment de l’import/export; une connexion Internet est donc nécessaire pour ces actions.
+
+## Changer de saison
+
+Chaque été, un chef ouvre **Paramètres → Passer à la saison suivante** et suit les quatre étapes : préparer l'équipe (membres qui continuent et leurs rôles), faire avancer les scouts (Patrouilles, annulable), vérifier les fiches expirées (Vie privée), puis basculer. La saison active est enregistrée dans `app_settings` (clé `current_season`) : aucun redéploiement n'est nécessaire et un sélecteur permet de revenir en arrière. Les nouveaux chefs créent simplement leur compte ; un chef existant approuve la demande dans Équipe, puis les ajoute à la saison dans Paramètres.
 
 ## Google Drive
 

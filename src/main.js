@@ -30,6 +30,7 @@ import { settingsPage } from './pages/settings-page.js';
 import { privacyPage } from './pages/privacy-page.js';
 import { webDeveloperPage } from './pages/web-developer-page.js';
 import { roleSpecificPage } from './roles/index.js';
+import { seasonPage } from './pages/season-page.js';
 import { patrolColor, normalizeScoutYear, nextScoutYear, normalizeScoutBirthDate, excelColumn, attendanceLabel } from './lib/scouts.js';
 import { csvEscapeCell, downloadText, cleanFilePart } from './lib/files.js';
 import { loadXlsxLibrary } from './lib/xlsx-loader.js';
@@ -54,9 +55,11 @@ const logoutArea = document.querySelector('#logout-area');
 const brandName = document.querySelector('#brand-name');
 let supabase, session, profile, activeView = 'Accueil', tasks = [], events = [], scouts = [], members = [], staffEmails = [], patrolScouts = [], scoutYearRecords = [], parentContacts = [], patrols = [], patrolSeason = '', settingsSeason = '', roles = [], assignments = [], staffSeasons = [], roleDocuments = [], documents = [], taskTemplates = [], pendingProfiles = [], pendingProfilesError = '', month = new Date(), announcements = [];
 const seasonNow = new Date().getMonth() >= 7 ? new Date().getFullYear() : new Date().getFullYear()-1;
-const currentSeason = config.season || `${seasonNow}-${seasonNow+1}`;
-const seasonStart = Number(currentSeason.split('-')[0]) || seasonNow;
-const nextSeason = `${seasonStart+1}-${seasonStart+2}`;
+// Saison active : réglage « current_season » en base (modifiable depuis Paramètres), sinon VITE_SEASON, sinon calculée selon la date.
+let currentSeason = config.season || `${seasonNow}-${seasonNow+1}`;
+let seasonStart = Number(currentSeason.split('-')[0]) || seasonNow;
+let nextSeason = `${seasonStart+1}-${seasonStart+2}`;
+function applySeason(value){if(!/^\d{4}-\d{4}$/.test(value||''))return;currentSeason=value;seasonStart=Number(value.slice(0,4));nextSeason=`${seasonStart+1}-${seasonStart+2}`;}
 const views = ['Accueil', 'Mes tâches', 'Équipe', 'Patrouilles', 'TODO', 'Calendrier', 'Documents', 'Vie privée', 'Paramètres'];
 document.title = `${config.staffName} · Staff`;
 if(brandName)brandName.textContent=config.staffName;
@@ -115,6 +118,7 @@ async function bootstrap() {
   profile.display_name=profile.display_name||session.user.user_metadata?.full_name||session.user.user_metadata?.name||session.user.email?.split('@')[0]||'Chef';
   const {data:pending,error:pendingError}=await supabase.from('profiles').select('id,display_name,email,created_at').eq('role','member').order('created_at',{ascending:true});
   pendingProfiles=pending||[];pendingProfilesError=pendingError?.message||'';
+  const {data:seasonSetting}=await supabase.from('app_settings').select('value').eq('key','current_season').maybeSingle();if(seasonSetting?.value)applySeason(seasonSetting.value);
   const [taskRes,eventRes,scoutRes,memberRes,settingsRes,roleRes,assignmentRes,templateRes,seasonRes,documentRes,emailsRes,patrolRes,patrolScoutRes,leaderRes,historyRes,parentContactRes,announcementRes] = await Promise.all([
     supabase.from('tasks').select('*, staff_roles(name,description)').or(`season.eq.${currentSeason},season.is.null`).order('created_at',{ascending:false}),
     supabase.from('calendar_events').select('*').order('starts_at'),
@@ -188,10 +192,26 @@ function bindAnnouncements(){document.querySelector('#add-announcement').onclick
 function announcementModal(item=null){const colors=[['green','Vert'],['blue','Bleu'],['yellow','Jaune'],['pink','Rose'],['coral','Corail'],['purple','Violet']];openModal(item?'Modifier une annonce':'Nouvelle annonce',`<div class="wide"><label>Titre</label><input class="field" name="title" maxlength="120" value="${esc(item?.title||'')}" required></div><div class="wide"><label>Annonce</label><textarea class="field" name="body" rows="4" maxlength="3000" required>${esc(item?.body||'')}</textarea></div><div><label>Couleur</label><select class="field" name="color">${colors.map(([value,label])=>`<option value="${value}" ${item?.color===value?'selected':''}>${label}</option>`).join('')}</select></div>`,async values=>{const payload={title:values.title.trim(),body:values.body.trim(),color:values.color,updated_at:new Date().toISOString()};const result=item?await supabase.from('announcements').update(payload).eq('id',item.id):await supabase.from('announcements').insert({...payload,created_by:session.user.id});if(result.error)throw new Error(result.error.message);});}
 function memberTaskMetrics(target){const targets=Array.isArray(target)?target:[target],assigned=tasks.filter(t=>taskOwners(t).some(x=>targets.some(y=>String(y||'').toLowerCase()===String(x||'').toLowerCase()))),done=assigned.filter(t=>t.status==='done').length;return {urgent:assigned.filter(t=>t.priority==='urgent'&&t.status!=='done').length,todo:assigned.filter(t=>t.status==='todo').length,doing:assigned.filter(t=>t.status==='doing').length,done,total:assigned.length,pct:assigned.length?Math.round(done/assigned.length*100):0};}
 function staffProgress(){const rates=[...activeMembers().map(m=>memberTaskMetrics([m.name,m.totem]).pct),memberTaskMetrics('Staff').pct];return rates.length?Math.round(rates.reduce((a,b)=>a+b,0)/rates.length):0;}
+function bindSeasonCard(){
+  const notice=document.querySelector('#season-notice');
+  document.querySelector('#season-go-patrols').onclick=()=>{patrolSeason=currentSeason;activeView='Patrouilles';render();};
+  document.querySelector('#season-go-privacy').onclick=()=>{activeView='Vie privée';render();};
+  document.querySelector('#season-team-form').onsubmit=async e=>{e.preventDefault();const form=new FormData(e.target),ids=form.getAll('carry').map(String),withRoles=form.get('roles')==='on';notice.textContent='';
+    if(!ids.length){notice.textContent='Coche au moins un membre.';return;}
+    const {error}=await supabase.from('staff_seasons').upsert(ids.map(id=>({staff_member_id:id,season:nextSeason})),{onConflict:'staff_member_id,season'});if(error){notice.textContent=error.message;return;}
+    if(withRoles){const rows=assignments.filter(a=>a.season===currentSeason&&ids.includes(a.staff_member_id)).map(a=>({role_id:a.role_id,staff_member_id:a.staff_member_id,season:nextSeason}));if(rows.length){const {error:roleError}=await supabase.from('role_assignments').upsert(rows,{onConflict:'role_id,staff_member_id,season'});if(roleError){notice.textContent=roleError.message;return;}}}
+    await bootstrap();activeView='Paramètres';render();document.querySelector('#season-notice').textContent=`Équipe ${nextSeason} préparée : ${ids.length} membre(s).`;};
+  const switchSeason=async target=>{if(target===currentSeason)return;if(!confirm(`Passer toute l’application à la saison ${target} ? Tu pourras changer à nouveau depuis Paramètres.`))return;
+    const {error}=await supabase.from('app_settings').upsert({key:'current_season',value:target,updated_by:session.user.id},{onConflict:'key'});if(error){notice.textContent=error.message;return;}
+    applySeason(target);patrolSeason='';settingsSeason='';activeView='Accueil';await bootstrap();};
+  document.querySelector('#season-switch').onclick=e=>switchSeason(e.currentTarget.dataset.season);
+  document.querySelector('#season-apply').onclick=()=>switchSeason(document.querySelector('#season-manual').value);
+}
 function settingsView(){
   const seasonOptions=[currentSeason,nextSeason];
-  shell(settingsPage({season:settingsSeason,seasons:seasonOptions,members,staffSeasons,patrols:patrols.filter(p=>p.is_active!==false),leaders:window.patrolLeaders||[],roles,assignments,staffMemberId:profile.staff_member_id,isWebDeveloper:profile.is_web_developer,esc}));
+  shell(seasonPage({current:currentSeason,previous:`${seasonStart-1}-${seasonStart}`,next:nextSeason,members:activeMembers(),nextMemberIds:staffSeasons.filter(x=>x.season===nextSeason).map(x=>x.staff_member_id),nextAssignmentCount:assignments.filter(a=>a.season===nextSeason).length,scoutsToPromote:patrolScouts.filter(s=>s.season===currentSeason&&nextScoutYear(s.year_group)).length,scoutsInNext:patrolScouts.filter(s=>s.season===nextSeason).length,esc})+settingsPage({season:settingsSeason,seasons:seasonOptions,members,staffSeasons,patrols:patrols.filter(p=>p.is_active!==false),leaders:window.patrolLeaders||[],roles,assignments,staffMemberId:profile.staff_member_id,isWebDeveloper:profile.is_web_developer,esc}));
   document.querySelector('#settings-season').onchange=e=>{settingsSeason=e.target.value;settingsView();};
+  bindSeasonCard();
   document.querySelectorAll('[data-role-toggle]').forEach(box=>box.onchange=async()=>{const role_id=box.dataset.roleId,staff_member_id=box.dataset.memberId,checked=box.checked,previous=!checked,notice=document.querySelector('#settings-notice');box.disabled=true;const result=checked?await supabase.from('role_assignments').upsert({role_id,staff_member_id,season:settingsSeason},{onConflict:'role_id,staff_member_id,season'}):await supabase.from('role_assignments').delete().eq('role_id',role_id).eq('staff_member_id',staff_member_id).eq('season',settingsSeason);box.disabled=false;if(result.error){box.checked=previous;notice.textContent=result.error.message;return;}notice.textContent='Affectation enregistrée.';if(checked){if(!assignments.some(a=>a.role_id===role_id&&a.staff_member_id===staff_member_id&&a.season===settingsSeason))assignments.push({role_id,staff_member_id,season:settingsSeason,staff_roles:roles.find(r=>r.id===role_id),staff_members:members.find(m=>m.id===staff_member_id)});}else assignments=assignments.filter(a=>!(a.role_id===role_id&&a.staff_member_id===staff_member_id&&a.season===settingsSeason));});
   document.querySelectorAll('[data-assign-role]').forEach(b=>b.onclick=()=>roleAssignmentModal(b.dataset.assignRole));document.querySelector('#add-staff-role').onclick=()=>renameRole();
   document.querySelector('#settings-form').onsubmit=async e=>{e.preventDefault();const form=new FormData(e.target),notice=document.querySelector('#settings-notice'),selected=new Set(form.getAll('staff_seasons').map(String));
@@ -276,7 +296,7 @@ function calendarView(){
   document.querySelector('#next').onclick=()=>{month=new Date(y,m+1,1);calendarView()};
   bindCalendarFeed({supabase,baseUrl:config.url});
   document.querySelector('#add-event').onclick=()=>eventModal();
-  document.querySelector('#download-ics').onclick=()=>downloadCalendarIcs(events,`${config.staffName} · ${currentSeason}`);document.querySelectorAll('[data-edit-event]').forEach(b=>b.onclick=()=>eventModal(events.find(x=>x.id===b.dataset.editEvent)));document.querySelectorAll('[data-delete-event]').forEach(b=>b.onclick=async()=>{if(!confirm('Supprimer cet événement ?'))return;const {error}=await supabase.from('calendar_events').delete().eq('id',b.dataset.deleteEvent);if(error){alert(error.message);return;}await bootstrap();activeView='Calendrier';render();});
+  document.querySelector('#download-ics').onclick=()=>downloadCalendarIcs(events,`${config.staffName} · ${currentSeason}`);document.querySelectorAll('[data-edit-event]').forEach(b=>b.onclick=()=>eventModal(events.find(x=>x.id===b.dataset.editEvent)));document.querySelectorAll('[data-delete-event]').forEach(b=>b.onclick=async()=>{const target=events.find(x=>x.id===b.dataset.deleteEvent);if(target?.series_id){eventModal(target);return;}if(!confirm('Supprimer cet événement ?'))return;const {error}=await supabase.from('calendar_events').delete().eq('id',b.dataset.deleteEvent);if(error){alert(error.message);return;}await bootstrap();activeView='Calendrier';render();});
 }
 function openModal(title,fields,onSave){const backdrop=document.createElement('div');backdrop.className='modal-backdrop';const previousFocus=document.activeElement;backdrop.innerHTML=`<form class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title"><h2 id="modal-title">${title}</h2><div class="form-grid">${fields}</div><div class="notice" data-modal-error></div><div class="modal-actions"><button type="button" class="button secondary" data-cancel>Annuler</button><button class="button">Enregistrer</button></div></form>`;document.body.append(backdrop);const closeModal=()=>{document.removeEventListener('keydown',onKey);backdrop.remove();previousFocus?.isConnected&&previousFocus.focus?.();};const onKey=e=>{if(e.key==='Escape'){e.preventDefault();closeModal();return;}if(e.key!=='Tab')return;const items=[...backdrop.querySelectorAll('a[href],button:not([disabled]),input:not([disabled]):not([hidden]),select:not([disabled]),textarea:not([disabled])')].filter(el=>el.offsetParent!==null);if(!items.length)return;const first=items[0],last=items[items.length-1];if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}};document.addEventListener('keydown',onKey);backdrop.querySelector('[data-cancel]').onclick=closeModal;backdrop.onclick=e=>{if(e.target===backdrop)closeModal()};setTimeout(()=>{if(!backdrop.contains(document.activeElement))(backdrop.querySelector('input:not([type=hidden]):not([type=checkbox]),select,textarea')||backdrop.querySelector('button'))?.focus();},0);const categorySelect=backdrop.querySelector('#document-category'),customCategory=backdrop.querySelector('#document-category-custom');if(categorySelect&&customCategory){const syncCategory=()=>{const isCustom=categorySelect.value==='__custom__';customCategory.hidden=!isCustom;customCategory.required=isCustom;};categorySelect.onchange=syncCategory;syncCategory();}backdrop.querySelector('form').onsubmit=async e=>{e.preventDefault();const formData=new FormData(e.target),values=Object.fromEntries(formData);for(const name of new Set(formData.keys()))if(formData.getAll(name).length>1)values[name]=formData.getAll(name);try{await onSave(values);closeModal();await bootstrap();}catch(error){backdrop.querySelector('[data-modal-error]').textContent=error.message||String(error)}};}
 function taskModal(task=null,fixedRoleId=null){
@@ -300,20 +320,28 @@ function taskModal(task=null,fixedRoleId=null){
 function scoutModal(s){openModal(s?'Modifier la fiche scout':'Nouvelle fiche scout',`<div class="wide"><label>Nom du scout</label><input class="field" name="name" value="${esc(s?.name||'')}" required></div><div><label>Patrouille</label><input class="field" name="patrol" value="${esc(s?.patrol||'')}"></div><div><label>Source</label><input class="field" name="source" value="${esc(s?.source||'')}"></div><div class="wide"><label>Scout dans le listing des patrouilles</label><select name="roster_scout_id"><option value="">Aucun scout lié</option>${patrolScouts.map(r=>`<option value="${r.id}" ${s?.roster_scout_id===r.id?'selected':''}>${esc([r.first_name,r.last_name].filter(Boolean).join(' '))} · ${esc(r.year_group||'')}</option>`).join('')}</select></div><div><label>Statut</label><select name="status">${['À contacter','Contacté','À relancer','Inscrit'].map(x=>`<option ${s?.status===x?'selected':''}>${x}</option>`).join('')}</select></div><div class="wide"><label>Notes</label><textarea name="notes" rows="3">${esc(s?.notes||'')}</textarea></div>`,async v=>{v.roster_scout_id=v.roster_scout_id||null;const query=s?supabase.from('scout_lists').update(v).eq('id',s.id):supabase.from('scout_lists').insert({...v,created_by:session.user.id});const {error}=await query;if(error)throw new Error(error.message)});}
 function eventModal(event=null){
   const countOccurrences=(start,until,step)=>repeatDates(start,until,step,MAX_EVENT_REPEATS).length;
-  openModal(event?'Modifier l’événement':'Ajouter une réunion ou un événement',eventFormFields({event,memberNames:activeMembers().map(m=>m.totem||m.name),todayISO,esc}),async v=>{
+  openModal(event?'Modifier l’événement':'Ajouter une réunion ou un événement',eventFormFields({event,memberNames:activeMembers().map(m=>m.totem||m.name),todayISO,esc})+(event?.series_id?'<div class="wide"><label for="series-scope">Cet événement fait partie d’une série</label><select class="field" id="series-scope" name="series_scope"><option value="one">Modifier / supprimer cet événement seulement</option><option value="following">Cet événement et les suivants de la série</option></select></div>':''),async v=>{
     if(v.ends_at<v.starts_at)throw new Error('La date de fin doit être égale ou postérieure à la date de début.');
     const isAllDay=v.all_day==='on';
     if(!isAllDay&&v.starts_time&&v.ends_time&&v.ends_at===v.starts_at&&v.ends_time<=v.starts_time)throw new Error('L’heure de fin doit être postérieure à l’heure de début.');
     const names=[].concat(v.responsible_names||[]).map(x=>String(x).trim()).filter(Boolean);
     const payload={title:v.title.trim(),starts_at:v.starts_at,ends_at:v.ends_at||v.starts_at,starts_time:isAllDay?null:v.starts_time||null,ends_time:isAllDay?null:v.ends_time||null,all_day:isAllDay,location:v.location||null,responsible_names:names,file_url:v.file_url||null,file_name:v.file_name||null,notes:v.notes||null};
-    if(event){const {error}=await supabase.from('calendar_events').update(payload).eq('id',event.id);if(error)throw new Error(error.message);return;}
+    if(event){const {error}=await supabase.from('calendar_events').update(payload).eq('id',event.id);if(error)throw new Error(error.message);
+      if(event.series_id&&v.series_scope==='following'){const {starts_at,ends_at,...shared}=payload;const {error:seriesError}=await supabase.from('calendar_events').update(shared).eq('series_id',event.series_id).gt('starts_at',event.starts_at);if(seriesError)throw new Error(seriesError.message);}
+      return;}
     const step=Number(v.repeat_step)||0,length=daysBetween(payload.starts_at,payload.ends_at);
     const starts=step?repeatDates(payload.starts_at,v.repeat_until,step,MAX_EVENT_REPEATS):[payload.starts_at];
-    const rows=starts.map(day=>({...payload,starts_at:day,ends_at:addDays(day,length),created_by:session.user.id}));
+    const seriesId=starts.length>1?crypto.randomUUID():null,rows=starts.map(day=>({...payload,starts_at:day,ends_at:addDays(day,length),created_by:session.user.id,series_id:seriesId}));
     const {error}=await supabase.from('calendar_events').insert(rows);
     if(error)throw new Error(error.message);
   });
-  bindEventForm(document.querySelector('.modal-backdrop:last-child'),{countOccurrences});
+  const eventBackdrop=document.querySelector('.modal-backdrop:last-child');
+  bindEventForm(eventBackdrop,{countOccurrences});
+  if(event){const deleteButton=document.createElement('button');deleteButton.type='button';deleteButton.className='button secondary danger';deleteButton.textContent='Supprimer';eventBackdrop.querySelector('.modal-actions').prepend(deleteButton);
+    deleteButton.onclick=async()=>{const following=event.series_id&&eventBackdrop.querySelector('#series-scope')?.value==='following';if(!confirm(following?`Supprimer « ${event.title} » et tous les suivants de la série ?`:`Supprimer « ${event.title} » ?`))return;
+      let query=supabase.from('calendar_events').delete();query=following?query.eq('series_id',event.series_id).gte('starts_at',event.starts_at):query.eq('id',event.id);const {error}=await query;
+      if(error){eventBackdrop.querySelector('[data-modal-error]').textContent=error.message;return;}
+      eventBackdrop.querySelector('[data-cancel]').click();await bootstrap();activeView='Calendrier';render();};}
 }
 
 function documentRows(rows){
