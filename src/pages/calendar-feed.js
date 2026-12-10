@@ -5,7 +5,7 @@ export function feedCardMarkup() {
 <p><strong>iPhone / iPad / Mac :</strong> touche <em>Ajouter à mon agenda</em>, puis <em>S’abonner</em>. Les nouvelles réunions apparaîtront toutes seules (mise à jour automatique par Apple, parfois avec un peu de retard).</p>
 <p><strong>Google Agenda :</strong> Autres agendas → <em>À partir de l’URL</em> → colle le lien copié ci-dessous.</p>
 <div class="page-actions"><a class="button" id="feed-subscribe" href="#" aria-disabled="true">Ajouter à mon agenda</a><button type="button" class="button secondary" id="feed-copy" disabled>Copier le lien</button><button type="button" class="button secondary" id="feed-rotate" disabled>Régénérer le lien</button></div>
-<p class="muted"><small>Ce lien est secret : toute personne qui l’a voit le calendrier du staff (titres, lieux, notes). Ne le publie pas. S’il a fuité ou si un chef quitte l’équipe, régénère-le : l’ancien lien cesse de fonctionner et chacun doit se réabonner.</small></p>
+<p class="muted"><small>Ce lien est le tien : il contient les événements de tout le staff et ceux qui te sont destinés personnellement. Ne le partage pas. S’il a fuité, régénère-le : l’ancien lien cesse de fonctionner et tu dois te réabonner. Il s’arrête tout seul si ton compte est supprimé.</small></p>
 <div class="notice" id="feed-notice" aria-live="polite"></div></div></details>`;
 }
 
@@ -33,7 +33,7 @@ export function bindCalendarFeed({ supabase, baseUrl }) {
     catch { notice.textContent = url; }
   };
   rotate.onclick = async () => {
-    if (!confirm('Régénérer le lien ? L’ancien lien cessera immédiatement de fonctionner pour tout le monde.')) return;
+    if (!confirm('Régénérer le lien ? L’ancien lien cessera immédiatement de fonctionner : tu devras te réabonner.')) return;
     const { data, error } = await supabase.rpc('rotate_calendar_feed_token');
     if (error) { notice.textContent = error.message; return; }
     show(data);
