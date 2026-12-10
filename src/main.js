@@ -26,9 +26,12 @@ import { csvEscapeCell, downloadText, cleanFilePart } from './lib/files.js';
 import { loadXlsxLibrary } from './lib/xlsx-loader.js';
 import { driveConfigured, loadGoogleScript, getDriveToken, driveRequest, formatDriveFileName, setDriveToken } from './lib/drive.js';
 import { todayISO } from './lib/dates.js';
-import { config, STAFF_WIDE_ROLE_NAME } from './config/staff.config.js';
+import { config, STAFF_WIDE_ROLE_NAME, MAX_EVENT_REPEATS } from './config/staff.config.js';
 import { syncHash, hashToView, listenHash } from './router.js';
 import { downloadCalendarIcs } from './lib/calendar-ics.js';
+import { eventFormFields, bindEventForm } from './pages/event-form.js';
+import { bindCalendarFeed } from './pages/calendar-feed.js';
+import { repeatDates, addDays, daysBetween } from './lib/recurrence.js';
 import { buildWebDeveloperSql } from './lib/web-developer-sql.js';
 
 
@@ -255,6 +258,7 @@ function calendarView(){
   shell(calendarPage({monthName,days,monthIndex:m,year:y,events,esc,todayISO,eventRow}));
   document.querySelector('#prev').onclick=()=>{month=new Date(y,m-1,1);calendarView()};
   document.querySelector('#next').onclick=()=>{month=new Date(y,m+1,1);calendarView()};
+  bindCalendarFeed({supabase,baseUrl:config.url});
   document.querySelector('#add-event').onclick=()=>eventModal();
   document.querySelector('#download-ics').onclick=()=>downloadCalendarIcs(events,`${config.staffName} · ${currentSeason}`);document.querySelectorAll('[data-edit-event]').forEach(b=>b.onclick=()=>eventModal(events.find(x=>x.id===b.dataset.editEvent)));document.querySelectorAll('[data-delete-event]').forEach(b=>b.onclick=async()=>{if(!confirm('Supprimer cet événement ?'))return;const {error}=await supabase.from('calendar_events').delete().eq('id',b.dataset.deleteEvent);if(error){alert(error.message);return;}await bootstrap();activeView='Calendrier';render();});
 }
@@ -279,25 +283,21 @@ function taskModal(task=null,fixedRoleId=null){
 }
 function scoutModal(s){openModal(s?'Modifier la fiche scout':'Nouvelle fiche scout',`<div class="wide"><label>Nom du scout</label><input class="field" name="name" value="${esc(s?.name||'')}" required></div><div><label>Patrouille</label><input class="field" name="patrol" value="${esc(s?.patrol||'')}"></div><div><label>Source</label><input class="field" name="source" value="${esc(s?.source||'')}"></div><div class="wide"><label>Scout dans le listing des patrouilles</label><select name="roster_scout_id"><option value="">Aucun scout lié</option>${patrolScouts.map(r=>`<option value="${r.id}" ${s?.roster_scout_id===r.id?'selected':''}>${esc([r.first_name,r.last_name].filter(Boolean).join(' '))} · ${esc(r.year_group||'')}</option>`).join('')}</select></div><div><label>Statut</label><select name="status">${['À contacter','Contacté','À relancer','Inscrit'].map(x=>`<option ${s?.status===x?'selected':''}>${x}</option>`).join('')}</select></div><div class="wide"><label>Notes</label><textarea name="notes" rows="3">${esc(s?.notes||'')}</textarea></div>`,async v=>{v.roster_scout_id=v.roster_scout_id||null;const query=s?supabase.from('scout_lists').update(v).eq('id',s.id):supabase.from('scout_lists').insert({...v,created_by:session.user.id});const {error}=await query;if(error)throw new Error(error.message)});}
 function eventModal(event=null){
-  const val=key=>esc(event?.[key]??'');
-  const allDay=Boolean(event?.all_day);
-  const startDate=event?.starts_at||todayISO();
-  const endDate=event?.ends_at||startDate;
-  openModal(event?'Modifier l’événement':'Ajouter une réunion ou un événement',`<div class="wide"><label>Nom</label><input class="field" name="title" value="${val('title')}" required></div><div><label>Du</label><input class="field" id="event-start-date" name="starts_at" type="date" required value="${esc(startDate)}"></div><div><label>Au</label><input class="field" id="event-end-date" name="ends_at" type="date" required value="${esc(endDate)}"></div><div class="wide"><label>Horaire suggéré</label><select class="field" id="event-preset"><option value="classic">Réunion classique · 14 h–17 h 30</option><option value="allday" ${allDay?'selected':''}>Grande journée · toute la journée</option><option value="custom" ${!allDay&&event?.starts_time&&event.starts_time!=='14:00:00'?'selected':''}>Personnalisé</option></select></div><div><label>Heure de début</label><input class="field" id="event-start-time" name="starts_time" type="time" value="${allDay?'':val('starts_time')||'14:00'}" ${allDay?'disabled':''}></div><div><label>Heure de fin</label><input class="field" id="event-end-time" name="ends_time" type="time" value="${allDay?'':val('ends_time')||'17:30'}" ${allDay?'disabled':''}></div><label class="wide profile-role"><input type="checkbox" name="all_day" id="event-all-day" ${allDay?'checked':''}><span>Événement toute la journée</span></label><div><label>Lieu</label><input class="field" name="location" value="${val('location')}" placeholder="Adresse ou lien de visioconférence"></div><div class="wide"><label>Chefs responsables (séparés par des virgules)</label><input class="field" name="responsible_names" value="${esc((event?.responsible_names||[]).join(', '))}" list="chief-options" placeholder="Ex. Aquila, Asio"><datalist id="chief-options">${activeMembers().map(m=>`<option value="${esc(m.totem||m.name)}">`).join('')}</datalist></div><div class="wide"><label>Fichier ou document de réunion (lien Drive)</label><input class="field" name="file_url" value="${val('file_url')}" type="url" placeholder="https://drive.google.com/…"></div><div class="wide"><label>Nom du fichier</label><input class="field" name="file_name" value="${val('file_name')}" placeholder="Ordre du jour, compte rendu…"></div><div class="wide"><label>Notes</label><textarea name="notes" rows="2">${val('notes')}</textarea></div>`,async v=>{
+  const countOccurrences=(start,until,step)=>repeatDates(start,until,step,MAX_EVENT_REPEATS).length;
+  openModal(event?'Modifier l’événement':'Ajouter une réunion ou un événement',eventFormFields({event,memberNames:activeMembers().map(m=>m.totem||m.name),todayISO,esc}),async v=>{
     if(v.ends_at<v.starts_at)throw new Error('La date de fin doit être égale ou postérieure à la date de début.');
     const isAllDay=v.all_day==='on';
-    const payload={title:v.title,starts_at:v.starts_at,ends_at:v.ends_at||v.starts_at,starts_time:isAllDay?null:v.starts_time||null,ends_time:isAllDay?null:v.ends_time||null,all_day:isAllDay,location:v.location||null,responsible_names:(Array.isArray(v.responsible_names)?v.responsible_names.join(','):v.responsible_names||'').split(',').map(x=>x.trim()).filter(Boolean),file_url:v.file_url||null,file_name:v.file_name||null,notes:v.notes||null};
-    const query=event?supabase.from('calendar_events').update(payload).eq('id',event.id):supabase.from('calendar_events').insert({...payload,created_by:session.user.id});
-    const {error}=await query;
+    if(!isAllDay&&v.starts_time&&v.ends_time&&v.ends_at===v.starts_at&&v.ends_time<=v.starts_time)throw new Error('L’heure de fin doit être postérieure à l’heure de début.');
+    const names=[].concat(v.responsible_names||[]).map(x=>String(x).trim()).filter(Boolean);
+    const payload={title:v.title.trim(),starts_at:v.starts_at,ends_at:v.ends_at||v.starts_at,starts_time:isAllDay?null:v.starts_time||null,ends_time:isAllDay?null:v.ends_time||null,all_day:isAllDay,location:v.location||null,responsible_names:names,file_url:v.file_url||null,file_name:v.file_name||null,notes:v.notes||null};
+    if(event){const {error}=await supabase.from('calendar_events').update(payload).eq('id',event.id);if(error)throw new Error(error.message);return;}
+    const step=Number(v.repeat_step)||0,length=daysBetween(payload.starts_at,payload.ends_at);
+    const starts=step?repeatDates(payload.starts_at,v.repeat_until,step,MAX_EVENT_REPEATS):[payload.starts_at];
+    const rows=starts.map(day=>({...payload,starts_at:day,ends_at:addDays(day,length),created_by:session.user.id}));
+    const {error}=await supabase.from('calendar_events').insert(rows);
     if(error)throw new Error(error.message);
   });
-  const backdrop=document.querySelector('.modal-backdrop:last-child'),startInput=backdrop.querySelector('#event-start-time'),endInput=backdrop.querySelector('#event-end-time'),allDayInput=backdrop.querySelector('#event-all-day'),preset=backdrop.querySelector('#event-preset'),startDateInput=backdrop.querySelector('#event-start-date'),endDateInput=backdrop.querySelector('#event-end-date');
-  startDateInput.onchange=()=>{endDateInput.min=startDateInput.value;if(endDateInput.value<startDateInput.value)endDateInput.value=startDateInput.value;};
-  endDateInput.min=startDateInput.value;
-  const syncTimeFields=()=>{startInput.disabled=endInput.disabled=allDayInput.checked;preset.value=allDayInput.checked?'allday':preset.value;};
-  preset.onchange=()=>{if(preset.value==='allday'){allDayInput.checked=true;startInput.value='';endInput.value='';}else{allDayInput.checked=false;if(preset.value==='classic'){startInput.value='14:00';endInput.value='17:30';}}syncTimeFields();};
-  allDayInput.onchange=()=>{if(allDayInput.checked){startInput.value='';endInput.value='';}else if(!startInput.value&&!endInput.value){startInput.value='14:00';endInput.value='17:30';}syncTimeFields();};
-  syncTimeFields();
+  bindEventForm(document.querySelector('.modal-backdrop:last-child'),{countOccurrences});
 }
 
 function documentRows(rows){

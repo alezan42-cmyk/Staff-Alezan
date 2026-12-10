@@ -167,3 +167,14 @@
 .button.danger { background: #a63d2f; color: #fff; border-color: #a63d2f; }
 .data-table { width: 100%; border-collapse: collapse; font-size: .9rem; }
 .data-table th, .data-table td { padding: .4rem .6rem; text-align: left; border-bottom: 1px solid rgba(0,0,0,.1); }
+
+/* Formulaire d'événement */
+.chip-fieldset{border:0;padding:0;margin:0}.chip-fieldset legend{font-size:12px;font-weight:700;margin-bottom:7px;padding:0}
+.chip-group{display:flex;flex-wrap:wrap;gap:6px}
+.chip-choice{display:inline-flex;margin:0}.chip-choice input{position:absolute;opacity:0;pointer-events:none}
+.chip-choice span{border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:13px;cursor:pointer;background:#fff}
+.chip-choice input:checked+span{background:var(--green);color:#fff;border-color:var(--green)}
+.chip-choice input:focus-visible+span{outline:2px solid var(--green);outline-offset:2px}
+.event-repeat small{display:block;margin-top:6px;color:var(--muted)}
+.feed-card{margin-top:18px}.feed-card summary{cursor:pointer;display:flex;flex-wrap:wrap;gap:8px;align-items:baseline}.feed-body{margin-top:12px}
+a.button[aria-disabled="true"]{opacity:.5;pointer-events:none}.muted{color:var(--muted)}

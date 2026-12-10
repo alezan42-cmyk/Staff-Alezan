@@ -223,3 +223,11 @@ La page **Vie privée** (chefs) permet d’exporter ou d’effacer les données 
 ### Permissions par rôle (moindre privilège)
 
 Contacts parents et présences ne sont visibles que par les chefs inscrits cette saison à un rôle qui porte la permission (page **Web developer → Accès aux données sensibles**) et par les Web developers. Par défaut : Communication → contacts parents, Présence → présences. Migration : `supabase/migrations/20261225_role_permissions.sql` (après `20261223` et `20261224`). Attention : sans cette configuration, un chef sans rôle concerné ne voit plus ces données.
+
+### Abonnement au calendrier (iPhone, Google Agenda, Outlook)
+
+Calendrier → **Synchroniser avec mon agenda** : un lien secret (révocable avec « Régénérer ») alimente l’agenda de chacun. Il repose sur la fonction Edge `supabase/functions/calendar-feed` (sans connexion, protégée par le jeton) et la migration `20261226_calendar_feed.sql`. Déploiement : `supabase functions deploy calendar-feed --no-verify-jwt`. Le nom affiché dans l’agenda se règle avec le secret `CALENDAR_NAME`. Le lien est lu par `calendar_feed_events`, qui ne renvoie que les colonnes utiles à l’agenda.
+
+### Horaires et répétition des événements
+
+Les modèles d’horaire (réunion 14 h–17 h 30, grande journée…) se règlent dans `EVENT_PRESETS` (`src/config/staff.config.js`). À la création, un événement peut être répété chaque semaine ou toutes les 2 semaines jusqu’à une date (60 occurrences maximum).
