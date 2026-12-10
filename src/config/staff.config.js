@@ -25,3 +25,13 @@ export const VIEW_PATHS = {
   'TODO': 'todo', 'Récurrences': 'recurrences', 'Calendrier': 'calendrier', 'Documents': 'documents',
   'Paramètres': 'parametres', 'Mon profil': 'profil', 'Vie privée': 'vie-privee', 'Web developer': 'web-developer'
 };
+
+// Modèles d'horaire proposés dans le formulaire d'événement (modifiables par staff).
+// { id, label, start: 'HH:MM', end: 'HH:MM' } ou { id, label, allDay: true }.
+export const EVENT_PRESETS = [
+  { id: 'classic', label: 'Réunion classique', start: '14:00', end: '17:30' },
+  { id: 'allday', label: 'Grande journée', allDay: true }
+];
+
+// Garde-fou : nombre maximal d'occurrences créées en une fois pour un événement récurrent.
+export const MAX_EVENT_REPEATS = 60;
