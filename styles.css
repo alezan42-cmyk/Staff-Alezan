@@ -162,3 +162,8 @@
   .login-card{padding:22px}
   .role-documents>.card-title .page-actions .button{flex:1 1 100%}
 }
+
+/* Page Vie privée */
+.button.danger { background: #a63d2f; color: #fff; border-color: #a63d2f; }
+.data-table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+.data-table th, .data-table td { padding: .4rem .6rem; text-align: left; border-bottom: 1px solid rgba(0,0,0,.1); }

@@ -215,3 +215,11 @@ Les annonces de l’accueil sont partagées avec le staff connecté; elles peuve
 
 
 Les six fichiers fournis dans `recettes_intendance_2026` peuvent être importés ensemble. Les doublons sont fusionnés par catégorie et titre; un import répété met à jour les recettes du rôle plutôt que de les ajouter une seconde fois.
+
+## RGPD : vie privée, droits et conservation
+
+La page **Vie privée** (chefs) permet d’exporter ou d’effacer les données d’un scout, de compter puis supprimer les fiches plus anciennes que `VITE_RETENTION_YEARS` (3 ans par défaut, à valider avec ton unité) et de consulter le journal d’audit (qui a modifié quoi, jamais le contenu). Aucune suppression n’est automatique. Renseigne `VITE_PRIVACY_CONTACT` avec l’adresse à contacter pour exercer ses droits. Migration à appliquer sur une base existante : `supabase/migrations/20261224_gdpr.sql`. Une politique CSP est définie dans `index.html` ; si tu ajoutes un service externe, autorise son domaine.
+
+### Permissions par rôle (moindre privilège)
+
+Contacts parents et présences ne sont visibles que par les chefs inscrits cette saison à un rôle qui porte la permission (page **Web developer → Accès aux données sensibles**) et par les Web developers. Par défaut : Communication → contacts parents, Présence → présences. Migration : `supabase/migrations/20261225_role_permissions.sql` (après `20261223` et `20261224`). Attention : sans cette configuration, un chef sans rôle concerné ne voit plus ces données.
