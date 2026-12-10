@@ -249,3 +249,6 @@ button,a,summary,select,label{touch-action:manipulation}
 @media(min-width:701px){.toast{bottom:24px}}
 @media(max-width:700px){.program-todo{flex-direction:column;align-items:stretch}.program-todo .button{width:100%}}
 .push-prompt{margin-top:0}
+
+.staff-code-card .page-actions{margin-top:12px}.staff-code-value{display:inline-block;min-width:150px;padding:10px 14px;border:1px dashed #b9c7b3;border-radius:10px;background:#f8faf6;font:700 16px ui-monospace,Menlo,monospace;letter-spacing:.12em;color:var(--green)}
+#join-form{margin-top:16px}#join-form label{display:block;font-size:12px;font-weight:600;margin:0 0 7px}#join-form .button{width:100%;margin-top:12px}
