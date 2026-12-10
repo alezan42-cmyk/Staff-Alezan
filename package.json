@@ -10,7 +10,8 @@
   },
   "dependencies": {
     "@supabase/supabase-js": "2.49.0",
-    "katex": "^0.16.47"
+    "katex": "^0.16.47",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "devDependencies": {
     "vite": "6.1.0"
