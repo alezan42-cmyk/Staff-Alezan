@@ -16,11 +16,11 @@ const addDaysISO = (iso, days) => {
 };
 
 // Réunions que la personne gère, qui ont lieu dans les 7 prochains jours (aujourd'hui compris)
-// et dont le document n'est pas encore joint : ce sont celles auxquelles on peut lier un programme.
+// et dont ni le nom ni le lien du document ne sont encore renseignés : ce sont celles auxquelles on peut lier un programme.
 export function programCandidates(events, person, today, days = PROGRAM_WINDOW_DAYS) {
   const limit = addDaysISO(today, days);
   return (events || [])
-    .filter(e => (e.ends_at || e.starts_at) >= today && e.starts_at <= limit && !e.file_url && isResponsible(e, person))
+    .filter(e => (e.ends_at || e.starts_at) >= today && e.starts_at <= limit && !e.file_url && !e.file_name && isResponsible(e, person))
     .sort((a, b) => a.starts_at.localeCompare(b.starts_at) || String(a.starts_time || '').localeCompare(String(b.starts_time || '')));
 }
 
