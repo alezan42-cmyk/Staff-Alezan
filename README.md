@@ -88,6 +88,17 @@ Dans **Patrouilles**, la troupe s’affiche en colonnes colorées inspirées du 
 
 L’import XLSX se fait dans le navigateur : choisis la feuille, la ligne des en-têtes, puis les colonnes correspondant au nom/prénom, à l’année, à la date de naissance et aux coordonnées. Un filtre permet de limiter l’import à une valeur de colonne (par exemple `Pio2` en colonne C). Un aperçu est affiché avant confirmation. Les lignes absentes du fichier ne sont jamais supprimées. Le lecteur XLSX est chargé depuis le CDN officiel SheetJS au moment de l’import/export; une connexion Internet est donc nécessaire pour ces actions.
 
+## Rappel automatique des programmes de réunion
+
+Chaque jour à 07:00 UTC (08:00 en hiver, 09:00 en été à Bruxelles), `pg_cron` appelle la fonction `remind-programs` (JWT désactivé, authentifiée par le secret `cron_secret` stocké dans `public.app_secrets`). Les responsables d'une réunion dans les 7 jours dont le programme (nom ou lien du fichier) n'est pas indiqué reçoivent « Vous avez « réunion » du … à préparer » ; une seule fois par réunion, et déplacer la réunion réarme le rappel. Il suppose le système de notifications Web Push (table `push_subscriptions`, clés `push_config`).
+
+Mise en place : appliquer `supabase/migrations/20270101_program_reminders.sql`, déployer `supabase/functions/remind-programs`, puis renseigner l'adresse de la fonction :
+
+```sql
+insert into public.app_secrets values ('functions_url','https://<ref>.supabase.co/functions/v1/remind-programs')
+on conflict (name) do update set value = excluded.value;
+```
+
 ## Changer de saison
 
 Chaque été, un chef ouvre **Paramètres → Passer à la saison suivante** et suit les quatre étapes : préparer l'équipe (membres qui continuent et leurs rôles), faire avancer les scouts (Patrouilles, annulable), vérifier les fiches expirées (Vie privée), puis basculer. La saison active est enregistrée dans `app_settings` (clé `current_season`) : aucun redéploiement n'est nécessaire et un sélecteur permet de revenir en arrière. Les nouveaux chefs créent simplement leur compte ; un chef existant approuve la demande dans Équipe, puis les ajoute à la saison dans Paramètres.
