@@ -252,3 +252,7 @@ button,a,summary,select,label{touch-action:manipulation}
 .toast{position:fixed;z-index:30;left:50%;transform:translateX(-50%);bottom:calc(96px + env(safe-area-inset-bottom));max-width:min(92vw,460px);padding:12px 16px;border-radius:12px;background:var(--green);color:#fff;font-size:13px;line-height:1.45;box-shadow:0 10px 30px #173d3544}
 @media(min-width:701px){.toast{bottom:24px}}
 .push-prompt{margin-top:0}
+.program-todo{margin-bottom:16px;border-color:#dfe8c0;background:#fbfcf4}
+.program-todo-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-top:1px solid #eef1e4}
+.program-todo-row strong{display:block;font-size:14px}.program-todo-row span{display:block;font-size:12px;color:var(--muted);margin-top:3px}
+@media(max-width:700px){.program-todo-row{flex-wrap:wrap}.program-todo-row .button{width:100%}}

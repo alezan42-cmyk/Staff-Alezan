@@ -33,6 +33,15 @@ export function cleanGames(list) {
   return out;
 }
 
+// Événements à venir dont la personne est responsable et pour lesquels il reste à poster le programme
+// (ni programme, ni document de réunion déjà joint à l'événement).
+export function eventsNeedingProgram(events, programs, person, today) {
+  const done = new Set((programs || []).map(p => p.event_id));
+  return (events || [])
+    .filter(e => (e.ends_at || e.starts_at) >= today && !done.has(e.id) && !e.file_url && isResponsible(e, person))
+    .sort((a, b) => a.starts_at.localeCompare(b.starts_at) || String(a.starts_time || '').localeCompare(String(b.starts_time || '')));
+}
+
 export function parseGames(json) {
   try { return cleanGames(JSON.parse(json || '[]')); } catch { return []; }
 }

@@ -55,3 +55,25 @@ test('le formulaire de programme garde les jeux existants et propose la notifica
   assert.ok(html.includes('Béret'));
   assert.ok(!programFields({ program: null, esc, driveReady: false }).includes('data-games-drive'));
 });
+
+test('l’accueil ne propose le + que pour mes réunions sans programme ni fichier', async () => {
+  const { eventsNeedingProgram } = await import('../src/lib/meeting-program.js');
+  const { programTodoCard } = await import('../src/pages/program-page.js');
+  const me = { totem: 'Aquila', name: 'Gauthier' };
+  const events = [
+    { id: 'a', title: 'A', starts_at: '2026-12-20', responsible_names: ['Aquila'] },
+    { id: 'b', title: 'B', starts_at: '2026-12-21', responsible_names: ['Aquila'], file_url: 'https://drive.google.com/x' },
+    { id: 'c', title: 'C', starts_at: '2026-12-22', responsible_names: ['Aquila'] },
+    { id: 'd', title: 'D', starts_at: '2026-12-23', responsible_names: ['Douc'] },
+    { id: 'e', title: 'E', starts_at: '2026-12-01', responsible_names: ['Aquila'] },
+  ];
+  const todo = eventsNeedingProgram(events, [{ event_id: 'c' }], me, '2026-12-10');
+  assert.deepEqual(todo.map(e => e.id), ['a']);
+  assert.equal(programTodoCard({ events: [], esc, dateLabel: x => x }), '');
+  assert.ok(programTodoCard({ events: todo, esc, dateLabel: x => x }).includes('data-program-event="a"'));
+});
+
+test('pas de bouton + sur un événement qui contient déjà un fichier', () => {
+  const html = programBlock({ event: { id: 'z', file_url: 'https://x.test' }, program: null, canEdit: true, esc, dateTime: () => '' });
+  assert.equal(html, '');
+});
