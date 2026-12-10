@@ -21,11 +21,12 @@ import { settingsPage } from './pages/settings-page.js';
 import { webDeveloperPage } from './pages/web-developer-page.js';
 import { roleSpecificPage } from './pages/roles/index.js';
 import { downloadCalendarIcs } from './lib/calendar-ics.js';
+import { buildWebDeveloperSql } from './lib/web-developer-sql.js';
 
 const config = {
   url: import.meta.env.VITE_SUPABASE_URL || '',
   key: import.meta.env.VITE_SUPABASE_ANON_KEY || '',
-  staffName: import.meta.env.VITE_STAFF_NAME || 'Alezan Staff',
+  staffName: import.meta.env.VITE_STAFF_NAME || 'Staff',
   season: import.meta.env.VITE_SEASON || '',
   googleClientId: import.meta.env.VITE_GOOGLE_CLIENT_ID || '',
   googleApiKey: import.meta.env.VITE_GOOGLE_API_KEY || '',
@@ -48,6 +49,7 @@ const nextSeason = `${seasonStart+1}-${seasonStart+2}`;
 const views = ['Accueil', 'Mes tâches', 'Équipe', 'Patrouilles', 'TODO', 'Calendrier', 'Documents', 'Paramètres'];
 document.title = `${config.staffName} · Staff`;
 if(brandName)brandName.textContent=config.staffName;
+const brandMark=document.querySelector('.brand-mark');if(brandMark)brandMark.textContent=(config.staffName.trim()[0]||'S').toLocaleUpperCase('fr-BE');
 const dateLabel = value => new Intl.DateTimeFormat('fr-BE',{day:'numeric',month:'short'}).format(new Date(`${value}T12:00:00`));
 function eventRow(event,actions=true){const endDate=event.ends_at||event.starts_at,dateText=endDate!==event.starts_at?`${dateLabel(event.starts_at)} – ${dateLabel(endDate)}`:dateLabel(event.starts_at),when=event.all_day?'Toute la journée · ':event.starts_time?`${String(event.starts_time).slice(0,5)}${event.ends_time?`–${String(event.ends_time).slice(0,5)}`:''} · `:'';const extras=[event.location,event.responsible_names?.length?`Responsables : ${event.responsible_names.join(', ')}`:''].filter(Boolean).join(' · ');return `<div class="event-row"><div class="event-date">${esc(dateText)}</div><div class="row-main"><strong>${esc(event.title)}</strong><span>${esc(when)}${esc(extras)}</span></div>${event.file_url?`<a class="button secondary small" href="${esc(event.file_url)}" target="_blank" rel="noopener">${esc(event.file_name||'Fichier')}</a>`:''}${actions?`<button class="button secondary small" data-edit-event="${event.id}">Modifier</button><button class="button secondary small" data-delete-event="${event.id}">Supprimer</button>`:''}</div>`;}
 const todayISO = () => new Date().toISOString().slice(0,10);
@@ -140,7 +142,7 @@ function shell(content) {
   document.querySelectorAll('[data-role-view]').forEach(b=>b.onclick=()=>{activeView=`role:${b.dataset.roleView}`;render()});
 }
 function render() { if(profile?.role==='chef'&&!profile.is_web_developer&&!profile.staff_member_id&&activeView!=='Mon profil')activeView='Mon profil';if(activeView.startsWith('role:'))return roleView(activeView.slice(5));if(activeView==='Mon profil')return profileView();if(activeView==='Paramètres')return settingsView();if(activeView==='Web developer'&&profile?.is_web_developer)return webDeveloperView();if(activeView==='Accueil')return dashboard();if(activeView==='Mes tâches')return myTasksView();if(activeView==='Équipe')return teamView();if(activeView==='Patrouilles')return patrolsView();if(activeView==='TODO')return todoView();if(activeView==='Récurrences')return recurringView();if(activeView==='Documents')return documentsView();if(activeView==='Calendrier')return calendarView();calendarView(); }
-function webDeveloperView(){shell(webDeveloperPage({roles,esc}));document.querySelectorAll('[data-role-view]').forEach(button=>button.onclick=()=>{activeView=`role:${button.dataset.roleView}`;render()});document.querySelector('#copy-webdeveloper-sql').onclick=async()=>{const sql="update public.profiles set role = 'chef' where lower(email) = lower('baudeletgauthier@gmail.com');\n\ninsert into public.web_developers (user_id) select id from auth.users where lower(email) = lower('baudeletgauthier@gmail.com') on conflict (user_id) do nothing;";try{await navigator.clipboard.writeText(sql);document.querySelector('#webdeveloper-notice').textContent='SQL copié. Exécute-le après la migration dans Supabase.';}catch{document.querySelector('#webdeveloper-notice').textContent=sql;}};}
+function webDeveloperView(){shell(webDeveloperPage({roles,esc,email:session?.user?.email||''}));document.querySelectorAll('[data-role-view]').forEach(button=>button.onclick=()=>{activeView=`role:${button.dataset.roleView}`;render()});document.querySelector('#copy-webdeveloper-sql').onclick=async()=>{const sql=buildWebDeveloperSql(session?.user?.email||'');try{await navigator.clipboard.writeText(sql);document.querySelector('#webdeveloper-notice').textContent='SQL copié. Exécute-le après la migration dans Supabase.';}catch{document.querySelector('#webdeveloper-notice').textContent=sql;}};}
 function dashboard() {
   const personal=myTasks(), done=personal.filter(t=>t.status==='done').length, progress=personal.length?Math.round(done/personal.length*100):0;
   const upcomingEvents=events.filter(e=>e.starts_at>=todayISO()).slice(0,4);
