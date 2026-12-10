@@ -1,6 +1,6 @@
 // Notifications Web Push du staff.
 //  - { action: "key" }                      -> clé publique VAPID (créée automatiquement au premier appel)
-//  - { event_id: "<uuid>", update?: bool }  -> prévient tout le staff qu'un programme de réunion est posté
+//  - { event_id: "<uuid>" }                -> prévient tout le staff que le programme (document) d'une réunion est posté
 // Seuls les responsables de l'événement (ou le développeur web) peuvent déclencher l'envoi.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import webpush from 'npm:web-push@3.6.7';
@@ -46,17 +46,16 @@ Deno.serve(async req => {
 
     if (!UUID.test(String(body.event_id ?? ''))) return json(400, { error: 'Événement invalide.' });
     const { data: event } = await admin.from('calendar_events')
-      .select('id,title,starts_at,starts_time,responsible_names').eq('id', body.event_id).single();
+      .select('id,title,starts_at,starts_time,responsible_names,file_name,file_url,program_notified_at').eq('id', body.event_id).single();
     if (!event) return json(404, { error: 'Événement introuvable.' });
     const { data: dev } = await admin.from('web_developers').select('user_id').eq('user_id', user.id).maybeSingle();
     const myKey = (me.totem || '').trim() || me.display_name;
     if (!dev && !(event.responsible_names ?? []).includes(myKey)) return json(403, { error: 'Réservé aux responsables de la réunion.' });
 
-    const { data: program } = await admin.from('meeting_programs').select('games,notified_at').eq('event_id', event.id).maybeSingle();
-    if (!program) return json(404, { error: 'Aucun programme enregistré pour cet événement.' });
-    if (program.notified_at && Date.now() - new Date(program.notified_at).getTime() < MIN_DELAY_MS)
+    if (!event.file_url) return json(404, { error: 'Aucun programme n’est joint à cette réunion.' });
+    if (event.program_notified_at && Date.now() - new Date(event.program_notified_at).getTime() < MIN_DELAY_MS)
       return json(429, { error: 'Une notification vient déjà d’être envoyée. Réessaie dans une minute.' });
-    await admin.from('meeting_programs').update({ notified_at: new Date().toISOString() }).eq('event_id', event.id);
+    await admin.from('calendar_events').update({ program_notified_at: new Date().toISOString() }).eq('id', event.id);
 
     const { data: chefs } = await admin.from('profiles').select('id').eq('role', 'chef').neq('id', user.id);
     const ids = (chefs ?? []).map(c => c.id);
@@ -65,11 +64,10 @@ Deno.serve(async req => {
       : { data: [] };
 
     webpush.setVapidDetails(Deno.env.get('SUPABASE_URL')!, keys.publicKey, keys.privateKey);
-    const games = Array.isArray(program.games) ? program.games.length : 0;
     const when = new Date(`${event.starts_at}T12:00:00`).toLocaleDateString('fr-BE', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Europe/Brussels' });
     const payload = JSON.stringify({
-      title: `${body.update ? 'Programme mis à jour' : 'Programme posté'} · ${event.title}`.slice(0, 120),
-      body: `${when}${event.starts_time ? ` · ${String(event.starts_time).slice(0, 5)}` : ''}${games ? ` · ${games} jeu${games > 1 ? 'x' : ''}` : ''}`,
+      title: `Programme posté · ${event.title}`.slice(0, 120),
+      body: `${when}${event.starts_time ? ` · ${String(event.starts_time).slice(0, 5)}` : ''}${event.file_name ? ` · ${event.file_name}` : ''}`.slice(0, 200),
       url: '#/calendrier',
       tag: `program-${event.id}`,
     });

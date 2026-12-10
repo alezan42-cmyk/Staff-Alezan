@@ -35,8 +35,8 @@ import { patrolColor, normalizeScoutYear, nextScoutYear, normalizeScoutBirthDate
 import { csvEscapeCell, downloadText, cleanFilePart } from './lib/files.js';
 import { loadXlsxLibrary } from './lib/xlsx-loader.js';
 import { driveConfigured, loadGoogleScript, getDriveToken, driveRequest, formatDriveFileName, setDriveToken, pickDriveFiles } from './lib/drive.js';
-import { programBlock, programFields, programTodoCard } from './pages/program-page.js';
-import { isResponsible, parseGames, eventsNeedingProgram } from './lib/meeting-program.js';
+import { programFields, programTodoCard } from './pages/program-page.js';
+import { programCandidates, isHttpUrl } from './lib/meeting-program.js';
 import { registerServiceWorker, pushState, currentSubscription, enablePush, disablePush } from './lib/push.js';
 import { todayISO } from './lib/dates.js';
 import { config, STAFF_WIDE_ROLE_NAME, MAX_EVENT_REPEATS } from './config/staff.config.js';
@@ -56,7 +56,7 @@ const main = document.querySelector('#main');
 const userArea = document.querySelector('#user-area');
 const logoutArea = document.querySelector('#logout-area');
 const brandName = document.querySelector('#brand-name');
-let supabase, session, profile, activeView = 'Accueil', tasks = [], events = [], scouts = [], members = [], staffEmails = [], patrolScouts = [], scoutYearRecords = [], parentContacts = [], patrols = [], patrolSeason = '', settingsSeason = '', roles = [], assignments = [], staffSeasons = [], roleDocuments = [], documents = [], taskTemplates = [], pendingProfiles = [], pendingProfilesError = '', month = new Date(), announcements = [], programs = [];
+let supabase, session, profile, activeView = 'Accueil', tasks = [], events = [], scouts = [], members = [], staffEmails = [], patrolScouts = [], scoutYearRecords = [], parentContacts = [], patrols = [], patrolSeason = '', settingsSeason = '', roles = [], assignments = [], staffSeasons = [], roleDocuments = [], documents = [], taskTemplates = [], pendingProfiles = [], pendingProfilesError = '', month = new Date(), announcements = [];
 const seasonNow = new Date().getMonth() >= 7 ? new Date().getFullYear() : new Date().getFullYear()-1;
 // Saison active : réglage « current_season » en base (modifiable depuis Paramètres), sinon VITE_SEASON, sinon calculée selon la date.
 let currentSeason = config.season || `${seasonNow}-${seasonNow+1}`;
@@ -69,8 +69,7 @@ if(brandName)brandName.textContent=config.staffName;
 const brandMark=document.querySelector('.brand-mark');if(brandMark)brandMark.textContent=(config.staffName.trim()[0]||'S').toLocaleUpperCase('fr-BE');
 const dateLabel = value => new Intl.DateTimeFormat('fr-BE',{day:'numeric',month:'short'}).format(new Date(`${value}T12:00:00`));
 const shortDateTime=value=>value?new Intl.DateTimeFormat('fr-BE',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}).format(new Date(value)):'';
-function eventProgramBlock(event,editable=true){const me=members.find(m=>m.id===profile?.id);return programBlock({event,program:programs.find(x=>x.event_id===event.id),canEdit:editable&&isResponsible(event,me),esc,dateTime:shortDateTime});}
-function eventRow(event,actions=true){const endDate=event.ends_at||event.starts_at,dateText=endDate!==event.starts_at?`${dateLabel(event.starts_at)} – ${dateLabel(endDate)}`:dateLabel(event.starts_at),when=event.all_day?'Toute la journée · ':event.starts_time?`${String(event.starts_time).slice(0,5)}${event.ends_time?`–${String(event.ends_time).slice(0,5)}`:''} · `:'';const extras=[event.location,event.responsible_names?.length?`Responsables : ${event.responsible_names.join(', ')}`:''].filter(Boolean).join(' · ');return `<div class="event-row"><div class="event-date">${esc(dateText)}</div><div class="row-main"><strong>${esc(event.title)}</strong><span>${esc(when)}${esc(extras)}</span>${eventProgramBlock(event,actions)}</div>${event.file_url?`<a class="button secondary small" href="${esc(event.file_url)}" target="_blank" rel="noopener">${esc(event.file_name||'Fichier')}</a>`:''}${actions?`<button class="button secondary small" data-edit-event="${event.id}">Modifier</button><button class="button secondary small" data-delete-event="${event.id}">Supprimer</button>`:''}</div>`;}
+function eventRow(event,actions=true){const endDate=event.ends_at||event.starts_at,dateText=endDate!==event.starts_at?`${dateLabel(event.starts_at)} – ${dateLabel(endDate)}`:dateLabel(event.starts_at),when=event.all_day?'Toute la journée · ':event.starts_time?`${String(event.starts_time).slice(0,5)}${event.ends_time?`–${String(event.ends_time).slice(0,5)}`:''} · `:'';const extras=[event.location,event.responsible_names?.length?`Responsables : ${event.responsible_names.join(', ')}`:''].filter(Boolean).join(' · ');return `<div class="event-row"><div class="event-date">${esc(dateText)}</div><div class="row-main"><strong>${esc(event.title)}</strong><span>${esc(when)}${esc(extras)}</span>${event.notes?`<span class="event-note">${esc(event.notes)}</span>`:''}</div>${event.file_url?`<a class="button secondary small" href="${esc(event.file_url)}" target="_blank" rel="noopener">${esc(event.file_name||'Fichier')}</a>`:''}${actions?`<button class="button secondary small" data-edit-event="${event.id}">Modifier</button><button class="button secondary small" data-delete-event="${event.id}">Supprimer</button>`:''}</div>`;}
 const activeMembers = () => activeMembersForSeason(currentSeason);
 const activeMembersForSeason = season => members.filter(m => staffSeasons.some(x => x.staff_member_id===m.id && x.season===season));
 const activeAssignments = () => assignments.filter(a => a.season===currentSeason && staffSeasons.some(x => x.staff_member_id===a.staff_member_id && x.season===currentSeason));
@@ -145,7 +144,6 @@ async function bootstrap() {
   ]);
   const error=[taskRes,eventRes,scoutRes,memberRes,settingsRes,roleRes,assignmentRes,templateRes,seasonRes,documentRes,patrolRes,patrolScoutRes,leaderRes,historyRes,parentContactRes,announcementRes].find(x=>x.error);
   if (error) { main.innerHTML=`<div class="login-wrap"><div class="login-card"><h1>Connexion réussie</h1><p>${error===announcementRes?'Applique supabase/migrations/20261219_announcements.sql dans le SQL Editor Supabase, puis recharge le site.':'La base n’est pas encore initialisée. Exécute supabase/schema.sql dans ton projet Supabase.'}</p><div class="setup">${esc(error.error.message)}</div><button class="button" id="signout">Se déconnecter</button></div></div>`; document.querySelector('#signout').onclick=()=>supabase.auth.signOut();return; }
-  {const {data:programData}=await supabase.from('meeting_programs').select('*');programs=programData||[];}
   tasks=taskRes.data;events=eventRes.data;scouts=scoutRes.data;members=(memberRes.data||[]).map(p=>({...p,name:p.display_name}));roles=roleRes.data;assignments=assignmentRes.data;taskTemplates=templateRes.data;staffSeasons=seasonRes.data;documents=documentRes.data;staffEmails=members.map(member=>({...member,staff_member_id:member.id}));patrols=patrolRes.data||[];patrolScouts=patrolScoutRes.data||[];window.patrolLeaders=leaderRes.data||[];scoutYearRecords=historyRes.data||[];parentContacts=parentContactRes.data||[];announcements=announcementRes.data||[];if(!patrolSeason)patrolSeason=currentSeason;const rosterSeasons=[...new Set([currentSeason,nextSeason,...scoutYearRecords.map(x=>x.season)])];if(!rosterSeasons.includes(patrolSeason))patrolSeason=currentSeason;if(!settingsSeason)settingsSeason=currentSeason;if(![currentSeason,nextSeason].includes(settingsSeason))settingsSeason=currentSeason;config.googleDriveFolderId=settingsRes.data?.value||config.googleDriveFolderId; render();
   { const routed=hashToView(location.hash,roles); if(routed)activeView=routed; }
 }
@@ -168,7 +166,7 @@ function shell(content) {
   document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{activeView=b.dataset.view;render()});
   document.querySelectorAll('[data-task-section]').forEach(b=>b.onclick=()=>{activeView=b.dataset.taskSection;render()})
   document.querySelector('#push-enable')?.addEventListener('click',async e=>{const button=e.currentTarget;button.disabled=true;try{await enablePush(supabase,profile.id);toast('Notifications activées sur cet appareil.');document.querySelector('.push-prompt')?.remove();}catch(error){toast(error.message);button.disabled=false;}});
-  document.querySelectorAll('[data-program-event]').forEach(b=>b.onclick=()=>programModal(events.find(e=>e.id===b.dataset.programEvent)));;
+  document.querySelector('#program-add')?.addEventListener('click',()=>programModal());;
   document.querySelectorAll('[data-role-view]').forEach(b=>b.onclick=()=>{activeView=`role:${b.dataset.roleView}`;render()});
 }
 const profileComplete=()=>Boolean(profile?.first_name&&profile?.last_name&&profile?.totem);
@@ -194,7 +192,7 @@ function dashboard() {
   const stats=`<article class="card"><div class="stat-label">Mes tâches ouvertes</div><div class="stat-value">${personal.length-done}</div><div class="stat-note">${urgent} urgente${urgent===1?'':'s'}</div></article><article class="card"><div class="stat-label">Mon avancement</div><div class="stat-value">${progress}%</div><div class="stat-note">Sur les tâches qui me concernent</div></article><article class="card"><div class="stat-label">Liste scout</div><div class="stat-value">${scouts.length}</div><div class="stat-note">Pistes à prendre en charge</div></article><article class="card"><div class="stat-label">Prochains rendez-vous</div><div class="stat-value">${upcomingEvents.length}</div><div class="stat-note">Dans le calendrier du staff</div></article>`;
   const upcoming=upcomingEvents.length?upcomingEvents.map(event=>eventRow(event,false)).join(''):'<div class="empty">Aucun rendez-vous prévu pour le moment.</div>';
   const memberCards=activeMembers().slice(0,8).map(m=>`<div class="member-row"><div class="avatar">${esc((m.name||'?').slice(0,1))}</div><div class="row-main"><strong>${esc(m.name)}</strong><span>${esc(activeAssignments().filter(a=>a.staff_member_id===m.id).map(a=>a.staff_roles?.name).filter(Boolean).join(', ')||'Aucun rôle attribué')}</span></div><span class="count">${memberTaskMetrics([m.name,m.totem]).done}/${memberTaskMetrics([m.name,m.totem]).total}</span></div>`).join('');
-  shell(pushPromptMarkup()+programTodoCard({events:eventsNeedingProgram(events,programs,members.find(m=>m.id===profile?.id),todayISO()),esc,dateLabel})+homePage({stats,progress:{done,total:personal.length,percent:progress},taskPreview:taskRows(personal.filter(t=>t.status!=='done').slice(0,4),true),upcoming,members:memberCards}));
+  shell(pushPromptMarkup()+programTodoCard({events:programCandidates(events,members.find(m=>m.id===profile?.id),todayISO()),esc})+homePage({stats,progress:{done,total:personal.length,percent:progress},taskPreview:taskRows(personal.filter(t=>t.status!=='done').slice(0,4),true),upcoming,members:memberCards}));
   bindTaskPanels();bindAnnouncements();
 }
 function bindAnnouncements(){document.querySelector('#add-announcement').onclick=()=>announcementModal();document.querySelectorAll('[data-edit-announcement]').forEach(button=>button.onclick=()=>announcementModal(announcements.find(item=>item.id===button.dataset.editAnnouncement)));document.querySelectorAll('[data-delete-announcement]').forEach(button=>button.onclick=async()=>{const item=announcements.find(value=>value.id===button.dataset.deleteAnnouncement);if(!item||!confirm(`Supprimer l’annonce « ${item.title} » ?`))return;const {error}=await supabase.from('announcements').delete().eq('id',item.id);if(error){alert(error.message);return;}await bootstrap();activeView='Accueil';render();});}
@@ -337,30 +335,24 @@ async function renderPushCard(card){
   host.innerHTML=`<h3>Notifications</h3><p class="subheading">${esc(text)}</p>${action}<div class="notice" id="push-notice"></div>`;
   host.querySelector('#push-toggle')?.addEventListener('click',async e=>{e.currentTarget.disabled=true;try{subscribed?await disablePush(supabase):await enablePush(supabase,profile.id);}catch(error){host.querySelector('#push-notice').textContent=error.message;}renderPushCard(card);});
 }
-function bindGamesEditor(root){
-  const hidden=root.querySelector('input[name="games"]'),list=root.querySelector('[data-games-list]'),nameInput=root.querySelector('[data-game-name]');let games=parseGames(hidden.value);
-  const sync=()=>{hidden.value=JSON.stringify(games);list.innerHTML=games.map((g,i)=>`<li><span>${esc(g.name)}</span><button type="button" class="button secondary small" data-game-remove="${i}" aria-label="Retirer ${esc(g.name)}">✕</button></li>`).join('')||'<li class="muted">Aucun jeu choisi.</li>';list.querySelectorAll('[data-game-remove]').forEach(b=>b.onclick=()=>{games.splice(Number(b.dataset.gameRemove),1);sync();});};
-  const add=entry=>{games=parseGames(JSON.stringify([...games,entry]));sync();};
-  root.querySelector('[data-game-add]').onclick=()=>{const name=nameInput.value.trim();if(name){add({name,url:''});nameInput.value='';}nameInput.focus();};
-  nameInput.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();root.querySelector('[data-game-add]').click();}});
-  const drive=root.querySelector('[data-games-drive]');
-  if(drive)drive.onclick=async()=>{drive.disabled=true;try{(await pickDriveFiles()).forEach(f=>add({name:f.name.replace(/\.[a-z0-9]{2,5}$/i,''),url:f.url}));}catch(error){root.querySelector('[data-modal-error]').textContent=error.message;}drive.disabled=false;};
-  sync();
-}
-function programModal(event){
-  if(!event)return;
-  const program=programs.find(x=>x.event_id===event.id);
-  openModal(`Programme · ${esc(event.title)}`,programFields({program,esc,driveReady:driveConfigured()}),async v=>{
-    const games=parseGames(v.games),body=(v.body||'').trim();
-    if(!body&&!games.length)throw new Error('Ajoute un texte ou au moins un jeu.');
-    const {error}=await supabase.from('meeting_programs').upsert({event_id:event.id,body,games,updated_by:session.user.id,...(program?{}:{created_by:session.user.id})},{onConflict:'event_id'});
+function programModal(preselect=null){
+  const me=members.find(m=>m.id===profile?.id),candidates=programCandidates(events,me,todayISO());
+  if(!candidates.length){toast('Aucune réunion à lier : ce + concerne les réunions que tu gères dans les 7 prochains jours, sans fichier déjà joint.');return;}
+  openModal('Poster le programme',programFields({events:candidates,esc,dateLabel,driveReady:driveConfigured()}),async v=>{
+    const event=candidates.find(e=>e.id===v.event_id);
+    if(!event)throw new Error('Choisis la réunion concernée.');
+    if(!isHttpUrl(v.file_url))throw new Error('Le lien du fichier doit commencer par http:// ou https://.');
+    const {error}=await supabase.rpc('post_event_program',{p_event:event.id,p_file_name:(v.file_name||'').trim()||null,p_file_url:v.file_url.trim(),p_notes:(v.notes||'').trim()||null});
     if(error)throw new Error(error.message);
-    if(v.notify==='on')notifyProgram(event,Boolean(program));
+    if(v.notify==='on')notifyProgram(event);
   });
-  bindGamesEditor(document.querySelector('.modal-backdrop:last-child'));
+  const root=document.querySelector('.modal-backdrop:last-child');
+  if(preselect)root.querySelector('#program-event').value=preselect;
+  const drive=root.querySelector('[data-program-drive]');
+  if(drive)drive.onclick=async()=>{drive.disabled=true;try{const [file]=await pickDriveFiles({multi:false});if(file){root.querySelector('#program-file-url').value=file.url;const name=root.querySelector('#program-file-name');if(!name.value)name.value=file.name;}}catch(error){root.querySelector('[data-modal-error]').textContent=error.message;}drive.disabled=false;};
 }
-async function notifyProgram(event,update){
-  const {data,error}=await supabase.functions.invoke('notify-program',{body:{event_id:event.id,update}});
+async function notifyProgram(event){
+  const {data,error}=await supabase.functions.invoke('notify-program',{body:{event_id:event.id}});
   if(error){let reason=error.message;try{reason=(await error.context.json()).error||reason;}catch{}toast(`Programme enregistré. Notification non envoyée : ${reason}`);return;}
   toast(data.devices?`Programme enregistré. Notification envoyée à ${data.sent} appareil${data.sent>1?'s':''} sur ${data.devices}.`:'Programme enregistré. Personne n’a encore activé les notifications.');
 }
