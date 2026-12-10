@@ -23,6 +23,7 @@ test('le + ne concerne que mes réunions des 7 prochains jours sans fichier', ()
     { id: 'edge', starts_at: '2026-12-17', responsible_names: ['Aquila'] },
     { id: 'far', starts_at: '2026-12-18', responsible_names: ['Aquila'] },
     { id: 'file', starts_at: '2026-12-13', responsible_names: ['Aquila'], file_url: 'https://drive.google.com/x' },
+    { id: 'named', starts_at: '2026-12-13', responsible_names: ['Aquila'], file_name: 'Programme' },
     { id: 'other', starts_at: '2026-12-13', responsible_names: ['Douc'] },
     { id: 'past', starts_at: '2026-12-01', responsible_names: ['Aquila'] },
     { id: 'running', starts_at: '2026-12-08', ends_at: '2026-12-11', responsible_names: ['Aquila'] },

@@ -52,7 +52,7 @@ Deno.serve(async req => {
     const myKey = (me.totem || '').trim() || me.display_name;
     if (!dev && !(event.responsible_names ?? []).includes(myKey)) return json(403, { error: 'Réservé aux responsables de la réunion.' });
 
-    if (!event.file_url) return json(404, { error: 'Aucun programme n’est joint à cette réunion.' });
+    if (!event.file_url && !event.file_name) return json(404, { error: 'Aucun programme n’est joint à cette réunion.' });
     if (event.program_notified_at && Date.now() - new Date(event.program_notified_at).getTime() < MIN_DELAY_MS)
       return json(429, { error: 'Une notification vient déjà d’être envoyée. Réessaie dans une minute.' });
     await admin.from('calendar_events').update({ program_notified_at: new Date().toISOString() }).eq('id', event.id);

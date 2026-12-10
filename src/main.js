@@ -69,7 +69,7 @@ if(brandName)brandName.textContent=config.staffName;
 const brandMark=document.querySelector('.brand-mark');if(brandMark)brandMark.textContent=(config.staffName.trim()[0]||'S').toLocaleUpperCase('fr-BE');
 const dateLabel = value => new Intl.DateTimeFormat('fr-BE',{day:'numeric',month:'short'}).format(new Date(`${value}T12:00:00`));
 const shortDateTime=value=>value?new Intl.DateTimeFormat('fr-BE',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}).format(new Date(value)):'';
-function eventRow(event,actions=true){const endDate=event.ends_at||event.starts_at,dateText=endDate!==event.starts_at?`${dateLabel(event.starts_at)} – ${dateLabel(endDate)}`:dateLabel(event.starts_at),when=event.all_day?'Toute la journée · ':event.starts_time?`${String(event.starts_time).slice(0,5)}${event.ends_time?`–${String(event.ends_time).slice(0,5)}`:''} · `:'';const extras=[event.location,event.responsible_names?.length?`Responsables : ${event.responsible_names.join(', ')}`:''].filter(Boolean).join(' · ');return `<div class="event-row"><div class="event-date">${esc(dateText)}</div><div class="row-main"><strong>${esc(event.title)}</strong><span>${esc(when)}${esc(extras)}</span>${event.notes?`<span class="event-note">${esc(event.notes)}</span>`:''}</div>${event.file_url?`<a class="button secondary small" href="${esc(event.file_url)}" target="_blank" rel="noopener">${esc(event.file_name||'Fichier')}</a>`:''}${actions?`<button class="button secondary small" data-edit-event="${event.id}">Modifier</button><button class="button secondary small" data-delete-event="${event.id}">Supprimer</button>`:''}</div>`;}
+function eventRow(event,actions=true){const endDate=event.ends_at||event.starts_at,dateText=endDate!==event.starts_at?`${dateLabel(event.starts_at)} – ${dateLabel(endDate)}`:dateLabel(event.starts_at),when=event.all_day?'Toute la journée · ':event.starts_time?`${String(event.starts_time).slice(0,5)}${event.ends_time?`–${String(event.ends_time).slice(0,5)}`:''} · `:'';const extras=[event.location,event.responsible_names?.length?`Responsables : ${event.responsible_names.join(', ')}`:''].filter(Boolean).join(' · ');return `<div class="event-row"><div class="event-date">${esc(dateText)}</div><div class="row-main"><strong>${esc(event.title)}</strong><span>${esc(when)}${esc(extras)}</span>${event.notes?`<span class="event-note">${esc(event.notes)}</span>`:''}</div>${event.file_url?`<a class="button secondary small" href="${esc(event.file_url)}" target="_blank" rel="noopener">${esc(event.file_name||'Fichier')}</a>`:event.file_name?`<span class="tag">${esc(event.file_name)}</span>`:''}${actions?`<button class="button secondary small" data-edit-event="${event.id}">Modifier</button><button class="button secondary small" data-delete-event="${event.id}">Supprimer</button>`:''}</div>`;}
 const activeMembers = () => activeMembersForSeason(currentSeason);
 const activeMembersForSeason = season => members.filter(m => staffSeasons.some(x => x.staff_member_id===m.id && x.season===season));
 const activeAssignments = () => assignments.filter(a => a.season===currentSeason && staffSeasons.some(x => x.staff_member_id===a.staff_member_id && x.season===currentSeason));
@@ -337,12 +337,14 @@ async function renderPushCard(card){
 }
 function programModal(preselect=null){
   const me=members.find(m=>m.id===profile?.id),candidates=programCandidates(events,me,todayISO());
-  if(!candidates.length){toast('Aucune réunion à lier : ce + concerne les réunions que tu gères dans les 7 prochains jours, sans fichier déjà joint.');return;}
+  if(!candidates.length){toast('Aucune réunion à lier : ce + concerne les réunions que tu gères dans les 7 prochains jours, sans programme déjà indiqué.');return;}
   openModal('Poster le programme',programFields({events:candidates,esc,dateLabel,driveReady:driveConfigured()}),async v=>{
     const event=candidates.find(e=>e.id===v.event_id);
     if(!event)throw new Error('Choisis la réunion concernée.');
-    if(!isHttpUrl(v.file_url))throw new Error('Le lien du fichier doit commencer par http:// ou https://.');
-    const {error}=await supabase.rpc('post_event_program',{p_event:event.id,p_file_name:(v.file_name||'').trim()||null,p_file_url:v.file_url.trim(),p_notes:(v.notes||'').trim()||null});
+    const link=(v.file_url||'').trim(),fileName=(v.file_name||'').trim();
+    if(!link&&!fileName)throw new Error('Indique au moins un nom de fichier ou un lien.');
+    if(link&&!isHttpUrl(link))throw new Error('Le lien du fichier doit commencer par http:// ou https://.');
+    const {error}=await supabase.rpc('post_event_program',{p_event:event.id,p_file_name:fileName||null,p_file_url:link||null,p_notes:(v.notes||'').trim()||null});
     if(error)throw new Error(error.message);
     if(v.notify==='on')notifyProgram(event);
   });
