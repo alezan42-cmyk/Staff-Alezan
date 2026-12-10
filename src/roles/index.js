@@ -1,0 +1,16 @@
+import { presenceRolePage } from './presence.js';
+import { communicationRolePage } from './communication.js';
+import { intendanceRolePage } from './intendance.js';
+
+// Registre des pages propres à un rôle, indexé par le SLUG STABLE du rôle (staff_roles.slug).
+// Renommer un rôle dans Paramètres ne change pas son slug : sa page reste associée.
+// Pour ajouter une page de rôle : crée src/roles/<slug>.js puis ajoute une ligne ici.
+const pages = new Map([
+  ['presence', presenceRolePage],
+  ['communication', communicationRolePage],
+  ['intendance', intendanceRolePage]
+]);
+
+export function roleSpecificPage(role) {
+  return pages.get(role?.slug) || null;
+}
