@@ -34,7 +34,10 @@ import { seasonPage } from './pages/season-page.js';
 import { patrolColor, normalizeScoutYear, nextScoutYear, normalizeScoutBirthDate, excelColumn, attendanceLabel } from './lib/scouts.js';
 import { csvEscapeCell, downloadText, cleanFilePart } from './lib/files.js';
 import { loadXlsxLibrary } from './lib/xlsx-loader.js';
-import { driveConfigured, loadGoogleScript, getDriveToken, driveRequest, formatDriveFileName, setDriveToken } from './lib/drive.js';
+import { driveConfigured, loadGoogleScript, getDriveToken, driveRequest, formatDriveFileName, setDriveToken, pickDriveFiles } from './lib/drive.js';
+import { programBlock, programFields, gamesListMarkup } from './pages/program-page.js';
+import { isResponsible, parseGames } from './lib/meeting-program.js';
+import { registerServiceWorker, pushState, currentSubscription, enablePush, disablePush } from './lib/push.js';
 import { todayISO } from './lib/dates.js';
 import { config, STAFF_WIDE_ROLE_NAME, MAX_EVENT_REPEATS } from './config/staff.config.js';
 import { syncHash, hashToView, listenHash } from './router.js';
@@ -53,7 +56,7 @@ const main = document.querySelector('#main');
 const userArea = document.querySelector('#user-area');
 const logoutArea = document.querySelector('#logout-area');
 const brandName = document.querySelector('#brand-name');
-let supabase, session, profile, activeView = 'Accueil', tasks = [], events = [], scouts = [], members = [], staffEmails = [], patrolScouts = [], scoutYearRecords = [], parentContacts = [], patrols = [], patrolSeason = '', settingsSeason = '', roles = [], assignments = [], staffSeasons = [], roleDocuments = [], documents = [], taskTemplates = [], pendingProfiles = [], pendingProfilesError = '', month = new Date(), announcements = [];
+let supabase, session, profile, activeView = 'Accueil', tasks = [], events = [], scouts = [], members = [], staffEmails = [], patrolScouts = [], scoutYearRecords = [], parentContacts = [], patrols = [], patrolSeason = '', settingsSeason = '', roles = [], assignments = [], staffSeasons = [], roleDocuments = [], documents = [], taskTemplates = [], pendingProfiles = [], pendingProfilesError = '', month = new Date(), announcements = [], programs = [];
 const seasonNow = new Date().getMonth() >= 7 ? new Date().getFullYear() : new Date().getFullYear()-1;
 // Saison active : réglage « current_season » en base (modifiable depuis Paramètres), sinon VITE_SEASON, sinon calculée selon la date.
 let currentSeason = config.season || `${seasonNow}-${seasonNow+1}`;
@@ -65,7 +68,9 @@ document.title = `${config.staffName} · Staff`;
 if(brandName)brandName.textContent=config.staffName;
 const brandMark=document.querySelector('.brand-mark');if(brandMark)brandMark.textContent=(config.staffName.trim()[0]||'S').toLocaleUpperCase('fr-BE');
 const dateLabel = value => new Intl.DateTimeFormat('fr-BE',{day:'numeric',month:'short'}).format(new Date(`${value}T12:00:00`));
-function eventRow(event,actions=true){const endDate=event.ends_at||event.starts_at,dateText=endDate!==event.starts_at?`${dateLabel(event.starts_at)} – ${dateLabel(endDate)}`:dateLabel(event.starts_at),when=event.all_day?'Toute la journée · ':event.starts_time?`${String(event.starts_time).slice(0,5)}${event.ends_time?`–${String(event.ends_time).slice(0,5)}`:''} · `:'';const extras=[event.location,event.responsible_names?.length?`Responsables : ${event.responsible_names.join(', ')}`:''].filter(Boolean).join(' · ');return `<div class="event-row"><div class="event-date">${esc(dateText)}</div><div class="row-main"><strong>${esc(event.title)}</strong><span>${esc(when)}${esc(extras)}</span></div>${event.file_url?`<a class="button secondary small" href="${esc(event.file_url)}" target="_blank" rel="noopener">${esc(event.file_name||'Fichier')}</a>`:''}${actions?`<button class="button secondary small" data-edit-event="${event.id}">Modifier</button><button class="button secondary small" data-delete-event="${event.id}">Supprimer</button>`:''}</div>`;}
+const shortDateTime=value=>value?new Intl.DateTimeFormat('fr-BE',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}).format(new Date(value)):'';
+function eventProgramBlock(event){const me=members.find(m=>m.id===profile?.id);return programBlock({event,program:programs.find(x=>x.event_id===event.id),canEdit:isResponsible(event,me),esc,dateTime:shortDateTime});}
+function eventRow(event,actions=true){const endDate=event.ends_at||event.starts_at,dateText=endDate!==event.starts_at?`${dateLabel(event.starts_at)} – ${dateLabel(endDate)}`:dateLabel(event.starts_at),when=event.all_day?'Toute la journée · ':event.starts_time?`${String(event.starts_time).slice(0,5)}${event.ends_time?`–${String(event.ends_time).slice(0,5)}`:''} · `:'';const extras=[event.location,event.responsible_names?.length?`Responsables : ${event.responsible_names.join(', ')}`:''].filter(Boolean).join(' · ');return `<div class="event-row"><div class="event-date">${esc(dateText)}</div><div class="row-main"><strong>${esc(event.title)}</strong><span>${esc(when)}${esc(extras)}</span>${eventProgramBlock(event)}</div>${event.file_url?`<a class="button secondary small" href="${esc(event.file_url)}" target="_blank" rel="noopener">${esc(event.file_name||'Fichier')}</a>`:''}${actions?`<button class="button secondary small" data-edit-event="${event.id}">Modifier</button><button class="button secondary small" data-delete-event="${event.id}">Supprimer</button>`:''}</div>`;}
 const activeMembers = () => activeMembersForSeason(currentSeason);
 const activeMembersForSeason = season => members.filter(m => staffSeasons.some(x => x.staff_member_id===m.id && x.season===season));
 const activeAssignments = () => assignments.filter(a => a.season===currentSeason && staffSeasons.some(x => x.staff_member_id===a.staff_member_id && x.season===currentSeason));
@@ -101,6 +106,7 @@ async function signup(e) {
   notice.textContent='Compte créé. Consulte ta boîte mail pour confirmer l’adresse, puis connecte-toi. Un chef devra ensuite autoriser ton accès au staff.';
 }
 async function start() {
+  registerServiceWorker();
   if (!supabaseConfigured) return renderLogin('Remplace les valeurs d’exemple de VITE_SUPABASE_URL et VITE_SUPABASE_ANON_KEY par celles de ton projet Supabase.');
   supabase = createClient(config.url, config.key);
   const {data:{session:current}} = await supabase.auth.getSession();
@@ -139,6 +145,7 @@ async function bootstrap() {
   ]);
   const error=[taskRes,eventRes,scoutRes,memberRes,settingsRes,roleRes,assignmentRes,templateRes,seasonRes,documentRes,patrolRes,patrolScoutRes,leaderRes,historyRes,parentContactRes,announcementRes].find(x=>x.error);
   if (error) { main.innerHTML=`<div class="login-wrap"><div class="login-card"><h1>Connexion réussie</h1><p>${error===announcementRes?'Applique supabase/migrations/20261219_announcements.sql dans le SQL Editor Supabase, puis recharge le site.':'La base n’est pas encore initialisée. Exécute supabase/schema.sql dans ton projet Supabase.'}</p><div class="setup">${esc(error.error.message)}</div><button class="button" id="signout">Se déconnecter</button></div></div>`; document.querySelector('#signout').onclick=()=>supabase.auth.signOut();return; }
+  {const {data:programData}=await supabase.from('meeting_programs').select('*');programs=programData||[];}
   tasks=taskRes.data;events=eventRes.data;scouts=scoutRes.data;members=(memberRes.data||[]).map(p=>({...p,name:p.display_name}));roles=roleRes.data;assignments=assignmentRes.data;taskTemplates=templateRes.data;staffSeasons=seasonRes.data;documents=documentRes.data;staffEmails=members.map(member=>({...member,staff_member_id:member.id}));patrols=patrolRes.data||[];patrolScouts=patrolScoutRes.data||[];window.patrolLeaders=leaderRes.data||[];scoutYearRecords=historyRes.data||[];parentContacts=parentContactRes.data||[];announcements=announcementRes.data||[];if(!patrolSeason)patrolSeason=currentSeason;const rosterSeasons=[...new Set([currentSeason,nextSeason,...scoutYearRecords.map(x=>x.season)])];if(!rosterSeasons.includes(patrolSeason))patrolSeason=currentSeason;if(!settingsSeason)settingsSeason=currentSeason;if(![currentSeason,nextSeason].includes(settingsSeason))settingsSeason=currentSeason;config.googleDriveFolderId=settingsRes.data?.value||config.googleDriveFolderId; render();
   { const routed=hashToView(location.hash,roles); if(routed)activeView=routed; }
 }
@@ -159,7 +166,9 @@ function shell(content) {
   document.querySelectorAll('.nav .active, .mobile-dock .active').forEach(b=>b.setAttribute('aria-current','page'));
   document.querySelector('#logout').onclick=()=>supabase.auth.signOut();
   document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{activeView=b.dataset.view;render()});
-  document.querySelectorAll('[data-task-section]').forEach(b=>b.onclick=()=>{activeView=b.dataset.taskSection;render()});
+  document.querySelectorAll('[data-task-section]').forEach(b=>b.onclick=()=>{activeView=b.dataset.taskSection;render()})
+  document.querySelector('#push-enable')?.addEventListener('click',async e=>{const button=e.currentTarget;button.disabled=true;try{await enablePush(supabase,profile.id);toast('Notifications activées sur cet appareil.');document.querySelector('.push-prompt')?.remove();}catch(error){toast(error.message);button.disabled=false;}});
+  document.querySelectorAll('[data-program-event]').forEach(b=>b.onclick=()=>programModal(events.find(e=>e.id===b.dataset.programEvent)));;
   document.querySelectorAll('[data-role-view]').forEach(b=>b.onclick=()=>{activeView=`role:${b.dataset.roleView}`;render()});
 }
 const profileComplete=()=>Boolean(profile?.first_name&&profile?.last_name&&profile?.totem);
@@ -185,7 +194,7 @@ function dashboard() {
   const stats=`<article class="card"><div class="stat-label">Mes tâches ouvertes</div><div class="stat-value">${personal.length-done}</div><div class="stat-note">${urgent} urgente${urgent===1?'':'s'}</div></article><article class="card"><div class="stat-label">Mon avancement</div><div class="stat-value">${progress}%</div><div class="stat-note">Sur les tâches qui me concernent</div></article><article class="card"><div class="stat-label">Liste scout</div><div class="stat-value">${scouts.length}</div><div class="stat-note">Pistes à prendre en charge</div></article><article class="card"><div class="stat-label">Prochains rendez-vous</div><div class="stat-value">${upcomingEvents.length}</div><div class="stat-note">Dans le calendrier du staff</div></article>`;
   const upcoming=upcomingEvents.length?upcomingEvents.map(event=>eventRow(event,false)).join(''):'<div class="empty">Aucun rendez-vous prévu pour le moment.</div>';
   const memberCards=activeMembers().slice(0,8).map(m=>`<div class="member-row"><div class="avatar">${esc((m.name||'?').slice(0,1))}</div><div class="row-main"><strong>${esc(m.name)}</strong><span>${esc(activeAssignments().filter(a=>a.staff_member_id===m.id).map(a=>a.staff_roles?.name).filter(Boolean).join(', ')||'Aucun rôle attribué')}</span></div><span class="count">${memberTaskMetrics([m.name,m.totem]).done}/${memberTaskMetrics([m.name,m.totem]).total}</span></div>`).join('');
-  shell(homePage({stats,progress:{done,total:personal.length,percent:progress},taskPreview:taskRows(personal.filter(t=>t.status!=='done').slice(0,4),true),upcoming,members:memberCards}));
+  shell(pushPromptMarkup()+homePage({stats,progress:{done,total:personal.length,percent:progress},taskPreview:taskRows(personal.filter(t=>t.status!=='done').slice(0,4),true),upcoming,members:memberCards}));
   bindTaskPanels();bindAnnouncements();
 }
 function bindAnnouncements(){document.querySelector('#add-announcement').onclick=()=>announcementModal();document.querySelectorAll('[data-edit-announcement]').forEach(button=>button.onclick=()=>announcementModal(announcements.find(item=>item.id===button.dataset.editAnnouncement)));document.querySelectorAll('[data-delete-announcement]').forEach(button=>button.onclick=async()=>{const item=announcements.find(value=>value.id===button.dataset.deleteAnnouncement);if(!item||!confirm(`Supprimer l’annonce « ${item.title} » ?`))return;const {error}=await supabase.from('announcements').delete().eq('id',item.id);if(error){alert(error.message);return;}await bootstrap();activeView='Accueil';render();});}
@@ -318,6 +327,43 @@ function taskModal(task=null,fixedRoleId=null){
   });
 }
 function scoutModal(s){openModal(s?'Modifier la fiche scout':'Nouvelle fiche scout',`<div class="wide"><label>Nom du scout</label><input class="field" name="name" value="${esc(s?.name||'')}" required></div><div><label>Patrouille</label><input class="field" name="patrol" value="${esc(s?.patrol||'')}"></div><div><label>Source</label><input class="field" name="source" value="${esc(s?.source||'')}"></div><div class="wide"><label>Scout dans le listing des patrouilles</label><select name="roster_scout_id"><option value="">Aucun scout lié</option>${patrolScouts.map(r=>`<option value="${r.id}" ${s?.roster_scout_id===r.id?'selected':''}>${esc([r.first_name,r.last_name].filter(Boolean).join(' '))} · ${esc(r.year_group||'')}</option>`).join('')}</select></div><div><label>Statut</label><select name="status">${['À contacter','Contacté','À relancer','Inscrit'].map(x=>`<option ${s?.status===x?'selected':''}>${x}</option>`).join('')}</select></div><div class="wide"><label>Notes</label><textarea name="notes" rows="3">${esc(s?.notes||'')}</textarea></div>`,async v=>{v.roster_scout_id=v.roster_scout_id||null;const query=s?supabase.from('scout_lists').update(v).eq('id',s.id):supabase.from('scout_lists').insert({...v,created_by:session.user.id});const {error}=await query;if(error)throw new Error(error.message)});}
+function toast(message){document.querySelector('.toast')?.remove();const el=document.createElement('div');el.className='toast';el.setAttribute('role','status');el.textContent=message;document.body.append(el);setTimeout(()=>el.remove(),7000);}
+function pushPromptMarkup(){return pushState()==='default'?`<div class="profile-reminder push-prompt"><span>Active les notifications pour être prévenu dès qu’un programme de réunion est posté.</span><button type="button" class="button small" id="push-enable">Activer</button></div>`:'';}
+async function renderPushCard(card){
+  if(!card)return;let host=card.querySelector('.push-card');if(!host){host=document.createElement('div');host.className='settings-block push-card';card.append(host);}
+  const state=pushState(),subscribed=state==='granted'?Boolean(await currentSubscription().catch(()=>null)):false;
+  const text={unsupported:'Ce navigateur ne gère pas les notifications.','install-needed':'Sur iPhone : touche Partager puis « Sur l’écran d’accueil », ouvre le site depuis cette icône, puis reviens ici pour activer les notifications.',denied:'Les notifications sont bloquées pour ce site : autorise-les dans les réglages du navigateur ou de l’application.'}[state]||(subscribed?'Activées sur cet appareil : tu seras prévenu quand un programme de réunion est posté.':'Reçois une notification quand un programme de réunion est posté.');
+  const action=state==='default'||state==='granted'?`<button type="button" class="button ${subscribed?'secondary':''}" id="push-toggle">${subscribed?'Désactiver sur cet appareil':'Activer sur cet appareil'}</button>`:'';
+  host.innerHTML=`<h3>Notifications</h3><p class="subheading">${esc(text)}</p>${action}<div class="notice" id="push-notice"></div>`;
+  host.querySelector('#push-toggle')?.addEventListener('click',async e=>{e.currentTarget.disabled=true;try{subscribed?await disablePush(supabase):await enablePush(supabase,profile.id);}catch(error){host.querySelector('#push-notice').textContent=error.message;}renderPushCard(card);});
+}
+function bindGamesEditor(root){
+  const hidden=root.querySelector('input[name="games"]'),list=root.querySelector('[data-games-list]'),nameInput=root.querySelector('[data-game-name]');let games=parseGames(hidden.value);
+  const sync=()=>{hidden.value=JSON.stringify(games);list.innerHTML=games.map((g,i)=>`<li><span>${esc(g.name)}</span><button type="button" class="button secondary small" data-game-remove="${i}" aria-label="Retirer ${esc(g.name)}">✕</button></li>`).join('')||'<li class="muted">Aucun jeu choisi.</li>';list.querySelectorAll('[data-game-remove]').forEach(b=>b.onclick=()=>{games.splice(Number(b.dataset.gameRemove),1);sync();});};
+  const add=entry=>{games=parseGames(JSON.stringify([...games,entry]));sync();};
+  root.querySelector('[data-game-add]').onclick=()=>{const name=nameInput.value.trim();if(name){add({name,url:''});nameInput.value='';}nameInput.focus();};
+  nameInput.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();root.querySelector('[data-game-add]').click();}});
+  const drive=root.querySelector('[data-games-drive]');
+  if(drive)drive.onclick=async()=>{drive.disabled=true;try{(await pickDriveFiles()).forEach(f=>add({name:f.name.replace(/\.[a-z0-9]{2,5}$/i,''),url:f.url}));}catch(error){root.querySelector('[data-modal-error]').textContent=error.message;}drive.disabled=false;};
+  sync();
+}
+function programModal(event){
+  if(!event)return;
+  const program=programs.find(x=>x.event_id===event.id);
+  openModal(`Programme · ${esc(event.title)}`,programFields({program,esc,driveReady:driveConfigured()}),async v=>{
+    const games=parseGames(v.games),body=(v.body||'').trim();
+    if(!body&&!games.length)throw new Error('Ajoute un texte ou au moins un jeu.');
+    const {error}=await supabase.from('meeting_programs').upsert({event_id:event.id,body,games,updated_by:session.user.id,...(program?{}:{created_by:session.user.id})},{onConflict:'event_id'});
+    if(error)throw new Error(error.message);
+    if(v.notify==='on')notifyProgram(event,Boolean(program));
+  });
+  bindGamesEditor(document.querySelector('.modal-backdrop:last-child'));
+}
+async function notifyProgram(event,update){
+  const {data,error}=await supabase.functions.invoke('notify-program',{body:{event_id:event.id,update}});
+  if(error){let reason=error.message;try{reason=(await error.context.json()).error||reason;}catch{}toast(`Programme enregistré. Notification non envoyée : ${reason}`);return;}
+  toast(data.devices?`Programme enregistré. Notification envoyée à ${data.sent} appareil${data.sent>1?'s':''} sur ${data.devices}.`:'Programme enregistré. Personne n’a encore activé les notifications.');
+}
 function eventModal(event=null){
   const countOccurrences=(start,until,step)=>repeatDates(start,until,step,MAX_EVENT_REPEATS).length;
   openModal(event?'Modifier l’événement':'Ajouter une réunion ou un événement',eventFormFields({event,memberNames:activeMembers().map(m=>m.totem||m.name),todayISO,esc})+(event?.series_id?'<div class="wide"><label for="series-scope">Cet événement fait partie d’une série</label><select class="field" id="series-scope" name="series_scope"><option value="one">Modifier / supprimer cet événement seulement</option><option value="following">Cet événement et les suivants de la série</option></select></div>':''),async v=>{
@@ -401,6 +447,7 @@ function profileView(){
   const seasonBoxes=[currentSeason,nextSeason].map(s=>`<label class="chip"><input type="checkbox" name="seasons" value="${s}" ${hasAny?mine(s)?'checked':'':s===currentSeason?'checked':''}>${s}</label>`).join('');
   const formMarkup=`<form id="profile-form"><div class="profile-contact-grid"><div><label for="profile-first-name">Prénom</label><input class="field" id="profile-first-name" name="first_name" value="${esc(profile.first_name||'')}" autocomplete="given-name" required></div><div><label for="profile-last-name">Nom</label><input class="field" id="profile-last-name" name="last_name" value="${esc(profile.last_name||'')}" autocomplete="family-name" required></div><div><label for="profile-totem">Totem</label><input class="field" id="profile-totem" name="totem" value="${esc(profile.totem||'')}" required></div><div><label for="profile-birth-date">Date de naissance</label><input class="field" id="profile-birth-date" name="birth_date" type="date" value="${esc(profile.birth_date||'')}"></div><div><label for="profile-contact">Téléphone / contact</label><input class="field" id="profile-contact" name="contact" type="tel" autocomplete="tel" value="${esc(profile.contact||'')}"></div><div><label>Adresse e-mail</label><input class="field" value="${esc(profile.email||session.user.email||'')}" disabled></div></div><fieldset class="season-pick"><legend>Je fais partie du staff en…</legend><div class="chip-list">${seasonBoxes}</div></fieldset><p class="setup">Les rôles et les chefs de proximité se règlent dans Paramètres.</p><button class="button" type="submit">Enregistrer mon profil</button><div class="notice" id="profile-notice"></div></form>`;
   shell(profilePage({description:'Complète ton profil : il te rattache au staff pour les saisons choisies.',season:currentSeason,formMarkup}));
+  renderPushCard(document.querySelector('.profile-card'));
   document.querySelector('#profile-form').onsubmit=async e=>{e.preventDefault();const form=new FormData(e.target),notice=document.querySelector('#profile-notice');
     const first=String(form.get('first_name')||'').trim(),last=String(form.get('last_name')||'').trim(),chosen=form.getAll('seasons').map(String);
     if(!first||!last||!String(form.get('totem')||'').trim()){notice.textContent='Prénom, nom et totem sont obligatoires.';return;}

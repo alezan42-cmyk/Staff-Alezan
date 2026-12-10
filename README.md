@@ -235,3 +235,10 @@ Calendrier → **Synchroniser avec mon agenda** : un lien secret (révocable ave
 ### Horaires et répétition des événements
 
 Les modèles d’horaire (réunion 14 h–17 h 30, grande journée…) se règlent dans `EVENT_PRESETS` (`src/config/staff.config.js`). À la création, un événement peut être répété chaque semaine ou toutes les 2 semaines jusqu’à une date (60 occurrences maximum).
+
+## Programme de réunion et notifications
+
+- Sur chaque événement, les **chefs responsables** (champ « Chefs responsables » du formulaire d’événement) voient un bouton **« + Poster le programme »** : texte libre, jeux choisis dans le Drive (ou saisis à la main) et case « Prévenir le staff ». Le programme s’affiche sous l’événement (Calendrier et Accueil) pour tout le staff. L’écriture est protégée côté base (`private.is_event_responsible`) : seuls les responsables (identifiés par leur totem, à défaut leur nom affiché) peuvent poster ou modifier.
+- **Notifications** : Web Push, sans service payant. Chacun les active dans « Mon profil » (ou via le bandeau de l’accueil). Sur iPhone, il faut d’abord ajouter le site à l’écran d’accueil (iOS 16.4 minimum).
+- Mise en place pour un autre staff : appliquer `supabase/migrations/20261229_meeting_programs.sql`, puis déployer la fonction `supabase/functions/notify-program` (JWT vérifié). Les clés VAPID sont créées automatiquement au premier appel et stockées dans `public.push_config`, illisible depuis le navigateur : aucune variable à configurer.
+- Le jeu de test `tests/meeting-program.test.js` couvre les règles (responsable, jeux nettoyés, échappement).
