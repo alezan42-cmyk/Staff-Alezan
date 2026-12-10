@@ -1007,3 +1007,5 @@ create table if not exists public.push_config (
 );
 alter table public.push_config enable row level security;
 revoke all on public.push_config from anon, authenticated;
+
+revoke all on public.meeting_programs, public.push_subscriptions from anon;
