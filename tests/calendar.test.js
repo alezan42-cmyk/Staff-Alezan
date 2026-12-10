@@ -30,3 +30,24 @@ test('ICS : événement horaire, journée entière et échappement', () => {
   assert.match(ics, /DTEND;VALUE=DATE:20270713/);
   assert.match(ics, /\r\nEND:VCALENDAR\r\n$/);
 });
+
+import { eventVisibleTo, audienceFromForm, audienceLabel } from '../src/lib/event-audience.js';
+
+test('audience : tout le staff par défaut, sinon personnes ciblées et créateur', () => {
+  assert.ok(eventVisibleTo({ audience_ids: [] }, 'u1'));
+  assert.ok(eventVisibleTo({}, 'u1'));
+  assert.ok(eventVisibleTo({ audience_ids: ['u1', 'u2'] }, 'u2'));
+  assert.ok(eventVisibleTo({ audience_ids: ['u2'], created_by: 'u1' }, 'u1'));
+  assert.ok(!eventVisibleTo({ audience_ids: ['u2'], created_by: 'u3' }, 'u1'));
+});
+
+test('audience : validation du formulaire et libellé', () => {
+  assert.deepEqual(audienceFromForm('all', ['u1']), []);
+  assert.deepEqual(audienceFromForm('some', 'u1'), ['u1']);
+  assert.deepEqual(audienceFromForm('some', ['u1', 'u1', 'u2']), ['u1', 'u2']);
+  assert.throws(() => audienceFromForm('some', []), /au moins une personne/);
+  const people = [{ id: 'u1', totem: 'Aquila' }, { id: 'u2', name: 'Bastien' }];
+  assert.equal(audienceLabel({ audience_ids: ['u1', 'u2'] }, people), 'Aquila, Bastien');
+  assert.equal(audienceLabel({ audience_ids: [] }, people), '');
+  assert.equal(audienceLabel({ audience_ids: ['x'] }, people), 'Personnel');
+});

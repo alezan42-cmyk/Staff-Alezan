@@ -46,7 +46,7 @@ Deno.serve(async req => {
 
     if (!UUID.test(String(body.event_id ?? ''))) return json(400, { error: 'Événement invalide.' });
     const { data: event } = await admin.from('calendar_events')
-      .select('id,title,starts_at,starts_time,responsible_names,file_name,file_url,program_notified_at').eq('id', body.event_id).single();
+      .select('id,title,starts_at,starts_time,responsible_names,audience_ids,file_name,file_url,program_notified_at').eq('id', body.event_id).single();
     if (!event) return json(404, { error: 'Événement introuvable.' });
     const { data: dev } = await admin.from('web_developers').select('user_id').eq('user_id', user.id).maybeSingle();
     const myKey = (me.totem || '').trim() || me.display_name;
@@ -58,7 +58,9 @@ Deno.serve(async req => {
     await admin.from('calendar_events').update({ program_notified_at: new Date().toISOString() }).eq('id', event.id);
 
     const { data: chefs } = await admin.from('profiles').select('id').eq('role', 'chef').neq('id', user.id);
-    const ids = (chefs ?? []).map(c => c.id);
+    // Événement personnel : seules les personnes ciblées sont prévenues.
+    const audience: string[] = event.audience_ids ?? [];
+    const ids = (chefs ?? []).map(c => c.id).filter(id => !audience.length || audience.includes(id));
     const { data: subs } = ids.length
       ? await admin.from('push_subscriptions').select('id,endpoint,p256dh,auth').in('user_id', ids)
       : { data: [] };

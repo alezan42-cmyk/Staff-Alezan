@@ -10,7 +10,7 @@ function initialPreset(event) {
 }
 
 // Champs du formulaire d'événement (création ou modification).
-export function eventFormFields({ event, memberNames, todayISO, esc }) {
+export function eventFormFields({ event, memberNames, audienceMembers = [], todayISO, esc }) {
   const val = key => esc(event?.[key] ?? '');
   const startDate = event?.starts_at || todayISO();
   const endDate = event?.ends_at || startDate;
@@ -19,6 +19,8 @@ export function eventFormFields({ event, memberNames, todayISO, esc }) {
   const chosen = new Set(event?.responsible_names || []);
   const names = [...new Set([...memberNames, ...chosen])];
   const first = EVENT_PRESETS.find(p => !p.allDay);
+  const audience = new Set(event?.audience_ids || []);
+  const personal = audience.size > 0;
   const startTime = allDay ? '' : String(event?.starts_time || first?.start || '').slice(0, 5);
   const endTime = allDay ? '' : String(event?.ends_time || first?.end || '').slice(0, 5);
   return `
@@ -34,6 +36,8 @@ export function eventFormFields({ event, memberNames, todayISO, esc }) {
 ${event ? '' : `<div class="wide event-repeat"><label for="event-repeat">Répétition</label><select class="field" id="event-repeat" name="repeat_step">${REPEAT_OPTIONS.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select>
   <div id="event-repeat-until-wrap" hidden><label for="event-repeat-until">Jusqu’au (inclus)</label><input class="field" id="event-repeat-until" name="repeat_until" type="date"><small id="event-repeat-count" aria-live="polite"></small></div></div>`}
 <div class="wide"><label for="event-location">Lieu</label><input class="field" id="event-location" name="location" value="${val('location')}" placeholder="Adresse ou lien de visioconférence"></div>
+<fieldset class="wide chip-fieldset event-audience"><legend>Pour qui ?</legend><div class="chip-group"><label class="chip-choice"><input type="radio" name="audience_mode" value="all" ${personal ? '' : 'checked'}><span>Tout le staff</span></label><label class="chip-choice"><input type="radio" name="audience_mode" value="some" ${personal ? 'checked' : ''}><span>Une ou plusieurs personnes</span></label></div>
+<div class="chip-group" id="event-audience-people" ${personal ? '' : 'hidden'}>${audienceMembers.length ? audienceMembers.map(m => `<label class="chip-choice"><input type="checkbox" name="audience_ids" value="${esc(m.id)}" ${audience.has(m.id) ? 'checked' : ''}><span>${esc(m.label)}</span></label>`).join('') : '<span class="muted">Aucun chef inscrit.</span>'}</div><small class="muted">Un événement personnel n’apparaît que dans l’agenda des personnes choisies (et de son créateur).</small></fieldset>
 <fieldset class="wide chip-fieldset"><legend>Chefs responsables</legend><div class="chip-group">${names.length ? names.map(n => `<label class="chip-choice"><input type="checkbox" name="responsible_names" value="${esc(n)}" ${chosen.has(n) ? 'checked' : ''}><span>${esc(n)}</span></label>`).join('') : '<span class="muted">Aucun chef actif cette saison.</span>'}</div></fieldset>
 <div class="wide"><label for="event-file-url">Document de réunion (lien Drive)</label><input class="field" id="event-file-url" name="file_url" value="${val('file_url')}" type="url" placeholder="https://drive.google.com/…"></div>
 <div class="wide"><label for="event-file-name">Nom du document</label><input class="field" id="event-file-name" name="file_name" value="${val('file_name')}" placeholder="Ordre du jour, compte rendu…"></div>
@@ -65,6 +69,8 @@ export function bindEventForm(root, { countOccurrences }) {
     try { label.textContent = until.value ? `${countOccurrences(startDate.value, until.value, Number(repeat.value))} événement(s) seront créés.` : ''; }
     catch (error) { label.textContent = error.message; }
   };
+  const syncAudience = () => { const people = $('#event-audience-people'); if (people) people.hidden = root.querySelector('input[name="audience_mode"]:checked')?.value !== 'some'; };
+  root.querySelectorAll('input[name="audience_mode"]').forEach(r => { r.onchange = syncAudience; });
   preset.onchange = applyPreset;
   startTime.oninput = endTime.oninput = markCustom;
   startDate.onchange = () => { endDate.min = startDate.value; if (endDate.value < startDate.value) endDate.value = startDate.value; updateCount(); };
