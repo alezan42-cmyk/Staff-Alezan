@@ -188,3 +188,55 @@ a.button[aria-disabled="true"]{opacity:.5;pointer-events:none}.muted{color:var(-
 .chip-list{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}.chip{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border:1px solid #cdd8c9;border-radius:30px;background:#fff;font-size:13px;cursor:pointer}
 .inline-check{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:13px}
 .season-manual{display:flex;flex-wrap:wrap;align-items:end;gap:10px}.season-manual label{display:grid;gap:5px;font-size:12px;font-weight:650}
+
+/* Finitions téléphone / application installée (iOS & Android) */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+button,a,summary,select,label{touch-action:manipulation}
+.skip-link{position:absolute;left:-9999px;top:0;z-index:20;padding:10px 14px;border:0;border-radius:0 0 10px 0;background:var(--green);color:#fff;font:600 13px 'DM Sans',sans-serif}
+.skip-link:focus{left:0}
+.topbar{padding-top:env(safe-area-inset-top);padding-left:max(clamp(20px,5vw,76px),env(safe-area-inset-left));padding-right:max(clamp(20px,5vw,76px),env(safe-area-inset-right))}
+@media(max-width:700px){
+  .topbar{min-height:calc(64px + env(safe-area-inset-top));padding:calc(10px + env(safe-area-inset-top)) max(14px,env(safe-area-inset-left)) 10px max(14px,env(safe-area-inset-right))}
+  /* iOS zoome sur tout champ < 16 px : on évite le zoom involontaire */
+  .field,select,textarea,input:not([type=checkbox]):not([type=radio]):not([type=range]){font-size:16px}
+  /* zones tactiles >= 44 px */
+  .button,.button.small,.logout,.nav button,.nav-dropdown>summary{min-height:44px}
+  .button{padding:11px 16px;font-size:14px}
+  .button.small{padding:9px 14px}
+  .field,select{min-height:44px}
+  .month-head .button{min-width:44px}
+  .logout{padding:10px 14px;font-size:12px}
+  .profile-chip{min-height:44px;min-width:44px}
+  .row-main a,.member-row a,.card a[href^="tel:"],.card a[href^="mailto:"]{display:inline-block;padding:10px 0}
+  input[type=checkbox],input[type=radio]{width:22px;height:22px}
+  .task-check{width:24px;height:24px;flex:none}
+  .patrol-tools>.list-head>div:first-child{flex:0 0 auto;min-width:0}
+  .patrol-card li .button{min-height:40px;font-size:12px}
+  .patrol-summary{min-height:56px}
+  /* ligne de tâche : case + titre sur la même ligne, actions dessous */
+  .task-row{flex-wrap:wrap;align-items:flex-start;gap:10px 12px}
+  .task-row>.task-check{order:0;margin-top:2px}
+  .task-row>.row-main{order:1;flex:1 1 calc(100% - 44px)}
+  .task-row>.badge,.task-row>.button{order:2}
+  .task-row>.task-check~.badge,.task-row>.task-check~.button:first-of-type{margin-left:36px}
+  .task-row>.task-check~.badge+.button{margin-left:0}
+  /* le pied de page ne se cache pas derrière la barre du bas */
+  footer{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+  .modal-backdrop{align-items:flex-end;padding:0}
+  .modal{max-width:none;border-radius:18px 18px 0 0;max-height:92dvh;overflow-y:auto;padding-bottom:calc(18px + env(safe-area-inset-bottom))}
+  .modal-actions{flex-wrap:wrap}
+  .modal-actions .button{flex:1 1 120px}
+  .section-tabs button{min-height:44px;padding:10px 16px}
+  .icon-button{min-width:44px;min-height:44px}
+  .unassigned-scouts>summary{min-height:44px;display:flex;align-items:center}
+  /* calendrier : 7 colonnes qui tiennent à l'écran, événements en barres colorées (détail dans la liste dessous) */
+  .calendar-scroll{overflow:visible}
+  .calendar,.calendar{min-width:0}
+  .weekday{padding:7px 0;text-align:center;font-size:9px}
+  .day{min-height:54px;padding:5px 3px;min-width:0}
+  .day-number{display:block;text-align:center;font-size:12px}
+  .day.today .day-number{margin:0 auto}
+  .event-chip{display:block;width:100%;height:7px;min-height:0;padding:0;margin-top:4px;border:0;border-radius:4px;font-size:0;line-height:0;overflow:hidden}
+  .event-chip.event-continuation{border-radius:0}
+  .modal-actions{position:sticky;bottom:calc(-1 * (18px + env(safe-area-inset-bottom)));margin:10px -18px 0;padding:12px 18px calc(12px + env(safe-area-inset-bottom));background:#fff;border-top:1px solid var(--line);z-index:1}
+}
