@@ -364,7 +364,7 @@ function eventModal(event=null){
     if(!isAllDay&&v.starts_time&&v.ends_time&&v.ends_at===v.starts_at&&v.ends_time<=v.starts_time)throw new Error('L’heure de fin doit être postérieure à l’heure de début.');
     const names=[].concat(v.responsible_names||[]).map(x=>String(x).trim()).filter(Boolean);
     const payload={title:v.title.trim(),starts_at:v.starts_at,ends_at:v.ends_at||v.starts_at,starts_time:isAllDay?null:v.starts_time||null,ends_time:isAllDay?null:v.ends_time||null,all_day:isAllDay,location:v.location||null,responsible_names:names,file_url:v.file_url||null,file_name:v.file_name||null,notes:v.notes||null};
-    if(event){const {error}=await supabase.from('calendar_events').update(payload).eq('id',event.id);if(error)throw new Error(error.message);
+    if(event){const {error}=await supabase.from('calendar_events').update(event.starts_at!==payload.starts_at?{...payload,program_reminded_at:null}:payload).eq('id',event.id);if(error)throw new Error(error.message);
       if(event.series_id&&v.series_scope==='following'){const {starts_at,ends_at,...shared}=payload;const {error:seriesError}=await supabase.from('calendar_events').update(shared).eq('series_id',event.series_id).gt('starts_at',event.starts_at);if(seriesError)throw new Error(seriesError.message);}
       return;}
     const step=Number(v.repeat_step)||0,length=daysBetween(payload.starts_at,payload.ends_at);
