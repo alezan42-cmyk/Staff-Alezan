@@ -62,5 +62,9 @@ export const SHOPPING_CATEGORIES = [
 ];
 export const SHOPPING_FALLBACK_CATEGORY = 'epicerie';
 
+// Groupes d'année (scouts.year_group) comptés dans le plan de camp : « 4e uniquement » puis « tout le monde ».
+export const CAMP_FOURTH_YEAR_GROUPS = ['ECLAI-4'];
+export const CAMP_ALL_YEAR_GROUPS = ['ECLAI-1', 'ECLAI-2', 'ECLAI-3', 'ECLAI-4'];
+
 // Garde-fou : durée maximale d'un camp en jours (la base refuse au-delà de 61 jours).
 export const MAX_CAMP_DAYS = 61;

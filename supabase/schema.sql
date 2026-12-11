@@ -1316,3 +1316,13 @@ end $$;
 alter table public.camp_plans add column if not exists suppliers jsonb not null default '{}'::jsonb;
 alter table public.camp_plans drop constraint if exists camp_plans_suppliers_check;
 alter table public.camp_plans add constraint camp_plans_suppliers_check check (jsonb_typeof(suppliers) = 'object');
+
+
+-- ── Plan de camp : présence des 4e / de tout le monde (migration 20270106_camp_presence.sql) ──
+-- Plan de camp : effectifs calculés. Dates d'arrivée des 4e (ECLAI-4) puis de tout le monde (ECLAI-*) ;
+-- le nombre de scouts par jour devient facultatif (vide = calculé), le nombre de chefs vient des chefs de la saison.
+alter table public.camp_plans add column if not exists fourth_from date;
+alter table public.camp_plans add column if not exists all_from date;
+alter table public.camp_days alter column scouts drop not null;
+alter table public.camp_days alter column scouts drop default;
+update public.camp_days set scouts = null where scouts = 0;
