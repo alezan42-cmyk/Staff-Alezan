@@ -97,3 +97,13 @@ test('repas vides ignorés ; récap par catégorie puis par jour', () => {
   assert.equal(feculents.total.find(i => i.name === 'pâtes').text, '3,9 kg');
   assert.match(campLatex(model), /Par catégorie, jour par jour/);
 });
+
+test('page de garde : responsables, fournisseurs et contacts (selon l’option)', () => {
+  const m = buildCampModel({ plan: { ...plan, suppliers: { viande: { name: 'Boucherie X', contact: '060 00' } } }, stewards: [], responsibles: [{ name: 'Resp Un', totem: 'Aigle', contact: '0471' }], days, meals, recipes, slots: MEAL_SLOTS, categories: cats, fallback: fb });
+  const html = campPrintHtml(m, { includePhones: true, categories: cats });
+  assert.match(html, /Resp Un/); assert.match(html, /0471/); assert.match(html, /Boucherie X/); assert.match(html, /060 00/);
+  assert.doesNotMatch(campPrintHtml(m, { includePhones: false, categories: cats }), /0471/);
+  const tex = campLatex(m, { includePhones: true, categories: cats });
+  assert.match(tex, /Fournisseurs/); assert.match(tex, /Boucherie X/);
+  assert.equal(m.byCategory.find(g => g.category.id === 'viande')?.supplier?.name, 'Boucherie X');
+});

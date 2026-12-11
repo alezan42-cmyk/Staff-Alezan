@@ -276,3 +276,5 @@ button,a,summary,select,label{touch-action:manipulation}
 .camp-slot>summary{display:flex;justify-content:space-between;align-items:center;cursor:pointer;list-style:none}.camp-slot>summary h4{margin:0}.camp-slot-count{font-size:11px;color:var(--muted)}.camp-slot[open]>summary{margin-bottom:8px}
 
 .camp-filter{display:grid;gap:5px;max-width:340px;margin:10px 0 14px;font-size:12px;font-weight:600}.camp-cat{border:1px solid var(--line);border-radius:12px;padding:12px}.camp-cat-day{border-top:1px solid #eff1ed;padding:6px 0}.camp-cat-day>strong{text-transform:capitalize;font-size:12px}.camp-cat-total{background:#f8faf6;border-radius:9px;padding:8px 10px;margin-top:8px}
+
+.camp-suppliers{display:grid;gap:10px;margin-top:10px}.camp-supplier{display:grid;grid-template-columns:minmax(150px,.9fr) 1.2fr 1.2fr;gap:8px;align-items:center}@media(max-width:700px){.camp-supplier{grid-template-columns:1fr}}

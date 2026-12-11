@@ -29,7 +29,7 @@ th{background:#eef3ef;font-weight:600}
 td.slot{width:16%;font-weight:600}
 .qty{white-space:nowrap;text-align:right}
 .note{color:#51605a;font-style:italic}
-.recap{break-before:page}
+.recap{break-before:page}.cover{min-height:240mm}.cover-title{font-size:30px;margin-top:40mm}.cover-sub{font-size:14px}
 .recap .day{border:0}
 .cat{break-inside:avoid;margin:6px 0}
 .cols{columns:2;column-gap:18px}
@@ -47,16 +47,21 @@ function summaryBlocks(groups) {
 }
 
 // Document HTML autonome, prêt à être imprimé (A4). `includePhones` : ajoute les téléphones des intendants.
-export function campPrintHtml(model, { includePhones = false, staffName = '' } = {}) {
+const supplierText = s => [s?.name, s?.contact && `contact : ${s.contact}`].filter(Boolean).join(' · ');
+
+export function campPrintHtml(model, { includePhones = false, staffName = '', categories = [] } = {}) {
   const { plan } = model;
+  const people = model.responsibles?.length ? `<h3>Chefs responsables de l’intendance</h3><table class="contacts"><tr><th>Nom</th><th>Contact</th></tr>${model.responsibles.map(r => `<tr><td>${esc(r.name)}${r.totem ? ` (${esc(r.totem)})` : ''}</td><td>${includePhones ? esc(r.contact || '') : ''}</td></tr>`).join('')}</table>` : '';
+  const supplierRows = categories.filter(c => plan.suppliers?.[c.id] && (plan.suppliers[c.id].name || plan.suppliers[c.id].contact));
+  const suppliers = supplierRows.length ? `<h3>Fournisseurs</h3><table class="contacts"><tr><th>Catégorie</th><th>Fournisseur</th><th>Contact</th></tr>${supplierRows.map(c => `<tr><td>${esc(c.label)}</td><td>${esc(plan.suppliers[c.id].name || '')}</td><td>${esc(plan.suppliers[c.id].contact || '')}</td></tr>`).join('')}</table>` : '';
   const stewards = model.stewards.length ? `<h3>Intendants</h3><table class="contacts"><tr><th>Nom</th><th>Présence</th>${includePhones ? '<th>Téléphone</th>' : ''}</tr>${model.stewards.map(s => `<tr><td>${esc(s.name)}</td><td>${s.present_from || s.present_to ? `${s.present_from ? shortDate(s.present_from) : 'début'} → ${s.present_to ? shortDate(s.present_to) : 'fin'}` : 'tout le camp'}</td>${includePhones ? `<td>${esc(s.phone || '')}</td>` : ''}</tr>`).join('')}</table>` : '';
   const days = model.days.map(day => `<section class="day"><div class="day-head"><h2>${esc(longDate(day.date))}${day.label ? ` · ${esc(day.label)}` : ''}</h2><span class="count">${esc(headcountText(day.headcount))}</span></div>${day.notes ? `<p class="note">${esc(day.notes)}</p>` : ''}${mealsTable(day)}</section>`).join('');
   const recap = model.days.map(day => `<section class="day"><div class="day-head"><h2>${esc(longDate(day.date))}</h2><span class="count">${day.headcount.total} pers.</span></div>${summaryBlocks(day.summary)}</section>`).join('');
   return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>${esc(plan.title)}</title><style>${printStyles}</style></head><body>
-<h1>${esc(plan.title)}</h1><p class="sub">${esc(staffName)}${staffName ? ' · ' : ''}du ${esc(shortDate(plan.start_date))} au ${esc(shortDate(plan.end_date))}</p>${plan.notes ? `<p>${esc(plan.notes)}</p>` : ''}${stewards}
-<h2 style="margin-top:12px">Horaire des repas</h2>${days}
+<section class="cover"><h1 class="cover-title">${esc(plan.title)}</h1><p class="sub cover-sub">${esc(staffName)}${staffName ? ' · ' : ''}du ${esc(shortDate(plan.start_date))} au ${esc(shortDate(plan.end_date))}</p>${plan.notes ? `<p>${esc(plan.notes)}</p>` : ''}${people}${stewards}${suppliers}</section>
+<section class="recap"><h2>Horaire des repas</h2>${days}</section>
 <section class="recap"><h1>À acheter, jour par jour</h1><p class="sub">Quantités arrondies vers le haut.</p>${recap}</section>
-<section class="recap"><h1>Par catégorie, jour par jour</h1><p class="sub">Une catégorie par fournisseur.</p>${model.byCategory.map(g => `<section class="cat day"><h2>${esc(g.category.label)}</h2>${g.days.map(d => `<h3>${esc(longDate(d.date))}</h3><ul>${d.items.map(i => `<li>${esc(i.name)} : <strong>${esc(i.text)}</strong></li>`).join('')}</ul>`).join('')}<h3>Total</h3><ul>${g.total.map(i => `<li>${esc(i.name)} : <strong>${esc(i.text)}</strong></li>`).join('')}</ul></section>`).join('')}</section>
+<section class="recap"><h1>Par catégorie, jour par jour</h1><p class="sub">Une catégorie par fournisseur.</p>${model.byCategory.map(g => `<section class="cat day"><h2>${esc(g.category.label)}</h2>${supplierText(g.supplier) ? `<p class="note">${esc(supplierText(g.supplier))}</p>` : ''}${g.days.map(d => `<h3>${esc(longDate(d.date))}</h3><ul>${d.items.map(i => `<li>${esc(i.name)} : <strong>${esc(i.text)}</strong></li>`).join('')}</ul>`).join('')}<h3>Total</h3><ul>${g.total.map(i => `<li>${esc(i.name)} : <strong>${esc(i.text)}</strong></li>`).join('')}</ul></section>`).join('')}</section>
 <section class="recap"><h1>Total du camp</h1>${summaryBlocks(model.totals)}</section>
 </body></html>`;
 }
@@ -80,7 +85,7 @@ export function latexEscape(value) {
 }
 
 // Source LaTeX complète (compilable avec pdflatex).
-export function campLatex(model, { includePhones = false, staffName = '' } = {}) {
+export function campLatex(model, { includePhones = false, staffName = '', categories = [] } = {}) {
   const t = latexEscape;
   const { plan } = model;
   const out = [
@@ -92,6 +97,9 @@ export function campLatex(model, { includePhones = false, staffName = '' } = {})
     `\\author{${t(staffName)}}`, '\\begin{document}', '\\maketitle'
   ];
   if (plan.notes) out.push(`${t(plan.notes)}\\par\\medskip`);
+  if (model.responsibles?.length) out.push('\\section*{Chefs responsables de l’intendance}', '\\begin{itemize}', ...model.responsibles.map(r => `\\item ${t(r.name)}${r.totem ? ` (${t(r.totem)})` : ''}${includePhones && r.contact ? ` : ${t(r.contact)}` : ''}`), '\\end{itemize}');
+  const supplierCats = categories.filter(c => plan.suppliers?.[c.id] && (plan.suppliers[c.id].name || plan.suppliers[c.id].contact));
+  if (supplierCats.length) out.push('\\section*{Fournisseurs}', '\\begin{itemize}', ...supplierCats.map(c => `\\item ${t(c.label)} : ${t(plan.suppliers[c.id].name || '')}${plan.suppliers[c.id].contact ? ` -- contact : ${t(plan.suppliers[c.id].contact)}` : ''}`), '\\end{itemize}');
   if (model.stewards.length) {
     out.push('\\section*{Intendants}', `\\begin{longtable}{p{6cm}p{4cm}${includePhones ? 'p{4cm}' : ''}}`, `\\toprule Nom & Présence${includePhones ? ' & Téléphone' : ''} \\\\ \\midrule`);
     for (const s of model.stewards) {
@@ -100,7 +108,7 @@ export function campLatex(model, { includePhones = false, staffName = '' } = {})
     }
     out.push('\\bottomrule', '\\end{longtable}');
   }
-  out.push('\\section*{Horaire des repas}');
+  out.push('\\clearpage', '\\section*{Horaire des repas}');
   for (const day of model.days) {
     out.push(`\\subsection*{${t(longDate(day.date))}${day.label ? ` -- ${t(day.label)}` : ''}}`, `\\textbf{${t(headcountText(day.headcount))}}\\par`);
     if (day.notes) out.push(`\\textit{${t(day.notes)}}\\par`);
@@ -121,6 +129,7 @@ export function campLatex(model, { includePhones = false, staffName = '' } = {})
   out.push('\\clearpage', '\\section*{Par catégorie, jour par jour}');
   for (const g of model.byCategory) {
     out.push(`\\subsection*{${t(g.category.label)}}`);
+    if (supplierText(g.supplier)) out.push(`\\textit{${t(supplierText(g.supplier))}}\\par`);
     for (const d of g.days) out.push(`\\textbf{${t(longDate(d.date))}}\\begin{itemize} ${d.items.map(i => `\\item ${t(i.name)} : \\textbf{${t(i.text)}}`).join(' ')} \\end{itemize}`);
     out.push(`\\textbf{Total}\\begin{itemize} ${g.total.map(i => `\\item ${t(i.name)} : \\textbf{${t(i.text)}}`).join(' ')} \\end{itemize}`);
   }
