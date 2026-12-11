@@ -1441,3 +1441,10 @@ alter table public.camp_plans add constraint camp_plans_kind_check check (kind i
 alter table public.camp_plans add column if not exists people int;
 alter table public.camp_plans drop constraint if exists camp_plans_people_check;
 alter table public.camp_plans add constraint camp_plans_people_check check (people is null or people >= 0);
+
+-- 20270109_parent_contact_kinds
+-- Type de parent normalisé dans parent_contacts.relationship : papa, maman ou np (non précisé).
+-- La table est protégée par la permission « parent_contacts » (rôle Communication) et ne contenait aucune ligne à la date de la migration.
+alter table public.parent_contacts drop constraint if exists parent_contacts_relationship_check;
+alter table public.parent_contacts add constraint parent_contacts_relationship_check
+  check (relationship is null or relationship in ('papa', 'maman', 'np'));

@@ -290,3 +290,4 @@ button,a,summary,select,label{touch-action:manipulation}
 .vault-form-actions{display:flex;gap:.5rem;flex-wrap:wrap}
 .vault-locked{color:var(--muted,#666)}
 @media(max-width:700px){.vault-row{grid-template-columns:1fr}}
+.table-scroll{overflow-x:auto}

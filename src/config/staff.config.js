@@ -78,3 +78,9 @@ export const MAX_CAMP_DAYS = 61;
 
 // Séparateur utilisé quand on copie une liste d'adresses e-mail (Outlook/Apple Mail : '; ' — Gmail accepte aussi ', ').
 export const EMAIL_LIST_SEPARATOR = '; ';
+
+// Import des contacts parents depuis un export Google Contacts (CSV).
+// Étiquette Google (colonne « Labels ») qui regroupe les parents d'une saison, ex. « parents 2026-2027 ».
+export const PARENT_CONTACT_LABEL = season => `parents ${season}`;
+// Types de parent proposés (valeur stockée → libellé). 'np' = non précisé.
+export const PARENT_KINDS = { papa: 'Papa', maman: 'Maman', np: 'NP' };
