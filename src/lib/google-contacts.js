@@ -67,10 +67,11 @@ export function matchScouts(contact, scouts) {
 export function buildContactPreview(contacts, scouts, { label } = {}) {
   const wanted = label ? fold(label) : null;
   const seen = new Set();
-  const items = [], skipped = { otherSeason: 0, noEmail: 0, duplicate: 0 };
+  const items = [], skipped = { otherSeason: 0, noEmail: 0, duplicate: 0, staff: 0 };
   for (const contact of contacts) {
     if (wanted && !contact.labels.includes(wanted)) { skipped.otherSeason++; continue; }
     if (!contact.hasEmail) { skipped.noEmail++; continue; }
+    if (/(^|[\s-])chef\s*$/i.test(contactDisplayName(contact.name))) { skipped.staff++; continue; } // adresse d'un chef : vient du site, pas du listing parents
     const match = matchScouts(contact, scouts);
     for (const email of contact.emails) {
       if (seen.has(email)) { skipped.duplicate++; continue; }

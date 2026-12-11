@@ -13,7 +13,7 @@ export function parseEmailList(text) {
 
 const normalizeKind = kind => (PARENT_KIND_ORDER.includes(kind) ? kind : 'np');
 
-// Adresses d'un scout, classées. Un même e-mail n'apparaît qu'une fois : le classement papa/maman l'emporte sur « np ».
+// Adresses d'un scout (ou d'un chef : son id est alors celui de staff_contacts), classées. Un même e-mail n'apparaît qu'une fois : le classement papa/maman l'emporte sur « np ».
 // Repli sur les anciennes colonnes parent_email_1/2 (toujours « np ») pour les archives et les saisons non chargées.
 export function parentsForScout(scout, contacts = [], { loadedSeasons = null } = {}) {
   const groups = { maman: [], papa: [], np: [] }, kinds = new Map();
@@ -22,7 +22,7 @@ export function parentsForScout(scout, contacts = [], { loadedSeasons = null } =
     if (known === undefined) { kinds.set(key, kind); return; }
     if (known === 'np' && kind !== 'np') kinds.set(key, kind);
   };
-  for (const contact of contacts || []) if (contact.scout_id === scout.id && contact.season === scout.season) for (const email of parseEmailList(contact.email)) add(email, normalizeKind(contact.relationship));
+  for (const contact of contacts || []) if ((contact.scout_id || contact.staff_contact_id) === scout.id && contact.season === scout.season) for (const email of parseEmailList(contact.email)) add(email, normalizeKind(contact.relationship));
   const useLegacy = scout.snapshot || (loadedSeasons && !loadedSeasons.includes(scout.season));
   if (useLegacy) for (const email of parseEmailList(`${scout.parent_email_1 || ''} ${scout.parent_email_2 || ''}`)) add(email, 'np');
   for (const [email, kind] of kinds) groups[kind].push(email);
