@@ -1326,3 +1326,12 @@ alter table public.camp_plans add column if not exists all_from date;
 alter table public.camp_days alter column scouts drop not null;
 alter table public.camp_days alter column scouts drop default;
 update public.camp_days set scouts = null where scouts = 0;
+
+-- ── Plan de hike (migration 20270107_hike_plans.sql) ──
+-- Plan de hike : même principe que le plan de camp, mais avec un nombre de personnes fixe.
+alter table public.camp_plans add column if not exists kind text not null default 'camp';
+alter table public.camp_plans drop constraint if exists camp_plans_kind_check;
+alter table public.camp_plans add constraint camp_plans_kind_check check (kind in ('camp', 'hike'));
+alter table public.camp_plans add column if not exists people int;
+alter table public.camp_plans drop constraint if exists camp_plans_people_check;
+alter table public.camp_plans add constraint camp_plans_people_check check (people is null or people >= 0);

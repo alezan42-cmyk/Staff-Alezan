@@ -42,6 +42,7 @@ export function autoScouts(plan, day, auto = {}) {
 }
 
 export function dayHeadcount(plan, dayRow, stewards, auto = {}) {
+  if (plan?.kind === 'hike') return { hike: true, chefs: 0, stewards: 0, scouts: 0, others: 0, vegetarians: count(dayRow?.vegetarians), total: count(plan.people) };
   const chefs = dayRow?.chefs ?? auto.chefs ?? plan?.default_chefs ?? 0;
   const day = dayRow?.day;
   const stewardCount = dayRow?.stewards_override ?? (day ? stewardsOnDay(stewards, day) : 0);
