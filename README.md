@@ -103,6 +103,12 @@ on conflict (name) do update set value = excluded.value;
 
 À l'inscription (ou sur l'écran « Inscription en attente »), saisir le **code du staff** ouvre l'accès tout de suite : la fonction `join_staff` passe le profil en chef si le code est bon (5 erreurs maximum par 15 minutes). Le code est stocké côté serveur (`public.app_secrets`), visible et modifiable uniquement par un chef dans **Paramètres → Code d'accès du staff** ; à changer à chaque renouvellement d'équipe. Sans code, un chef peut toujours valider l'inscription à la main (page Équipe). Migration : `supabase/migrations/20270103_staff_join_code.sql` (suppose `app_secrets`, créée par la migration des rappels).
 
+## Plan de camp (Intendance)
+
+Dans l'espace de rôle **Intendance**, « Plans de camp » permet de préparer un camp : dates, intendants de l'année (téléphone facultatif), effectifs par jour, repas par créneau (recettes existantes ou texte libre) et produits en plus. Les quantités à acheter sont calculées à partir des recettes (quantités par personne) et récapitulées par catégorie, par jour et pour tout le camp. Tout s'enregistre automatiquement ; l'export PDF passe par l'impression du navigateur (« Enregistrer au format PDF ») et l'export LaTeX produit un fichier `.tex`.
+
+Pour un autre staff : les créneaux de repas et les catégories d'achat (avec mots-clés) se règlent dans `src/config/staff.config.js` (`MEAL_SLOTS`, `SHOPPING_CATEGORIES`). Migration : `supabase/migrations/20270104_camp_plans.sql`. Les téléphones d'intendants sont supprimés avec le plan : supprime les plans de camp périmés comme les autres données personnelles.
+
 ## Changer de saison
 
 Chaque été, un chef ouvre **Paramètres → Passer à la saison suivante** et suit les quatre étapes : préparer l'équipe (membres qui continuent et leurs rôles), faire avancer les scouts (Patrouilles, annulable), vérifier les fiches expirées (Vie privée), puis basculer. La saison active est enregistrée dans `app_settings` (clé `current_season`) : aucun redéploiement n'est nécessaire et un sélecteur permet de revenir en arrière. Les nouveaux chefs créent simplement leur compte ; un chef existant approuve la demande dans Équipe, puis les ajoute à la saison dans Paramètres.

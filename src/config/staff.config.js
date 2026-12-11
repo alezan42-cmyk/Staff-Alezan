@@ -35,3 +35,31 @@ export const EVENT_PRESETS = [
 
 // Garde-fou : nombre maximal d'occurrences créées en une fois pour un événement récurrent.
 export const MAX_EVENT_REPEATS = 60;
+
+// ── Intendance : plan de camp ────────────────────────────────────────────────
+// Créneaux de repas d'une journée. `category` = catégorie de recette (role_recipes.category)
+// proposée en premier dans la liste. Modifiable : l'ordre est celui de l'affichage et des exports.
+export const MEAL_SLOTS = [
+  { id: 'matin', label: 'Petit-déjeuner', category: 'petit dej' },
+  { id: 'midi', label: 'Dîner', category: 'diner' },
+  { id: 'gouter', label: 'Goûter', category: 'gouter' },
+  { id: 'soir', label: 'Souper', category: 'souper' },
+  { id: 'autre', label: 'Autre (5e bouffe…)', category: '5e bouffe' }
+];
+
+// Catégories de produits du récapitulatif d'achats, dans l'ordre d'affichage.
+// Un ingrédient est rangé selon son nom : d'abord les expressions de plusieurs mots (« lait de coco »),
+// puis chaque mot de gauche à droite (« sauce tomate » → « sauce »). Sans correspondance : catégorie de repli.
+// Ajoute des mots-clés (sans accent, au singulier) selon vos recettes ; le plan permet aussi de reclasser un produit à la main.
+export const SHOPPING_CATEGORIES = [
+  { id: 'viande', label: 'Viandes et poissons (boucherie)', keywords: ['viande', 'hache', 'saucisse', 'lardon', 'jambon', 'serrano', 'poulet', 'dinde', 'boulette', 'burger', 'chipolata', 'knacki', 'francfort', 'thon', 'americain', 'steak', 'bacon', 'lard', 'poisson', 'saumon'] },
+  { id: 'pain', label: 'Pain et boulangerie', keywords: ['pain', 'baguette', 'sandwich', 'wrap', 'tortilla', 'brioche', 'biscotte', 'viennoiserie', 'croissant'] },
+  { id: 'laitier', label: 'Produits laitiers et œufs', keywords: ['lait', 'yaourt', 'yogourt', 'fromage', 'mozzarella', 'mozza', 'parmesan', 'cheddar', 'creme', 'beurre', 'oeuf', 'mascarpone', 'feta', 'ricotta', 'skyr'] },
+  { id: 'fruits-legumes', label: 'Fruits et légumes', keywords: ['fruit', 'legume', 'tomate', 'concombre', 'carotte', 'oignon', 'echalote', 'ail', 'poivron', 'aubergine', 'courgette', 'salade', 'roquette', 'pomme', 'banane', 'orange', 'kiwi', 'ananas', 'melon', 'peche', 'citron', 'champignon', 'persil', 'menthe', 'haricot', 'brocoli', 'chou', 'epinard', 'mais', 'raisin', 'poire', 'fraise'] },
+  { id: 'feculents', label: 'Féculents et céréales', keywords: ['pate', 'riz', 'semoule', 'boulgour', 'couscous', 'pomme de terre', 'pdt', 'patate', 'cereale', 'muesli', 'granola', 'crunchy', 'flocon', 'farine', 'quinoa', 'lentille'] },
+  { id: 'epicerie', label: 'Épicerie et divers (Colruyt)', keywords: ['sauce', 'huile', 'vinaigre', 'balsamique', 'sel', 'poivre', 'epice', 'sucre', 'confiture', 'choco', 'miel', 'ketchup', 'mayo', 'mayonnaise', 'moutarde', 'compote', 'conserve', 'soupe', 'bouillon', 'biscuit', 'caper', 'cornichon', 'olive', 'tabasco', 'curry', 'paprika', 'ravioli', 'pesto', 'lait de coco', 'coco'] }
+];
+export const SHOPPING_FALLBACK_CATEGORY = 'epicerie';
+
+// Garde-fou : durée maximale d'un camp en jours (la base refuse au-delà de 61 jours).
+export const MAX_CAMP_DAYS = 61;
