@@ -4,13 +4,13 @@ import { esc } from '../lib/escape-html.js';
 import { parseGoogleContacts, buildContactPreview, toParentContactRows } from '../lib/google-contacts.js';
 import { PARENT_CONTACT_LABEL, PARENT_KINDS } from '../config/staff.config.js';
 
-const scoutLabel = scout => esc([scout.first_name, scout.last_name].filter(Boolean).join(' ') + (scout.totem ? ` (${scout.totem})` : ''));
+const scoutLabel = scout => esc([scout.first_name, scout.last_name].filter(Boolean).join(' ') + (scout.totem ? ` (${scout.totem})` : '') + (scout.isStaff ? ' · chef' : ''));
 
 export function parentContactsImportCard() {
-  return `<section class="card parent-import"><div class="list-head"><div><h3>Fusionner un export Google Contacts</h3><p class="subheading">Charge le CSV exporté depuis Google Contacts. Les contacts de l’étiquette de la saison sont rattachés aux scouts (nom de famille ou totem) et classés papa / maman / NP d’après leur nom, tu vérifies l’aperçu avant d’enregistrer.</p></div><div class="page-actions"><button class="button secondary" type="button" id="parent-import-pick">Choisir le CSV Google Contacts</button><input id="parent-import-file" type="file" accept=".csv,text/csv" hidden></div></div><div id="parent-import-preview" aria-live="polite"></div></section>`;
+  return `<section class="card parent-import"><div class="list-head"><div><h3>Fusionner un export Google Contacts</h3><p class="subheading">Charge le CSV exporté depuis Google Contacts. Les contacts de l’étiquette de la saison sont rattachés aux scouts et aux chefs (nom de famille ou totem) et classés papa / maman / NP d’après leur nom, tu vérifies l’aperçu avant d’enregistrer.</p></div><div class="page-actions"><button class="button secondary" type="button" id="parent-import-pick">Choisir le CSV Google Contacts</button><input id="parent-import-file" type="file" accept=".csv,text/csv" hidden></div></div><div id="parent-import-preview" aria-live="polite"></div></section>`;
 }
 
-export function mountParentContactsImport({ root, supabase, getScouts, season, userId, onDone }) {
+export function mountParentContactsImport({ root, supabase, getScouts, season, userId, onDone, resolveStaff }) {
   const pick = root.querySelector('#parent-import-pick'), file = root.querySelector('#parent-import-file'), out = root.querySelector('#parent-import-preview');
   let items = [], scouts = [];
   pick.onclick = () => file.click();
@@ -58,10 +58,20 @@ export function mountParentContactsImport({ root, supabase, getScouts, season, u
     if (!chosen.length) { notice.textContent = 'Aucun contact sélectionné.'; return; }
     button.disabled = true; notice.textContent = 'Enregistrement…';
     const rows = toParentContactRows(chosen, season, userId);
-    const { error } = await supabase.from('parent_contacts').upsert(rows, { onConflict: 'scout_id,season,email' });
+    try {
+      // Les chefs sont rattachés via staff_contacts (créé au besoin) ; les scouts via scout_id.
+      for (const row of rows) {
+        const person = scouts.find(item => item.id === row.scout_id);
+        if (person?.isStaff) { row.staff_contact_id = await resolveStaff(person); delete row.scout_id; }
+      }
+      for (const [field, group] of [['scout_id', rows.filter(row => row.scout_id)], ['staff_contact_id', rows.filter(row => row.staff_contact_id)]]) {
+        if (!group.length) continue;
+        const { error } = await supabase.from('parent_contacts').upsert(group, { onConflict: `${field},season,email` });
+        if (error) throw new Error(error.message);
+      }
+    } catch (error) { button.disabled = false; notice.textContent = error.message; return; }
     button.disabled = false;
-    if (error) { notice.textContent = error.message; return; }
-    notice.textContent = `${chosen.length} adresse(s) enregistrée(s) pour ${new Set(rows.map(row => row.scout_id)).size} scout(s).`;
+    notice.textContent = `${chosen.length} adresse(s) enregistrée(s) pour ${new Set(rows.map(row => row.scout_id || row.staff_contact_id)).size} personne(s).`;
     items = [];
     await onDone?.();
   });

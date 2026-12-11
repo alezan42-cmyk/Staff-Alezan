@@ -33,7 +33,7 @@ test('type de parent depuis le nom du contact', () => {
 test('aperçu : saison, adresses invalides, doublons, frères et sœurs', () => {
   const contacts = parseGoogleContacts(csv);
   const { items, skipped } = buildContactPreview(contacts, scouts, { label: 'parents 2026-2027' });
-  assert.deepEqual(skipped, { otherSeason: 1, noEmail: 1, duplicate: 1 });
+  assert.deepEqual(skipped, { otherSeason: 1, noEmail: 1, duplicate: 1, staff: 0 });
   const byEmail = Object.fromEntries(items.map(i => [i.email, i]));
   assert.equal(byEmail['maman@exemple.be'].relationship, 'maman');
   assert.deepEqual(byEmail['maman@exemple.be'].scoutIds, ['s1', 's2']);
