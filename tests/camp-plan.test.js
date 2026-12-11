@@ -1,0 +1,82 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { buildCampModel, formatAmount, toBase, aisleFor, normalizeName, stewardsOnDay, dayHeadcount, campDates } from '../src/lib/camp-plan.js';
+import { campLatex, latexEscape, campPrintHtml } from '../src/lib/camp-export.js';
+import { MEAL_SLOTS, SHOPPING_CATEGORIES, SHOPPING_FALLBACK_CATEGORY } from '../src/config/staff.config.js';
+
+const cats = SHOPPING_CATEGORIES, fb = SHOPPING_FALLBACK_CATEGORY;
+
+test('unités : conversions et affichage arrondi vers le haut', () => {
+  assert.deepEqual(toBase(2, 'kg'), { family: 'mass', amount: 2000 });
+  assert.deepEqual(toBase(5, 'cl'), { family: 'volume', amount: 50 });
+  assert.equal(toBase(1, 'à adapter').family, 'adapt');
+  assert.equal(formatAmount('mass', 8005), '8,1 kg');
+  assert.equal(formatAmount('mass', 951), '960 g');
+  assert.equal(formatAmount('volume', 1000), '1 l');
+  assert.equal(formatAmount('count', 80.2), '81');
+  assert.equal(formatAmount('c. à soupe', 2), '2 c. à soupe');
+});
+
+test('noms : accents, pluriels et œ regroupés', () => {
+  assert.equal(normalizeName('Œufs'), normalizeName('oeuf'));
+  assert.equal(normalizeName('Pâtes'), normalizeName('pate'));
+});
+
+test('catégories d’achat : expression, mot de gauche à droite, repli et reclassement', () => {
+  assert.equal(aisleFor('lait de coco', cats, fb), 'epicerie');
+  assert.equal(aisleFor('lait', cats, fb), 'laitier');
+  assert.equal(aisleFor('sauce tomate', cats, fb), 'epicerie');
+  assert.equal(aisleFor('Saucisses de campagne', cats, fb), 'viande');
+  assert.equal(aisleFor('baguettes', cats, fb), 'pain');
+  assert.equal(aisleFor('pommes de terre', cats, fb), 'feculents');
+  assert.equal(aisleFor('truc inconnu', cats, fb), fb);
+  assert.equal(aisleFor('truc inconnu', cats, fb, { [normalizeName('truc inconnu')]: 'pain' }), 'pain');
+});
+
+test('effectifs : intendants selon leur présence, chefs par défaut', () => {
+  const stewards = [{ present_from: null, present_to: null }, { present_from: '2027-07-05', present_to: '2027-07-10' }];
+  assert.equal(stewardsOnDay(stewards, '2027-07-04'), 1);
+  assert.equal(stewardsOnDay(stewards, '2027-07-06'), 2);
+  const h = dayHeadcount({ default_chefs: 8 }, { day: '2027-07-06', scouts: 66 }, stewards);
+  assert.deepEqual([h.chefs, h.stewards, h.scouts, h.total], [8, 2, 66, 76]);
+  assert.equal(dayHeadcount({ default_chefs: 8 }, { day: '2027-07-06', scouts: 66, stewards_override: 6, chefs: 7 }, stewards).total, 79);
+  assert.equal(campDates('2027-07-01', '2027-07-03').length, 3);
+});
+
+const plan = { title: 'Camp & Co', start_date: '2027-07-05', end_date: '2027-07-06', default_chefs: 8, aisle_overrides: {} };
+const recipes = [
+  { id: 'r1', title: 'Pâtes bolo', ingredients_per_person: [{ quantity: 100, unit: 'g', name: 'pâtes' }, { quantity: 120, unit: 'g', name: 'haché' }, { quantity: 1, unit: '', name: 'tomate' }] },
+  { id: 'r2', title: 'Riz', ingredients_per_person: [{ quantity: 80, unit: 'g', name: 'riz' }, { quantity: 1, unit: 'à adapter', name: 'sel' }] }
+];
+const days = [{ day: '2027-07-05', scouts: 10 }, { day: '2027-07-06', scouts: 20, stewards_override: 2 }];
+const meals = [
+  { id: 'm1', day: '2027-07-05', slot: 'soir', recipe_id: 'r1', extra_items: [{ name: 'fruits', quantity: 1, unit: '', per_person: true }] },
+  { id: 'm2', day: '2027-07-06', slot: 'soir', recipe_id: 'r1', people: 10, extra_items: [] },
+  { id: 'm3', day: '2027-07-06', slot: 'midi', recipe_id: 'r2', extra_items: [{ name: 'pâtes', quantity: 1, unit: 'kg', per_person: false }] }
+];
+const model = buildCampModel({ plan, stewards: [{ name: 'A', phone: '0000' }], days, meals, recipes, slots: MEAL_SLOTS, categories: cats, fallback: fb });
+
+test('modèle : quantités par repas, par jour et total', () => {
+  assert.equal(model.days.length, 2);
+  const d1 = model.days[0];
+  assert.equal(d1.headcount.total, 8 + 1 + 10);
+  const bolo = d1.slots.find(s => s.slot.id === 'soir').meals[0];
+  assert.equal(bolo.people, 19);
+  assert.equal(bolo.lines.find(l => l.name === 'pâtes').text, '1,9 kg');
+  const total = model.totals.flatMap(g => g.items);
+  assert.equal(total.find(i => i.name === 'pâtes' && i.family === 'mass').text, '3,9 kg'); // 1,9 + 1 + 1 kg
+  assert.equal(model.days[1].slots.find(s => s.slot.id === 'soir').meals[0].people, 10);
+  assert.ok(model.totals.some(g => g.category.id === 'epicerie' && g.items.some(i => i.name === 'sel' && i.text === 'à adapter')));
+  assert.equal(model.days[0].summary.flatMap(g => g.items).find(i => i.name === 'fruits').text, '19');
+});
+
+test('exports : LaTeX échappé, téléphones seulement sur demande', () => {
+  assert.equal(latexEscape('50% & #1_a'), '50\\% \\& \\#1\\_a');
+  const tex = campLatex(model, { staffName: 'Staff' });
+  assert.match(tex, /\\begin\{document\}/);
+  assert.match(tex, /Camp \\& Co/);
+  assert.doesNotMatch(tex, /0000/);
+  assert.match(campLatex(model, { includePhones: true }), /0000/);
+  assert.doesNotMatch(campPrintHtml(model), /0000/);
+  assert.match(campPrintHtml(model, { includePhones: true }), /0000/);
+});

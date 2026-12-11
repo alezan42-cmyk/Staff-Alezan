@@ -252,3 +252,23 @@ button,a,summary,select,label{touch-action:manipulation}
 
 .staff-code-card .page-actions{margin-top:12px}.staff-code-value{display:inline-block;min-width:150px;padding:10px 14px;border:1px dashed #b9c7b3;border-radius:10px;background:#f8faf6;font:700 16px ui-monospace,Menlo,monospace;letter-spacing:.12em;color:var(--green)}
 #join-form{margin-top:16px}#join-form label{display:block;font-size:12px;font-weight:600;margin:0 0 7px}#join-form .button{width:100%;margin-top:12px}
+
+/* ── Plan de camp (Intendance) ─────────────────────────────────────────── */
+.camp-plans{margin-bottom:15px}.camp-plans h3,.camp-page h3{margin:0 0 4px;color:var(--green);font:700 16px Manrope}
+.camp-plan-row{display:flex;justify-content:space-between;align-items:center;gap:12px;border-top:1px solid #eff1ed;padding:11px 0}.camp-plan-row .subheading{display:block;margin-top:3px}
+.camp-page{display:grid;gap:15px}.camp-page .form-grid label{font-size:12px;font-weight:600;display:grid;gap:6px}
+.camp-status{font-size:12px;color:#4e8359;font-weight:600}.camp-status.is-error{color:#a5533d}
+.camp-export{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:14px}.camp-delete{margin-left:auto}
+.camp-check{display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:600}.camp-check input{width:auto}
+.camp-steward{display:grid;grid-template-columns:1.3fr 1fr 150px 150px auto;gap:8px;align-items:end;margin-top:9px}.camp-steward label{font-size:11px;font-weight:600;display:grid;gap:4px}
+.camp-steward-add{display:flex;gap:8px;margin-top:12px}
+.camp-day>summary{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;cursor:pointer;color:var(--green);text-transform:capitalize;font-size:15px}.camp-day-count{font-size:12px;font-weight:600;color:var(--muted);text-transform:none}
+.camp-day-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin:14px 0}.camp-day-grid label{font-size:11px;font-weight:600;display:grid;gap:5px}.camp-day-grid .wide{grid-column:1/-1}
+.camp-slot{border-top:1px solid #eff1ed;padding:10px 0}.camp-slot h4{margin:0 0 8px;font:700 13px Manrope;color:var(--green)}
+.camp-meal{background:#f8faf6;border:1px solid var(--line);border-radius:11px;padding:11px;margin-bottom:9px;display:grid;gap:8px}
+.camp-meal-head{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) 90px auto;gap:8px}.camp-meal-head select{grid-column:1}.camp-meal-head .camp-people{grid-column:3}
+.camp-extras summary{cursor:pointer;font-size:12px;font-weight:600;color:var(--green)}.camp-extra{display:grid;grid-template-columns:minmax(0,1.4fr) 100px 110px auto auto;gap:8px;margin:8px 0;align-items:center}
+.camp-lines{margin:4px 0 0;padding-left:18px;font-size:12px}.camp-lines li{margin:2px 0}
+.camp-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}.camp-summary h4{margin:0 0 4px;font:700 13px Manrope;color:var(--green)}
+#camp-total .camp-lines{list-style:none;padding:0}#camp-total .camp-lines li{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:4px 0;border-top:1px solid #f0f2ee}.camp-aisle{max-width:150px;padding:5px 7px;font-size:11px}
+@media(max-width:700px){.camp-steward{grid-template-columns:1fr 1fr}.camp-steward>:first-child{grid-column:1/-1}.camp-day-grid{grid-template-columns:repeat(2,1fr)}.camp-meal-head{grid-template-columns:1fr 90px}.camp-meal-head select,.camp-meal-head input[data-meal-field=label]{grid-column:1/-1}.camp-meal-head .camp-people{grid-column:1}.camp-extra{grid-template-columns:1fr 1fr}.camp-extra>:first-child{grid-column:1/-1}.camp-delete{margin-left:0}.camp-aisle{max-width:120px}}
