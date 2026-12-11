@@ -125,7 +125,7 @@ export function groupByAisle(items, categories) {
 }
 
 // Modèle complet d'un plan : sert à l'écran, au PDF et au LaTeX (une seule source de calcul).
-export function buildCampModel({ plan, stewards = [], days = [], meals = [], recipes = [], slots, categories, fallback }) {
+export function buildCampModel({ plan, stewards = [], responsibles = [], days = [], meals = [], recipes = [], slots, categories, fallback }) {
   const overrides = plan?.aisle_overrides || {};
   const recipeById = new Map(recipes.map(r => [r.id, r]));
   const dayRows = new Map(days.map(d => [d.day, d]));
@@ -153,8 +153,9 @@ export function buildCampModel({ plan, stewards = [], days = [], meals = [], rec
   // Par catégorie puis par jour : la liste à donner à chaque fournisseur.
   const byCategory = totals.map(group => ({
     category: group.category,
+    supplier: (plan?.suppliers || {})[group.category.id] || null,
     total: group.items,
     days: modelDays.map(day => ({ date: day.date, items: day.summary.find(g => g.category.id === group.category.id)?.items || [] })).filter(d => d.items.length)
   }));
-  return { plan, stewards, days: modelDays, totals, byCategory };
+  return { plan, stewards, responsibles, days: modelDays, totals, byCategory };
 }

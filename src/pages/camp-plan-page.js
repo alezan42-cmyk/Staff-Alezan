@@ -49,7 +49,7 @@ function summaryMarkup(groups) {
   return groups.length ? `<div class="camp-summary">${groups.map(g => `<div><h4>${esc(g.category.label)}</h4><ul class="camp-lines">${g.items.map(i => `<li>${esc(i.name)} : <strong>${esc(i.text)}</strong></li>`).join('')}</ul></div>`).join('')}</div>` : '<p class="subheading">Rien à acheter pour l’instant.</p>';
 }
 
-export async function mountCampPlan({ root, supabase, planId, staffName, onBack, onDeleted }) {
+export async function mountCampPlan({ root, supabase, planId, staffName, getResponsibles = () => [], onBack, onDeleted }) {
   root.innerHTML = '<p class="loading">Chargement du plan…</p>';
   const [planRes, stewardRes, dayRes, mealRes, recipeRes] = await Promise.all([
     supabase.from('camp_plans').select('*').eq('id', planId).single(),
@@ -63,7 +63,7 @@ export async function mountCampPlan({ root, supabase, planId, staffName, onBack,
 
   let plan = planRes.data, stewards = stewardRes.data || [], days = dayRes.data || [], meals = mealRes.data || [];
   const recipes = recipeRes.data || [];
-  let pending = 0, includePhones = false, statusText = 'Tout est enregistré.', statusError = false;
+  let pending = 0, includePhones = true, statusText = 'Tout est enregistré.', statusError = false;
   const statusEl = () => root.querySelector('#camp-status');
   const setStatus = (text, error = false) => { statusText = text; statusError = error; const el = statusEl(); if (el) { el.textContent = text; el.classList.toggle('is-error', error); } };
   const guard = event => { if (pending > 0) { event.preventDefault(); event.returnValue = ''; } };
@@ -84,7 +84,7 @@ export async function mountCampPlan({ root, supabase, planId, staffName, onBack,
   }
   const touchPlan = patch => save(() => supabase.from('camp_plans').update({ ...patch, updated_at: new Date().toISOString() }).eq('id', plan.id));
 
-  const model = () => buildCampModel({ plan, stewards, days, meals, recipes, slots: MEAL_SLOTS, categories: SHOPPING_CATEGORIES, fallback: SHOPPING_FALLBACK_CATEGORY });
+  const model = () => buildCampModel({ plan, stewards, responsibles: getResponsibles(plan.season), days, meals, recipes, slots: MEAL_SLOTS, categories: SHOPPING_CATEGORIES, fallback: SHOPPING_FALLBACK_CATEGORY });
 
   // Prépare un plat vide par repas « par défaut » (voir MEAL_SLOTS) pour chaque jour qui n'en a pas.
   async function ensureDefaultMeals() {
@@ -136,7 +136,7 @@ export async function mountCampPlan({ root, supabase, planId, staffName, onBack,
   function totalMarkup(m) {
     const groups = m.byCategory.filter(g => totalFilter === 'all' || g.category.id === totalFilter);
     if (!groups.length) return '<p class="subheading">Rien à acheter pour l’instant.</p>';
-    return `<div class="camp-summary">${groups.map(g => `<div class="camp-cat"><h4>${esc(g.category.label)}</h4>${g.days.map(d => `<div class="camp-cat-day"><strong>${esc(longDate(d.date))}</strong><ul class="camp-lines">${d.items.map(i => `<li>${esc(i.name)} : <strong>${esc(i.text)}</strong></li>`).join('')}</ul></div>`).join('')}<div class="camp-cat-total"><strong>Total ${esc(g.category.label.split(' (')[0].toLowerCase())}</strong><ul class="camp-lines">${g.total.map(i => `<li><span>${esc(i.name)} : <strong>${esc(i.text)}</strong></span><select class="camp-aisle" data-aisle-for="${esc(i.key)}" aria-label="Catégorie de ${esc(i.name)}">${SHOPPING_CATEGORIES.map(c => `<option value="${esc(c.id)}" ${c.id === g.category.id ? 'selected' : ''}>${esc(c.label)}</option>`).join('')}</select></li>`).join('')}</ul></div></div>`).join('')}</div>`;
+    return `<div class="camp-summary">${groups.map(g => `<div class="camp-cat"><h4>${esc(g.category.label)}</h4>${g.supplier && (g.supplier.name || g.supplier.contact) ? `<p class="subheading">${esc([g.supplier.name, g.supplier.contact && `contact : ${g.supplier.contact}`].filter(Boolean).join(' · '))}</p>` : ''}${g.days.map(d => `<div class="camp-cat-day"><strong>${esc(longDate(d.date))}</strong><ul class="camp-lines">${d.items.map(i => `<li>${esc(i.name)} : <strong>${esc(i.text)}</strong></li>`).join('')}</ul></div>`).join('')}<div class="camp-cat-total"><strong>Total ${esc(g.category.label.split(' (')[0].toLowerCase())}</strong><ul class="camp-lines">${g.total.map(i => `<li><span>${esc(i.name)} : <strong>${esc(i.text)}</strong></span><select class="camp-aisle" data-aisle-for="${esc(i.key)}" aria-label="Catégorie de ${esc(i.name)}">${SHOPPING_CATEGORIES.map(c => `<option value="${esc(c.id)}" ${c.id === g.category.id ? 'selected' : ''}>${esc(c.label)}</option>`).join('')}</select></li>`).join('')}</ul></div></div>`).join('')}</div>`;
   }
 
   function paint() {
@@ -144,9 +144,10 @@ export async function mountCampPlan({ root, supabase, planId, staffName, onBack,
     root.innerHTML = `<div class="camp-page">
 <section class="card camp-head"><div class="list-head"><div><button class="button secondary small" data-camp-back>← Retour à l’intendance</button></div><span id="camp-status" class="camp-status ${statusError ? 'is-error' : ''}" role="status" aria-live="polite">${esc(statusText)}</span></div>
 <div class="form-grid"><label class="wide">Nom du plan<input class="field" data-plan-field="title" value="${esc(plan.title)}" maxlength="120"></label><label>Premier jour<input class="field" type="date" data-plan-field="start_date" value="${esc(plan.start_date)}"></label><label>Dernier jour<input class="field" type="date" data-plan-field="end_date" value="${esc(plan.end_date)}"></label><label>Chefs (par défaut)<input class="field" type="number" min="0" data-plan-field="default_chefs" value="${esc(plan.default_chefs)}"></label><label class="wide">Notes générales<textarea class="field" rows="2" data-plan-field="notes">${esc(plan.notes || '')}</textarea></label></div>
-<div class="camp-export"><button class="button" data-export-pdf>Exporter en PDF</button><button class="button secondary" data-export-tex>Exporter en LaTeX</button><label class="camp-check"><input type="checkbox" data-include-phones ${includePhones ? 'checked' : ''}> Inclure les téléphones des intendants</label><button class="button secondary small camp-delete" data-delete-plan>Supprimer ce plan</button></div>
+<div class="camp-export"><button class="button" data-export-pdf>Exporter en PDF</button><button class="button secondary" data-export-tex>Exporter en LaTeX</button><label class="camp-check"><input type="checkbox" data-include-phones ${includePhones ? 'checked' : ''}> Inclure les téléphones (responsables et intendants)</label><button class="button secondary small camp-delete" data-delete-plan>Supprimer ce plan</button></div>
 <p class="setup">Chaque modification est enregistrée automatiquement. « Exporter en PDF » ouvre l’impression : choisis « Enregistrer au format PDF ». Quantités arrondies vers le haut.</p></section>
 <section class="card"><h3>Intendants</h3><p class="subheading">Les dates de présence servent à compter les intendants jour par jour. Le téléphone est facultatif et supprimé avec le plan.</p><div id="camp-stewards">${stewardRows()}</div><div class="camp-steward-add"><input class="field" id="camp-new-steward" placeholder="Nom de l’intendant" maxlength="120" aria-label="Nom du nouvel intendant"><button class="button" type="button" data-add-steward>+ Ajouter</button></div></section>
+<section class="card"><h3>Fournisseurs</h3><p class="subheading">Un fournisseur par catégorie d’achat, repris sur la page de garde et dans la liste de chaque catégorie.</p><div class="camp-suppliers">${SHOPPING_CATEGORIES.map(c => { const sup = plan.suppliers?.[c.id] || {}; return `<div class="camp-supplier" data-supplier-cat="${esc(c.id)}"><strong>${esc(c.label)}</strong><input class="field" data-supplier-field="name" value="${esc(sup.name || '')}" placeholder="Fournisseur (ex. Boucherie Depret)" aria-label="Fournisseur : ${esc(c.label)}" maxlength="120"><input class="field" data-supplier-field="contact" value="${esc(sup.contact || '')}" placeholder="Contact (téléphone, adresse…)" aria-label="Contact : ${esc(c.label)}" maxlength="200"></div>`; }).join('')}</div></section>
 ${m.days.map(day => dayMarkup(day, m)).join('')}
 <section class="card" id="camp-total-card"><h3>À acheter par catégorie, jour par jour</h3><p class="subheading">Filtre une catégorie pour la remettre au fournisseur. Un produit mal rangé ? Change sa catégorie dans le total : le plan s’en souvient.</p><label class="camp-filter">Catégorie<select class="field" data-total-filter><option value="all">Toutes</option>${SHOPPING_CATEGORIES.map(c => `<option value="${esc(c.id)}" ${c.id === totalFilter ? 'selected' : ''}>${esc(c.label)}</option>`).join('')}</select></label><div id="camp-total">${totalMarkup(m)}</div></section></div>`;
   }
@@ -193,6 +194,11 @@ ${m.days.map(day => dayMarkup(day, m)).join('')}
     const el = event.target;
     if (el.matches('[data-plan-field]')) return changePlanField(el.dataset.planField, el);
     if (el.matches('[data-include-phones]')) { includePhones = el.checked; return; }
+    if (el.matches('[data-supplier-field]')) {
+      const cat = el.closest('[data-supplier-cat]').dataset.supplierCat, entry = { ...(plan.suppliers?.[cat] || {}), [el.dataset.supplierField]: el.value.trim() };
+      const suppliers = { ...(plan.suppliers || {}), [cat]: entry }; if (!entry.name && !entry.contact) delete suppliers[cat];
+      plan.suppliers = suppliers; await touchPlan({ suppliers }); refresh(); return;
+    }
     if (el.matches('[data-total-filter]')) { totalFilter = el.value; refresh(); return; }
     if (el.matches('[data-day-field]')) {
       const date = dayOf(el), field = el.dataset.dayField, row = days.find(d => d.day === date); if (!row) return;
@@ -229,8 +235,8 @@ ${m.days.map(day => dayMarkup(day, m)).join('')}
   root.onclick = async event => {
     const button = event.target.closest('button'); if (!button) return;
     if (button.matches('[data-camp-back]')) return onBack();
-    if (button.matches('[data-export-pdf]')) { printCamp(campPrintHtml(model(), { includePhones, staffName })); return; }
-    if (button.matches('[data-export-tex]')) { downloadText(campLatex(model(), { includePhones, staffName }), exportFileName(model(), 'tex'), 'application/x-tex'); return; }
+    if (button.matches('[data-export-pdf]')) { printCamp(campPrintHtml(model(), { includePhones, staffName, categories: SHOPPING_CATEGORIES })); return; }
+    if (button.matches('[data-export-tex]')) { downloadText(campLatex(model(), { includePhones, staffName, categories: SHOPPING_CATEGORIES }), exportFileName(model(), 'tex'), 'application/x-tex'); return; }
     if (button.matches('[data-delete-plan]')) {
       if (!confirm(`Supprimer définitivement « ${plan.title} » (intendants, jours et repas compris) ?`)) return;
       const res = await save(() => supabase.from('camp_plans').delete().eq('id', plan.id)); if (res) { window.removeEventListener('beforeunload', guard); onDeleted(); } return;
