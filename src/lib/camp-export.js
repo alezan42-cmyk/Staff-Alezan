@@ -56,11 +56,9 @@ export function campPrintHtml(model, { includePhones = false, staffName = '', ca
   const suppliers = supplierRows.length ? `<h3>Fournisseurs</h3><table class="contacts"><tr><th>Catégorie</th><th>Fournisseur</th><th>Contact</th></tr>${supplierRows.map(c => `<tr><td>${esc(c.label)}</td><td>${esc(plan.suppliers[c.id].name || '')}</td><td>${esc(plan.suppliers[c.id].contact || '')}</td></tr>`).join('')}</table>` : '';
   const stewards = model.stewards.length ? `<h3>Intendants</h3><table class="contacts"><tr><th>Nom</th><th>Présence</th>${includePhones ? '<th>Téléphone</th>' : ''}</tr>${model.stewards.map(s => `<tr><td>${esc(s.name)}</td><td>${s.present_from || s.present_to ? `${s.present_from ? shortDate(s.present_from) : 'début'} → ${s.present_to ? shortDate(s.present_to) : 'fin'}` : 'tout le camp'}</td>${includePhones ? `<td>${esc(s.phone || '')}</td>` : ''}</tr>`).join('')}</table>` : '';
   const days = model.days.map(day => `<section class="day"><div class="day-head"><h2>${esc(longDate(day.date))}${day.label ? ` · ${esc(day.label)}` : ''}</h2><span class="count">${esc(headcountText(day.headcount))}</span></div>${day.notes ? `<p class="note">${esc(day.notes)}</p>` : ''}${mealsTable(day)}</section>`).join('');
-  const recap = model.days.map(day => `<section class="day"><div class="day-head"><h2>${esc(longDate(day.date))}</h2><span class="count">${day.headcount.total} pers.</span></div>${summaryBlocks(day.summary)}</section>`).join('');
   return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>${esc(plan.title)}</title><style>${printStyles}</style></head><body>
 <section class="cover"><h1 class="cover-title">${esc(plan.title)}</h1><p class="sub cover-sub">${esc(staffName)}${staffName ? ' · ' : ''}du ${esc(shortDate(plan.start_date))} au ${esc(shortDate(plan.end_date))}</p>${plan.notes ? `<p>${esc(plan.notes)}</p>` : ''}${people}${stewards}${suppliers}</section>
 <section class="recap"><h2>Horaire des repas</h2>${days}</section>
-<section class="recap"><h1>À acheter, jour par jour</h1><p class="sub">Quantités arrondies vers le haut.</p>${recap}</section>
 <section class="recap"><h1>Par catégorie, jour par jour</h1><p class="sub">Une catégorie par fournisseur.</p>${model.byCategory.map(g => `<section class="cat day"><h2>${esc(g.category.label)}</h2>${supplierText(g.supplier) ? `<p class="note">${esc(supplierText(g.supplier))}</p>` : ''}${g.days.map(d => `<h3>${esc(longDate(d.date))}</h3><ul>${d.items.map(i => `<li>${esc(i.name)} : <strong>${esc(i.text)}</strong></li>`).join('')}</ul>`).join('')}<h3>Total</h3><ul>${g.total.map(i => `<li>${esc(i.name)} : <strong>${esc(i.text)}</strong></li>`).join('')}</ul></section>`).join('')}</section>
 <section class="recap"><h1>Total du camp</h1>${summaryBlocks(model.totals)}</section>
 </body></html>`;
@@ -124,9 +122,7 @@ export function campLatex(model, { includePhones = false, staffName = '', catego
     out.push('\\end{longtable}');
   }
   const groups = list => list.length ? list.map(g => `\\textbf{${t(g.category.label)}}\\begin{itemize} ${g.items.map(i => `\\item ${t(i.name)} : \\textbf{${t(i.text)}}`).join(' ')} \\end{itemize}`).join('\n') : 'Rien à acheter.\\par';
-  out.push('\\clearpage', '\\section*{À acheter, jour par jour}');
-  for (const day of model.days) out.push(`\\subsection*{${t(longDate(day.date))} (${day.headcount.total} pers.)}`, '\\begin{multicols}{2}', groups(day.summary), '\\end{multicols}');
-  out.push('\\clearpage', '\\section*{Par catégorie, jour par jour}');
+  out.push('\\clearpage', '\\section*{Par catégorie, jour par jour}', 'Quantités arrondies vers le haut.\\par');
   for (const g of model.byCategory) {
     out.push(`\\subsection*{${t(g.category.label)}}`);
     if (supplierText(g.supplier)) out.push(`\\textit{${t(supplierText(g.supplier))}}\\par`);

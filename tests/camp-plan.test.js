@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanRecipeTitle, isEmptyMeal, buildCampModel, formatAmount, toBase, aisleFor, normalizeName, stewardsOnDay, dayHeadcount, campDates } from '../src/lib/camp-plan.js';
+import { autoScouts, cleanRecipeTitle, isEmptyMeal, buildCampModel, formatAmount, toBase, aisleFor, normalizeName, stewardsOnDay, dayHeadcount, campDates } from '../src/lib/camp-plan.js';
 import { campLatex, latexEscape, campPrintHtml } from '../src/lib/camp-export.js';
 import { MEAL_SLOTS, SHOPPING_CATEGORIES, SHOPPING_FALLBACK_CATEGORY } from '../src/config/staff.config.js';
 
@@ -106,4 +106,14 @@ test('page de garde : responsables, fournisseurs et contacts (selon l’option)'
   const tex = campLatex(m, { includePhones: true, categories: cats });
   assert.match(tex, /Fournisseurs/); assert.match(tex, /Boucherie X/);
   assert.equal(m.byCategory.find(g => g.category.id === 'viande')?.supplier?.name, 'Boucherie X');
+});
+
+test('effectifs calculés : chefs du site, 4e puis tout le monde', () => {
+  const p = { start_date: '2027-07-01', end_date: '2027-07-06', fourth_from: '2027-07-03', all_from: '2027-07-05' };
+  const auto = { chefs: 9, fourth: 15, all: 66 };
+  assert.equal(autoScouts(p, '2027-07-02', auto), 0);
+  assert.equal(autoScouts(p, '2027-07-04', auto), 15);
+  assert.equal(autoScouts(p, '2027-07-05', auto), 66);
+  const m = buildCampModel({ plan: p, auto, stewards: [], days: [{ day: '2027-07-04' }, { day: '2027-07-06', scouts: 60 }], meals: [], recipes: [], slots: MEAL_SLOTS, categories: cats, fallback: fb });
+  assert.deepEqual(m.days.map(d => [d.headcount.chefs, d.headcount.scouts]), [[9, 0], [9, 0], [9, 15], [9, 15], [9, 66], [9, 60]]);
 });

@@ -34,11 +34,18 @@ export function stewardsOnDay(stewards, day) {
 }
 
 // Effectifs d'une journée : chefs (par défaut ceux du plan), intendants (présence saisie, ou valeur forcée), scouts, autres.
-export function dayHeadcount(plan, dayRow, stewards) {
-  const chefs = dayRow?.chefs ?? plan?.default_chefs ?? 0;
+// Scouts présents un jour donné : avant l'arrivée des 4e personne ; puis les 4e ; puis tout le monde.
+export function autoScouts(plan, day, auto = {}) {
+  if (plan?.all_from && day >= plan.all_from) return auto.all || 0;
+  if (plan?.fourth_from && day >= plan.fourth_from) return auto.fourth || 0;
+  return 0;
+}
+
+export function dayHeadcount(plan, dayRow, stewards, auto = {}) {
+  const chefs = dayRow?.chefs ?? auto.chefs ?? plan?.default_chefs ?? 0;
   const day = dayRow?.day;
   const stewardCount = dayRow?.stewards_override ?? (day ? stewardsOnDay(stewards, day) : 0);
-  const scouts = count(dayRow?.scouts), others = count(dayRow?.others);
+  const scouts = dayRow?.scouts != null ? count(dayRow.scouts) : (day ? autoScouts(plan, day, auto) : 0), others = count(dayRow?.others);
   return { chefs: count(chefs), stewards: count(stewardCount), scouts, others, vegetarians: count(dayRow?.vegetarians), total: count(chefs) + count(stewardCount) + scouts + others };
 }
 
@@ -125,7 +132,7 @@ export function groupByAisle(items, categories) {
 }
 
 // Modèle complet d'un plan : sert à l'écran, au PDF et au LaTeX (une seule source de calcul).
-export function buildCampModel({ plan, stewards = [], responsibles = [], days = [], meals = [], recipes = [], slots, categories, fallback }) {
+export function buildCampModel({ plan, auto = {}, stewards = [], responsibles = [], days = [], meals = [], recipes = [], slots, categories, fallback }) {
   const overrides = plan?.aisle_overrides || {};
   const recipeById = new Map(recipes.map(r => [r.id, r]));
   const dayRows = new Map(days.map(d => [d.day, d]));
@@ -133,7 +140,7 @@ export function buildCampModel({ plan, stewards = [], responsibles = [], days = 
   const allLines = [];
   const modelDays = dates.map(date => {
     const row = dayRows.get(date) || { day: date };
-    const headcount = dayHeadcount(plan, row, stewards);
+    const headcount = dayHeadcount(plan, row, stewards, auto);
     const dayLines = [];
     const slotModels = slots.map(slot => {
       const slotMeals = meals.filter(m => m.day === date && m.slot === slot.id && !isEmptyMeal(m)).sort((a, b) => (a.position || 0) - (b.position || 0))

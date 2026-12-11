@@ -1,7 +1,7 @@
 // Page « Plan de camp » (rôle Intendance) : saisie des dates, intendants, effectifs et repas par jour.
 // Chaque modification est enregistrée aussitôt en base (rien à valider) ; les exports lisent l'état enregistré.
 import { MEAL_SLOTS, SHOPPING_CATEGORIES, SHOPPING_FALLBACK_CATEGORY } from '../config/staff.config.js';
-import { buildCampModel, campDates, cleanRecipeTitle } from '../lib/camp-plan.js';
+import { buildCampModel, campDates, cleanRecipeTitle, autoScouts } from '../lib/camp-plan.js';
 import { campPrintHtml, campLatex, printCamp, exportFileName, longDate } from '../lib/camp-export.js';
 import { downloadText } from '../lib/files.js';
 import { esc } from '../lib/escape-html.js';
@@ -18,7 +18,7 @@ export function campPlansCard(plans) {
 }
 
 export function campPlanFields(defaults = {}) {
-  return `<div class="wide"><label>Nom du plan</label><input class="field" name="title" value="${esc(defaults.title || '')}" placeholder="Camp d’été" required maxlength="120"></div><div><label>Premier jour</label><input class="field" type="date" name="start_date" required></div><div><label>Dernier jour</label><input class="field" type="date" name="end_date" required></div><div class="wide"><label>Chefs présents (par défaut)</label><input class="field" type="number" min="0" name="default_chefs" value="${esc(defaults.default_chefs ?? 0)}"><p class="subheading">Modifiable jour par jour dans le plan.</p></div>`;
+  return `<div class="wide"><label>Nom du plan</label><input class="field" name="title" value="${esc(defaults.title || '')}" placeholder="Camp d’été" required maxlength="120"></div><div><label>Premier jour</label><input class="field" type="date" name="start_date" required></div><div><label>Dernier jour</label><input class="field" type="date" name="end_date" required></div><p class="subheading wide">Les chefs et les scouts présents sont calculés d’après le site ; tu règles les dates d’arrivée dans le plan.</p>`;
 }
 
 const slotCategory = slotId => MEAL_SLOTS.find(s => s.id === slotId)?.category;
@@ -45,11 +45,7 @@ function linesMarkup(lines) {
   return lines.length ? `<ul class="camp-lines">${lines.map(l => `<li>${esc(l.name)} : <strong>${esc(l.text)}</strong></li>`).join('')}</ul>` : '<p class="subheading">Aucun produit calculé (choisis une recette ou ajoute des produits).</p>';
 }
 
-function summaryMarkup(groups) {
-  return groups.length ? `<div class="camp-summary">${groups.map(g => `<div><h4>${esc(g.category.label)}</h4><ul class="camp-lines">${g.items.map(i => `<li>${esc(i.name)} : <strong>${esc(i.text)}</strong></li>`).join('')}</ul></div>`).join('')}</div>` : '<p class="subheading">Rien à acheter pour l’instant.</p>';
-}
-
-export async function mountCampPlan({ root, supabase, planId, staffName, getResponsibles = () => [], onBack, onDeleted }) {
+export async function mountCampPlan({ root, supabase, planId, staffName, getResponsibles = () => [], getAuto = () => ({}), onBack, onDeleted }) {
   root.innerHTML = '<p class="loading">Chargement du plan…</p>';
   const [planRes, stewardRes, dayRes, mealRes, recipeRes] = await Promise.all([
     supabase.from('camp_plans').select('*').eq('id', planId).single(),
@@ -84,7 +80,7 @@ export async function mountCampPlan({ root, supabase, planId, staffName, getResp
   }
   const touchPlan = patch => save(() => supabase.from('camp_plans').update({ ...patch, updated_at: new Date().toISOString() }).eq('id', plan.id));
 
-  const model = () => buildCampModel({ plan, stewards, responsibles: getResponsibles(plan.season), days, meals, recipes, slots: MEAL_SLOTS, categories: SHOPPING_CATEGORIES, fallback: SHOPPING_FALLBACK_CATEGORY });
+  const model = () => buildCampModel({ plan, stewards, auto: getAuto(plan.season), responsibles: getResponsibles(plan.season), days, meals, recipes, slots: MEAL_SLOTS, categories: SHOPPING_CATEGORIES, fallback: SHOPPING_FALLBACK_CATEGORY });
 
   // Prépare un plat vide par repas « par défaut » (voir MEAL_SLOTS) pour chaque jour qui n'en a pas.
   async function ensureDefaultMeals() {
@@ -122,7 +118,7 @@ export async function mountCampPlan({ root, supabase, planId, staffName, getResp
       return `<details class="camp-slot" data-slot="${esc(slot.id)}" ${list.length ? 'open' : ''}><summary><h4>${esc(slot.label)}</h4><span class="camp-slot-count">${list.length > 1 ? `${list.length} plats` : ''}</span></summary>${list.map(meal => mealMarkup(meal, slot, m)).join('')}<button class="button secondary small" type="button" data-add-meal="${esc(slot.id)}">+ Ajouter un plat</button></details>`;
     }).join('');
     const num = (field, label, placeholder) => `<label>${label}<input class="field" type="number" min="0" data-day-field="${field}" value="${esc(row[field] ?? '')}" placeholder="${esc(placeholder)}"></label>`;
-    return `<details class="camp-day card" data-day-card="${esc(day.date)}"><summary><strong>${esc(longDate(day.date))}</strong><span class="camp-day-count" data-day-count="${esc(day.date)}">${esc(countText(day.headcount))}</span></summary><div class="camp-day-grid"><label class="wide">Thème du jour<input class="field" data-day-field="label" value="${esc(row.label || '')}" placeholder="ex. construction, hike, jour des parents" maxlength="80"></label>${num('chefs', 'Chefs', String(plan.default_chefs))}<label>Intendants (calculés)<input class="field" data-day-stewards="${esc(day.date)}" value="${esc(day.headcount.stewards)}" readonly tabindex="-1" title="Calculé d’après les dates de présence des intendants"></label>${num('scouts', 'Scouts', '0')}${num('others', 'Autres', '0')}${num('vegetarians', 'Dont végé', '0')}<label class="wide">Note du jour<input class="field" data-day-field="notes" value="${esc(row.notes || '')}" placeholder="ex. pas de dîner (journée des parents)"></label></div>${slots}<details class="camp-day-summary"><summary>À acheter ce jour-là</summary><div data-day-summary="${esc(day.date)}">${summaryMarkup(day.summary)}</div></details></details>`;
+    return `<details class="camp-day card" data-day-card="${esc(day.date)}"><summary><strong>${esc(longDate(day.date))}</strong><span class="camp-day-count" data-day-count="${esc(day.date)}">${esc(countText(day.headcount))}</span></summary><div class="camp-day-grid"><label class="wide">Thème du jour<input class="field" data-day-field="label" value="${esc(row.label || '')}" placeholder="ex. construction, hike, jour des parents" maxlength="80"></label>${num('chefs', 'Chefs', String(getAuto(plan.season).chefs ?? 0))}<label>Intendants (calculés)<input class="field" data-day-stewards="${esc(day.date)}" value="${esc(day.headcount.stewards)}" readonly tabindex="-1" title="Calculé d’après les dates de présence des intendants"></label>${num('scouts', 'Scouts', String(autoScouts(plan, day.date, getAuto(plan.season))))}${num('others', 'Autres', '0')}${num('vegetarians', 'Dont végé', '0')}<label class="wide">Note du jour<input class="field" data-day-field="notes" value="${esc(row.notes || '')}" placeholder="ex. pas de dîner (journée des parents)"></label></div>${slots}</details>`;
   }
 
   const countText = h => `${h.chefs} chefs + ${h.stewards} intendants + ${h.scouts} scouts${h.others ? ` + ${h.others} autres` : ''} = ${h.total}`;
@@ -140,10 +136,10 @@ export async function mountCampPlan({ root, supabase, planId, staffName, getResp
   }
 
   function paint() {
-    const m = model();
+    const m = model(), auto = getAuto(plan.season);
     root.innerHTML = `<div class="camp-page">
 <section class="card camp-head"><div class="list-head"><div><button class="button secondary small" data-camp-back>← Retour à l’intendance</button></div><span id="camp-status" class="camp-status ${statusError ? 'is-error' : ''}" role="status" aria-live="polite">${esc(statusText)}</span></div>
-<div class="form-grid"><label class="wide">Nom du plan<input class="field" data-plan-field="title" value="${esc(plan.title)}" maxlength="120"></label><label>Premier jour<input class="field" type="date" data-plan-field="start_date" value="${esc(plan.start_date)}"></label><label>Dernier jour<input class="field" type="date" data-plan-field="end_date" value="${esc(plan.end_date)}"></label><label>Chefs (par défaut)<input class="field" type="number" min="0" data-plan-field="default_chefs" value="${esc(plan.default_chefs)}"></label><label class="wide">Notes générales<textarea class="field" rows="2" data-plan-field="notes">${esc(plan.notes || '')}</textarea></label></div>
+<div class="form-grid"><label class="wide">Nom du plan<input class="field" data-plan-field="title" value="${esc(plan.title)}" maxlength="120"></label><label>Premier jour<input class="field" type="date" data-plan-field="start_date" value="${esc(plan.start_date)}"></label><label>Dernier jour<input class="field" type="date" data-plan-field="end_date" value="${esc(plan.end_date)}"></label><label>Les 4e arrivent le (${auto.fourth} scouts)<input class="field" type="date" data-plan-field="fourth_from" value="${esc(plan.fourth_from || '')}" min="${esc(plan.start_date)}" max="${esc(plan.end_date)}"></label><label>Tout le monde arrive le (${auto.all} scouts)<input class="field" type="date" data-plan-field="all_from" value="${esc(plan.all_from || '')}" min="${esc(plan.start_date)}" max="${esc(plan.end_date)}"></label><p class="subheading wide">Avant la 1re date : chefs et intendants seulement. Entre les deux : les 4e. Ensuite : tous les scouts. Chefs de la saison : ${auto.chefs}. Tu peux toujours corriger un jour précis.</p><label class="wide">Notes générales<textarea class="field" rows="2" data-plan-field="notes">${esc(plan.notes || '')}</textarea></label></div>
 <div class="camp-export"><button class="button" data-export-pdf>Exporter en PDF</button><button class="button secondary" data-export-tex>Exporter en LaTeX</button><label class="camp-check"><input type="checkbox" data-include-phones ${includePhones ? 'checked' : ''}> Inclure les téléphones (responsables et intendants)</label><button class="button secondary small camp-delete" data-delete-plan>Supprimer ce plan</button></div>
 <p class="setup">Chaque modification est enregistrée automatiquement. « Exporter en PDF » ouvre l’impression : choisis « Enregistrer au format PDF ». Quantités arrondies vers le haut.</p></section>
 <section class="card"><h3>Intendants</h3><p class="subheading">Les dates de présence servent à compter les intendants jour par jour. Le téléphone est facultatif et supprimé avec le plan.</p><div id="camp-stewards">${stewardRows()}</div><div class="camp-steward-add"><input class="field" id="camp-new-steward" placeholder="Nom de l’intendant" maxlength="120" aria-label="Nom du nouvel intendant"><button class="button" type="button" data-add-steward>+ Ajouter</button></div></section>
@@ -158,7 +154,9 @@ ${m.days.map(day => dayMarkup(day, m)).join('')}
     for (const day of m.days) {
       const st = root.querySelector(`[data-day-stewards="${CSS.escape(day.date)}"]`); if (st) st.value = day.headcount.stewards;
       const count = root.querySelector(`[data-day-count="${CSS.escape(day.date)}"]`); if (count) count.textContent = countText(day.headcount);
-      const summary = root.querySelector(`[data-day-summary="${CSS.escape(day.date)}"]`); if (summary) summary.innerHTML = summaryMarkup(day.summary);
+      const auto = getAuto(plan.season);
+      const chefsInput = root.querySelector(`[data-day-card="${CSS.escape(day.date)}"] [data-day-field="chefs"]`); if (chefsInput) chefsInput.placeholder = String(auto.chefs ?? 0);
+      const scoutsInput = root.querySelector(`[data-day-card="${CSS.escape(day.date)}"] [data-day-field="scouts"]`); if (scoutsInput) scoutsInput.placeholder = String(autoScouts(plan, day.date, auto));
       for (const { meals: list } of day.slots) for (const meal of list) { const box = root.querySelector(`[data-meal-lines="${CSS.escape(meal.id)}"]`); if (box) box.innerHTML = linesMarkup(meal.lines); }
       root.querySelectorAll(`[data-day-card="${CSS.escape(day.date)}"] .camp-people`).forEach(input => { input.placeholder = String(day.headcount.total); });
     }
@@ -171,7 +169,7 @@ ${m.days.map(day => dayMarkup(day, m)).join('')}
   async function changePlanField(field, input) {
     if (field === 'title') { const title = input.value.trim(); if (!title) { input.value = plan.title; return; } plan.title = title; await touchPlan({ title }); return; }
     if (field === 'notes') { plan.notes = input.value.trim() || null; await touchPlan({ notes: plan.notes }); return; }
-    if (field === 'default_chefs') { plan.default_chefs = intOrZero(input.value); await touchPlan({ default_chefs: plan.default_chefs }); refresh(); return; }
+    if (field === 'fourth_from' || field === 'all_from') { plan[field] = input.value || null; await touchPlan({ [field]: plan[field] }); refresh(); return; }
     // Changement de dates : on ajoute les jours manquants et, après confirmation, on retire ceux qui sortent de la période.
     const next = { start_date: plan.start_date, end_date: plan.end_date, [field]: input.value };
     if (!next.start_date || !next.end_date || next.end_date < next.start_date) { setStatus('La date de fin doit suivre la date de début.', true); input.value = plan[field]; return; }
@@ -202,7 +200,7 @@ ${m.days.map(day => dayMarkup(day, m)).join('')}
     if (el.matches('[data-total-filter]')) { totalFilter = el.value; refresh(); return; }
     if (el.matches('[data-day-field]')) {
       const date = dayOf(el), field = el.dataset.dayField, row = days.find(d => d.day === date); if (!row) return;
-      const value = ['label', 'notes'].includes(field) ? (el.value.trim() || null) : ['chefs', 'stewards_override'].includes(field) ? intOrNull(el.value) : intOrZero(el.value);
+      const value = ['label', 'notes'].includes(field) ? (el.value.trim() || null) : ['chefs', 'scouts', 'stewards_override'].includes(field) ? intOrNull(el.value) : intOrZero(el.value);
       row[field] = value; await save(() => supabase.from('camp_days').update({ [field]: value }).eq('plan_id', plan.id).eq('day', date)); refresh(); return;
     }
     if (el.matches('[data-meal-field]')) {
