@@ -37,6 +37,7 @@ import { loadXlsxLibrary } from './lib/xlsx-loader.js';
 import { driveConfigured, loadGoogleScript, getDriveToken, driveRequest, formatDriveFileName, setDriveToken, pickDriveFiles } from './lib/drive.js';
 import { programFields, programTodoCard } from './pages/program-page.js';
 import { programCandidates, isHttpUrl } from './lib/meeting-program.js';
+import { mountSocialVault } from './pages/social-vault-page.js';
 import { audienceFromForm, audienceLabel } from './lib/event-audience.js';
 import { registerServiceWorker, pushState, currentSubscription, enablePush, disablePush } from './lib/push.js';
 import { todayISO } from './lib/dates.js';
@@ -426,7 +427,7 @@ async function roleView(roleId){
   document.querySelectorAll('[data-note-edit]').forEach(button=>button.onclick=()=>editRoleNote(notes.find(n=>n.id===button.dataset.noteEdit),role.id));
   document.querySelectorAll('[data-note-delete]').forEach(button=>button.onclick=async()=>{const note=notes.find(n=>n.id===button.dataset.noteDelete);if(!note||!confirm('Supprimer cette note ?'))return;const {error}=await supabase.from('role_notes').delete().eq('id',note.id);if(error){alert(error.message);return;}await roleView(role.id);});
   document.querySelectorAll('[data-note-up],[data-note-down]').forEach(button=>button.onclick=()=>moveRoleNote(notes,button.dataset.noteUp||button.dataset.noteDown,button.hasAttribute('data-note-up'),role.id));
-  bindTaskPanels();bindTaskControls();if(roleKey==='intendance')bindIntendancePage(role);if(roleKey==='présence')bindAttendancePage(role,patrolScouts.filter(s=>s.season===currentSeason&&['ECLAI-1','ECLAI-2','ECLAI-3','ECLAI-4'].includes(String(s.year_group||'').toUpperCase())));if(roleKey==='communication'){window.__staffVisibleScouts=patrolScouts.filter(s=>s.season===currentSeason);bindCommunicationPage(role);bindScoutTable();}
+  bindTaskPanels();bindTaskControls();if(roleKey==='intendance')bindIntendancePage(role);if(roleKey==='présence')bindAttendancePage(role,patrolScouts.filter(s=>s.season===currentSeason&&['ECLAI-1','ECLAI-2','ECLAI-3','ECLAI-4'].includes(String(s.year_group||'').toUpperCase())));if(roleKey==='communication'){window.__staffVisibleScouts=patrolScouts.filter(s=>s.season===currentSeason);bindCommunicationPage(role);bindScoutTable();mountSocialVault({root:document.querySelector('#social-vault-root'),supabase,role,userId:session.user.id});}
 }
 function bindAttendancePage(role,roster){
   const date=document.querySelector('#attendance-date'),form=document.querySelector('#attendance-form'),notice=document.querySelector('#attendance-notice'),file=document.querySelector('#attendance-file');

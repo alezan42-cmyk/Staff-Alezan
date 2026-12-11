@@ -278,3 +278,15 @@ button,a,summary,select,label{touch-action:manipulation}
 .camp-filter{display:grid;gap:5px;max-width:340px;margin:10px 0 14px;font-size:12px;font-weight:600}.camp-cat{border:1px solid var(--line);border-radius:12px;padding:12px}.camp-cat-day{border-top:1px solid #eff1ed;padding:6px 0}.camp-cat-day>strong{text-transform:capitalize;font-size:12px}.camp-cat-total{background:#f8faf6;border-radius:9px;padding:8px 10px;margin-top:8px}
 
 .camp-suppliers{display:grid;gap:10px;margin-top:10px}.camp-supplier{display:grid;grid-template-columns:minmax(150px,.9fr) 1.2fr 1.2fr;gap:8px;align-items:center}@media(max-width:700px){.camp-supplier{grid-template-columns:1fr}}
+
+/* Coffre des réseaux sociaux */
+.social-vault{margin-top:1rem}
+.vault-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) auto;gap:.75rem;align-items:center;padding:.75rem 0;border-top:1px solid var(--line,#e3e3e3)}
+.vault-main{display:flex;flex-direction:column;gap:.2rem;min-width:0;overflow-wrap:anywhere}
+.vault-cred{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;overflow-wrap:anywhere}
+.vault-actions{display:flex;gap:.4rem;flex-wrap:wrap}
+.vault-form{display:grid;gap:.75rem;margin:1rem 0;max-width:46rem}
+.vault-passrow{display:flex;gap:.5rem}.vault-passrow .field{flex:1}
+.vault-form-actions{display:flex;gap:.5rem;flex-wrap:wrap}
+.vault-locked{color:var(--muted,#666)}
+@media(max-width:700px){.vault-row{grid-template-columns:1fr}}
