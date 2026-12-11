@@ -1,5 +1,6 @@
 import { presenceRolePage } from './presence.js';
 import { communicationRolePage } from './communication.js';
+import { reseauxSociauxRolePage } from './reseau-sociaux.js';
 import { intendanceRolePage } from './intendance.js';
 
 // Registre des pages propres à un rôle, indexé par le SLUG STABLE du rôle (staff_roles.slug).
@@ -8,7 +9,8 @@ import { intendanceRolePage } from './intendance.js';
 const pages = new Map([
   ['presence', presenceRolePage],
   ['communication', communicationRolePage],
-  ['intendance', intendanceRolePage]
+  ['intendance', intendanceRolePage],
+  ['reseau-sociaux', reseauxSociauxRolePage]
 ]);
 
 export function roleSpecificPage(role) {
