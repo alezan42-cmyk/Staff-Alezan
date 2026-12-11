@@ -8,10 +8,10 @@
 const CONFIG = {
   STAFF_NAME: "Troupe de l'Alezan",
   SEASON: '2026-2027',
-  CONTACT_EMAIL: 'staff@exemple.be',      // adresse où les parents peuvent exercer leurs droits RGPD
+  CONTACT_EMAIL: 'alezan42@gmail.com',      // adresse où les parents peuvent exercer leurs droits RGPD
   RETENTION_YEARS: 3,                      // même valeur que VITE_RETENTION_YEARS du site
   MAX_CHILDREN: 4,                         // nombre maximum d'enfants par formulaire
-  YEAR_GROUPS: ['ECLAI-1', 'ECLAI-2', 'ECLAI-3', 'ECLAI-4', 'Je ne sais pas'],
+  YEAR_GROUPS: ['ECLAI-1', 'ECLAI-2', 'ECLAI-3', 'ECLAI-4', 'CHEF (animateur)', 'Je ne sais pas'],
   ALLOW_EDIT_AFTER_SUBMIT: true            // les parents peuvent corriger leur réponse via le lien reçu
 };
 
@@ -21,15 +21,18 @@ const EMAIL_LIST_PATTERN = '^[^\\s@;,]+@[^\\s@;,]+\\.[^\\s@;,]+(\\s*[;,]\\s*[^\\
 function createParentForm() {
   const form = FormApp.create('Coordonnées des parents ' + CONFIG.SEASON + ' - ' + CONFIG.STAFF_NAME);
   form.setDescription(
-    'Bonjour,\n\nPour que le staff puisse vous joindre et envoyer les informations de l\'année (réunions, camp, urgences), ' +
+    'Bonjour,\n\n' +
+    'Nous avons constaté en consultant le listing que certaines informations étaient manquantes, ou méritaient plus de précision. ' +
+    'Afin de savoir à qui on s\'adresse et donc communiquer au mieux les informations de l\'année (réunions, camp, urgences), ' +
     'merci de remplir ce formulaire une seule fois pour toute la famille. Il compte ' + CONFIG.MAX_CHILDREN +
     ' enfants au maximum ; si vous en avez plus, remplissez-le une seconde fois.\n\n' +
-    'Nous ne demandons AUCUNE information médicale ici (la fiche santé se fait à part).\n\n' +
+    'Ce formulaire a pour but d\'automatiser la mise à jour de nos données (listing, contacts, e-mails) et d\'éviter les erreurs de recopie.\n\n' +
+    'Nous ne demandons AUCUNE information médicale ici (les fiches santé sont à jour et faites à part).\n\n' +
     'Vos données : utilisées uniquement par le staff de ' + CONFIG.STAFF_NAME + ' pour l\'organisation des activités, ' +
     'visibles seulement des animateurs concernés, conservées ' + CONFIG.RETENTION_YEARS + ' ans après le dernier passage de l\'enfant ' +
     'puis effacées. Vous pouvez à tout moment les consulter, les corriger ou demander leur effacement : ' + CONFIG.CONTACT_EMAIL + '.'
   );
-  form.setConfirmationMessage('Merci ! Vos coordonnées ont bien été enregistrées. Un doute ? Utilisez le lien de modification reçu à la fin de ce formulaire ou écrivez à ' + CONFIG.CONTACT_EMAIL + '.');
+  form.setConfirmationMessage('Merci ! Vos coordonnées ont bien été enregistrées. Un doute ? Écrivez à ' + CONFIG.CONTACT_EMAIL + '.');
   form.setAllowResponseEdits(CONFIG.ALLOW_EDIT_AFTER_SUBMIT);
   form.setCollectEmail(false);
   form.setShowLinkToRespondAgain(false);
@@ -43,8 +46,8 @@ function createParentForm() {
     .setRequired(true);
 
   // --- Parents / responsables ---
-  form.addPageBreakItem().setTitle('Vos coordonnées').setHelpText('Au moins un parent ou responsable. Plusieurs adresses e-mail possibles pour une même personne, séparées par « ; ».');
-  addParentBlock_(form, 'Maman', true);
+  form.addPageBreakItem().setTitle('Vos coordonnées').setHelpText('Ces informations ne sont pas obligatoires, mais elles nous permettent de vous joindre. Plusieurs adresses e-mail possibles pour une même personne, séparées par « ; ».');
+  addParentBlock_(form, 'Maman', false);
   addParentBlock_(form, 'Papa', false);
   form.addSectionHeaderItem().setTitle('Autre responsable (facultatif)').setHelpText('Beau-parent, grand-parent, tuteur, personne de contact en cas d\'urgence…');
   form.addTextItem().setTitle('Autre responsable : lien avec l\'enfant (ex. grand-mère, beau-père)');
@@ -64,6 +67,7 @@ function createParentForm() {
     form.addMultipleChoiceItem()
       .setTitle('Enfant ' + i + ' : section en ' + CONFIG.SEASON)
       .setChoiceValues(CONFIG.YEAR_GROUPS)
+      .setHelpText('ECLAI-X : X correspond à l\'année (ECLAI-1 = 1re année, ECLAI-2 = 2e année, …). Choisis « CHEF (animateur) » si l\'enfant est lui-même chef de la troupe.')
       .setRequired(true);
     form.addTextItem().setTitle('Enfant ' + i + ' : GSM de l\'enfant (facultatif)');
     if (i < CONFIG.MAX_CHILDREN) {
