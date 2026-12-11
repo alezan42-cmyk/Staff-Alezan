@@ -1,6 +1,6 @@
 # Formulaire Google pour les parents (mise à jour de la base)
 
-Un seul formulaire par famille : consentement RGPD, coordonnées de la maman, du papa et d'un autre responsable (plusieurs adresses e-mail possibles chacun), puis 1 à 4 enfants (nom, prénom, date de naissance, totem, section). **Aucune donnée médicale.**
+Un seul formulaire par famille (les informations des parents sont facultatives, seuls le consentement et les enfants sont obligatoires) : consentement RGPD, coordonnées de la maman, du papa et d'un autre responsable (plusieurs adresses e-mail possibles chacun), puis 1 à 4 enfants (nom, prénom, date de naissance, totem, section). **Aucune donnée médicale.**
 
 ## Créer le formulaire (2 minutes)
 1. Ouvre <https://script.google.com> → **Nouveau projet**.
@@ -14,7 +14,7 @@ Le script ne contient aucune donnée personnelle : il est réutilisable chaque a
 | Question du formulaire | Colonne du site |
 |---|---|
 | Enfant : prénom / nom / date de naissance / totem | `scouts.first_name` / `last_name` / `birth_date` / `totem` |
-| Enfant : section | `scouts.year_group` (ECLAI-1 à ECLAI-4) |
+| Enfant : section | `scouts.year_group` (ECLAI-1 à ECLAI-4, X = année) ; « CHEF (animateur) » = chef de la troupe (carte « Chefs et leurs parents ») |
 | Enfant : GSM | `scouts.scout_phone` |
 | Maman : e-mail(s) | `parent_contacts` (type **maman**) |
 | Papa : e-mail(s) | `parent_contacts` (type **papa**) |
