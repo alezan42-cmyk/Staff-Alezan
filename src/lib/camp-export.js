@@ -6,7 +6,7 @@ export const longDate = iso => dateFmt.format(new Date(`${iso}T12:00:00Z`));
 const shortFmt = new Intl.DateTimeFormat('fr-BE', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' });
 const shortDate = iso => shortFmt.format(new Date(`${iso}T12:00:00Z`));
 
-const headcountText = h => `${h.chefs} chef${h.chefs > 1 ? 's' : ''} + ${h.stewards} intendant${h.stewards > 1 ? 's' : ''} + ${h.scouts} scout${h.scouts > 1 ? 's' : ''}${h.others ? ` + ${h.others} autre${h.others > 1 ? 's' : ''}` : ''} = ${h.total}${h.vegetarians ? ` · dont ${h.vegetarians} végé` : ''}`;
+const headcountText = h => h.hike ? `${h.total} personne${h.total > 1 ? 's' : ''}${h.vegetarians ? ` · dont ${h.vegetarians} végé` : ''}` : `${h.chefs} chef${h.chefs > 1 ? 's' : ''} + ${h.stewards} intendant${h.stewards > 1 ? 's' : ''} + ${h.scouts} scout${h.scouts > 1 ? 's' : ''}${h.others ? ` + ${h.others} autre${h.others > 1 ? 's' : ''}` : ''} = ${h.total}${h.vegetarians ? ` · dont ${h.vegetarians} végé` : ''}`;
 
 export function exportFileName(model, extension) {
   const base = String(model.plan?.title || 'plan-de-camp').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'plan-de-camp';

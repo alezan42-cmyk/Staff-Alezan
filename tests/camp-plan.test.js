@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { autoScouts, cleanRecipeTitle, isEmptyMeal, buildCampModel, formatAmount, toBase, aisleFor, normalizeName, stewardsOnDay, dayHeadcount, campDates } from '../src/lib/camp-plan.js';
 import { campLatex, latexEscape, campPrintHtml } from '../src/lib/camp-export.js';
-import { MEAL_SLOTS, SHOPPING_CATEGORIES, SHOPPING_FALLBACK_CATEGORY } from '../src/config/staff.config.js';
+import { MEAL_SLOTS, SHOPPING_CATEGORIES, SHOPPING_FALLBACK_CATEGORY, HIKE_CATEGORIES } from '../src/config/staff.config.js';
 
 const cats = SHOPPING_CATEGORIES, fb = SHOPPING_FALLBACK_CATEGORY;
 
@@ -116,4 +116,14 @@ test('effectifs calculés : chefs du site, 4e puis tout le monde', () => {
   assert.equal(autoScouts(p, '2027-07-05', auto), 66);
   const m = buildCampModel({ plan: p, auto, stewards: [], days: [{ day: '2027-07-04' }, { day: '2027-07-06', scouts: 60 }], meals: [], recipes: [], slots: MEAL_SLOTS, categories: cats, fallback: fb });
   assert.deepEqual(m.days.map(d => [d.headcount.chefs, d.headcount.scouts]), [[9, 0], [9, 0], [9, 15], [9, 15], [9, 66], [9, 60]]);
+});
+
+test('hike : nombre de personnes fixe, seulement boucherie, boulangerie et Colruyt', () => {
+  const hike = { title: 'Hike', kind: 'hike', people: 40, start_date: '2027-07-13', end_date: '2027-07-14', aisle_overrides: {} };
+  const r = [{ id: 'h1', title: 'Pâtes', ingredients_per_person: [{ quantity: 100, unit: 'g', name: 'pâtes' }, { quantity: 1, unit: '', name: 'saucisse' }, { quantity: 1, unit: '', name: 'baguette' }, { quantity: 1, unit: '', name: 'pomme' }] }];
+  const m = buildCampModel({ plan: hike, auto: { chefs: 9, all: 66 }, stewards: [], days: [], meals: [{ id: 'x', day: '2027-07-13', slot: 'soir', recipe_id: 'h1', extra_items: [] }], recipes: r, slots: MEAL_SLOTS, categories: HIKE_CATEGORIES, fallback: fb });
+  assert.equal(m.days[0].headcount.total, 40);
+  assert.deepEqual(m.totals.map(g => g.category.label), ['Boucherie', 'Boulangerie', 'Colruyt']);
+  assert.equal(m.totals.find(g => g.category.label === 'Colruyt').items.find(i => i.name === 'pâtes').text, '4 kg');
+  assert.match(campPrintHtml(m, { categories: HIKE_CATEGORIES }), /40 personnes/);
 });
