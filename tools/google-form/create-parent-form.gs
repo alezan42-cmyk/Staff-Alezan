@@ -12,6 +12,7 @@ const CONFIG = {
   RETENTION_YEARS: 3,                      // même valeur que VITE_RETENTION_YEARS du site
   MAX_CHILDREN: 4,                         // nombre maximum d'enfants par formulaire
   YEAR_GROUPS: ['ECLAI-1', 'ECLAI-2', 'ECLAI-3', 'ECLAI-4', 'CHEF (animateur)', 'Je ne sais pas'],
+  PARENT_LINKS: ['Maman', 'Papa', 'Autre'],   // « Autre » est classé NP dans le site
   ALLOW_EDIT_AFTER_SUBMIT: true            // les parents peuvent corriger leur réponse via le lien reçu
 };
 
@@ -45,15 +46,10 @@ function createParentForm() {
     .setChoiceValues(['J\'accepte'])
     .setRequired(true);
 
-  // --- Parents / responsables ---
-  form.addPageBreakItem().setTitle('Vos coordonnées').setHelpText('Ces informations ne sont pas obligatoires, mais elles nous permettent de vous joindre. Plusieurs adresses e-mail possibles pour une même personne, séparées par « ; ».');
-  addParentBlock_(form, 'Maman', false);
-  addParentBlock_(form, 'Papa', false);
-  form.addSectionHeaderItem().setTitle('Autre responsable (facultatif)').setHelpText('Beau-parent, grand-parent, tuteur, personne de contact en cas d\'urgence…');
-  form.addTextItem().setTitle('Autre responsable : lien avec l\'enfant (ex. grand-mère, beau-père)');
-  form.addTextItem().setTitle('Autre responsable : prénom et nom');
-  addEmailItem_(form, 'Autre responsable : adresse(s) e-mail', false);
-  form.addTextItem().setTitle('Autre responsable : GSM');
+  // --- Parents / responsables : parent 1 (obligatoire) et parent 2 (facultatif), chacun avec son lien ---
+  form.addPageBreakItem().setTitle('Vos coordonnées').setHelpText('Parent 1 est obligatoire (maman, papa ou autre responsable, par exemple si l\'enfant a deux mamans ou deux papas). Parent 2 est facultatif. Plusieurs adresses e-mail possibles pour une même personne, séparées par « ; ».');
+  addParentBlock_(form, 'Parent 1', true);
+  addParentBlock_(form, 'Parent 2', false);
 
   // --- Enfants ---
   let previousQuestion = null;
@@ -87,6 +83,11 @@ function createParentForm() {
 
 function addParentBlock_(form, label, required) {
   form.addSectionHeaderItem().setTitle(label);
+  form.addMultipleChoiceItem()
+    .setTitle(label + ' : lien avec l\'enfant')
+    .setChoiceValues(CONFIG.PARENT_LINKS)
+    .setRequired(required);
+  form.addTextItem().setTitle(label + ' : si « Autre », précisez (ex. grand-mère, beau-père, tuteur)');
   form.addTextItem().setTitle(label + ' : prénom et nom').setRequired(required);
   addEmailItem_(form, label + ' : adresse(s) e-mail', required);
   form.addTextItem().setTitle(label + ' : GSM');

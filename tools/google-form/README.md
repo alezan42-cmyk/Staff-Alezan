@@ -1,6 +1,6 @@
 # Formulaire Google pour les parents (mise à jour de la base)
 
-Un seul formulaire par famille (les informations des parents sont facultatives, seuls le consentement et les enfants sont obligatoires) : consentement RGPD, coordonnées de la maman, du papa et d'un autre responsable (plusieurs adresses e-mail possibles chacun), puis 1 à 4 enfants (nom, prénom, date de naissance, totem, section). **Aucune donnée médicale.**
+Un seul formulaire par famille (le parent 1 est obligatoire, le parent 2 facultatif) : consentement RGPD, coordonnées du parent 1 (obligatoire) et du parent 2 (facultatif), chacun avec son lien Maman / Papa / Autre (deux mamans ou deux papas possibles) et plusieurs adresses e-mail possibles, puis 1 à 4 enfants (nom, prénom, date de naissance, totem, section). **Aucune donnée médicale.**
 
 ## Créer le formulaire (2 minutes)
 1. Ouvre <https://script.google.com> → **Nouveau projet**.
@@ -16,10 +16,8 @@ Le script ne contient aucune donnée personnelle : il est réutilisable chaque a
 | Enfant : prénom / nom / date de naissance / totem | `scouts.first_name` / `last_name` / `birth_date` / `totem` |
 | Enfant : section | `scouts.year_group` (ECLAI-1 à ECLAI-4, X = année) ; « CHEF (animateur) » = chef de la troupe (carte « Chefs et leurs parents ») |
 | Enfant : GSM | `scouts.scout_phone` |
-| Maman : e-mail(s) | `parent_contacts` (type **maman**) |
-| Papa : e-mail(s) | `parent_contacts` (type **papa**) |
-| Autre responsable : e-mail(s) | `parent_contacts` (type **NP**) |
-| Maman : GSM / Papa : GSM | `scouts.contact_1` / `contact_2` |
+| Parent 1 / Parent 2 : e-mail(s) + lien | `parent_contacts` : type **maman**, **papa** ou **NP** (lien « Autre ») |
+| Parent 1 : GSM / Parent 2 : GSM | `scouts.contact_1` / `contact_2` |
 
 ## Bonnes pratiques RGPD
 - N'envoie le lien qu'aux parents (liste Cci), jamais sur un groupe public.
