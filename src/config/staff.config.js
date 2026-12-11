@@ -75,3 +75,6 @@ export const CAMP_ALL_YEAR_GROUPS = ['ECLAI-1', 'ECLAI-2', 'ECLAI-3', 'ECLAI-4']
 
 // Garde-fou : durée maximale d'un camp en jours (la base refuse au-delà de 61 jours).
 export const MAX_CAMP_DAYS = 61;
+
+// Séparateur utilisé quand on copie une liste d'adresses e-mail (Outlook/Apple Mail : '; ' — Gmail accepte aussi ', ').
+export const EMAIL_LIST_SEPARATOR = '; ';
