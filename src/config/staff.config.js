@@ -62,6 +62,13 @@ export const SHOPPING_CATEGORIES = [
 ];
 export const SHOPPING_FALLBACK_CATEGORY = 'epicerie';
 
+// Hike : tout s'achète à la boucherie, à la boulangerie ou chez Colruyt (le reste va dans la dernière catégorie).
+export const HIKE_CATEGORIES = [
+  { ...SHOPPING_CATEGORIES.find(c => c.id === 'viande'), label: 'Boucherie' },
+  { ...SHOPPING_CATEGORIES.find(c => c.id === 'pain'), label: 'Boulangerie' },
+  { id: SHOPPING_FALLBACK_CATEGORY, label: 'Colruyt', keywords: [] }
+];
+
 // Groupes d'année (scouts.year_group) comptés dans le plan de camp : « 4e uniquement » puis « tout le monde ».
 export const CAMP_FOURTH_YEAR_GROUPS = ['ECLAI-4'];
 export const CAMP_ALL_YEAR_GROUPS = ['ECLAI-1', 'ECLAI-2', 'ECLAI-3', 'ECLAI-4'];
