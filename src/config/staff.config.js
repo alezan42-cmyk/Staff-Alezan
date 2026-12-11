@@ -39,11 +39,12 @@ export const MAX_EVENT_REPEATS = 60;
 // ── Intendance : plan de camp ────────────────────────────────────────────────
 // Créneaux de repas d'une journée. `category` = catégorie de recette (role_recipes.category)
 // proposée en premier dans la liste. Modifiable : l'ordre est celui de l'affichage et des exports.
+// `default: true` : un plat vide est préparé d'office pour ce repas (on peut en ajouter d'autres).
 export const MEAL_SLOTS = [
-  { id: 'matin', label: 'Petit-déjeuner', category: 'petit dej' },
-  { id: 'midi', label: 'Dîner', category: 'diner' },
-  { id: 'gouter', label: 'Goûter', category: 'gouter' },
-  { id: 'soir', label: 'Souper', category: 'souper' },
+  { id: 'matin', label: 'Petit-déjeuner', category: 'petit dej', default: true },
+  { id: 'midi', label: 'Dîner', category: 'diner', default: true },
+  { id: 'gouter', label: 'Goûter', category: 'gouter', default: true },
+  { id: 'soir', label: 'Souper', category: 'souper', default: true },
   { id: 'autre', label: 'Autre (5e bouffe…)', category: '5e bouffe' }
 ];
 

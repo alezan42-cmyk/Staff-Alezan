@@ -56,6 +56,7 @@ export function campPrintHtml(model, { includePhones = false, staffName = '' } =
 <h1>${esc(plan.title)}</h1><p class="sub">${esc(staffName)}${staffName ? ' · ' : ''}du ${esc(shortDate(plan.start_date))} au ${esc(shortDate(plan.end_date))}</p>${plan.notes ? `<p>${esc(plan.notes)}</p>` : ''}${stewards}
 <h2 style="margin-top:12px">Horaire des repas</h2>${days}
 <section class="recap"><h1>À acheter, jour par jour</h1><p class="sub">Quantités arrondies vers le haut.</p>${recap}</section>
+<section class="recap"><h1>Par catégorie, jour par jour</h1><p class="sub">Une catégorie par fournisseur.</p>${model.byCategory.map(g => `<section class="cat day"><h2>${esc(g.category.label)}</h2>${g.days.map(d => `<h3>${esc(longDate(d.date))}</h3><ul>${d.items.map(i => `<li>${esc(i.name)} : <strong>${esc(i.text)}</strong></li>`).join('')}</ul>`).join('')}<h3>Total</h3><ul>${g.total.map(i => `<li>${esc(i.name)} : <strong>${esc(i.text)}</strong></li>`).join('')}</ul></section>`).join('')}</section>
 <section class="recap"><h1>Total du camp</h1>${summaryBlocks(model.totals)}</section>
 </body></html>`;
 }
@@ -117,6 +118,12 @@ export function campLatex(model, { includePhones = false, staffName = '' } = {})
   const groups = list => list.length ? list.map(g => `\\textbf{${t(g.category.label)}}\\begin{itemize} ${g.items.map(i => `\\item ${t(i.name)} : \\textbf{${t(i.text)}}`).join(' ')} \\end{itemize}`).join('\n') : 'Rien à acheter.\\par';
   out.push('\\clearpage', '\\section*{À acheter, jour par jour}');
   for (const day of model.days) out.push(`\\subsection*{${t(longDate(day.date))} (${day.headcount.total} pers.)}`, '\\begin{multicols}{2}', groups(day.summary), '\\end{multicols}');
+  out.push('\\clearpage', '\\section*{Par catégorie, jour par jour}');
+  for (const g of model.byCategory) {
+    out.push(`\\subsection*{${t(g.category.label)}}`);
+    for (const d of g.days) out.push(`\\textbf{${t(longDate(d.date))}}\\begin{itemize} ${d.items.map(i => `\\item ${t(i.name)} : \\textbf{${t(i.text)}}`).join(' ')} \\end{itemize}`);
+    out.push(`\\textbf{Total}\\begin{itemize} ${g.total.map(i => `\\item ${t(i.name)} : \\textbf{${t(i.text)}}`).join(' ')} \\end{itemize}`);
+  }
   out.push('\\clearpage', '\\section*{Total du camp}', '\\begin{multicols}{2}', groups(model.totals), '\\end{multicols}', '\\end{document}');
   return out.join('\n');
 }

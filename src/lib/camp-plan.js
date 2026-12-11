@@ -9,6 +9,17 @@ export function normalizeName(name) {
     .split(' ').map(word => (word.length > 3 ? word.replace(/[sx]$/, '') : word)).join(' ');
 }
 
+// Retire une date finale « (10/07) » des titres importés : une recette sert à plusieurs jours.
+export function cleanRecipeTitle(title) {
+  return String(title ?? '').replace(/\s*\(\d{1,2}\/\d{1,2}(\/\d{2,4})?\)\s*$/, '').trim();
+}
+
+// Repas sans recette, sans nom, sans produit ni note : simple emplacement à remplir (ignoré dans les exports).
+export function isEmptyMeal(meal) {
+  return !meal.recipe_id && !String(meal.label || '').trim() && !String(meal.notes || '').trim()
+    && !(meal.extra_items || []).some(item => String(item.name || '').trim());
+}
+
 export function campDates(start, end, max = 61) {
   return repeatDates(start, end, 1, max);
 }
@@ -125,13 +136,13 @@ export function buildCampModel({ plan, stewards = [], days = [], meals = [], rec
     const headcount = dayHeadcount(plan, row, stewards);
     const dayLines = [];
     const slotModels = slots.map(slot => {
-      const slotMeals = meals.filter(m => m.day === date && m.slot === slot.id).sort((a, b) => (a.position || 0) - (b.position || 0))
+      const slotMeals = meals.filter(m => m.day === date && m.slot === slot.id && !isEmptyMeal(m)).sort((a, b) => (a.position || 0) - (b.position || 0))
         .map(meal => {
           const recipe = meal.recipe_id ? recipeById.get(meal.recipe_id) : null;
           const people = meal.people ?? headcount.total;
           const lines = aggregateLines(mealLines(meal, recipe, people), categories, fallback, overrides);
           dayLines.push(...mealLines(meal, recipe, people));
-          return { id: meal.id, title: recipe?.title || meal.label || 'Repas libre', recipeId: meal.recipe_id || null, people, notes: meal.notes || '', lines: lines.map(l => ({ ...l, text: formatAmount(l.family, l.amount) })), missingRecipe: Boolean(meal.recipe_id && !recipe) };
+          return { id: meal.id, title: cleanRecipeTitle(recipe?.title) || meal.label || 'Repas libre', recipeId: meal.recipe_id || null, people, notes: meal.notes || '', lines: lines.map(l => ({ ...l, text: formatAmount(l.family, l.amount) })), missingRecipe: Boolean(meal.recipe_id && !recipe) };
         });
       return { slot, meals: slotMeals };
     });
@@ -139,5 +150,11 @@ export function buildCampModel({ plan, stewards = [], days = [], meals = [], rec
     return { date, label: row.label || '', notes: row.notes || '', headcount, slots: slotModels, summary: groupByAisle(aggregateLines(dayLines, categories, fallback, overrides), categories) };
   });
   const totals = groupByAisle(aggregateLines(allLines, categories, fallback, overrides), categories);
-  return { plan, stewards, days: modelDays, totals };
+  // Par catégorie puis par jour : la liste à donner à chaque fournisseur.
+  const byCategory = totals.map(group => ({
+    category: group.category,
+    total: group.items,
+    days: modelDays.map(day => ({ date: day.date, items: day.summary.find(g => g.category.id === group.category.id)?.items || [] })).filter(d => d.items.length)
+  }));
+  return { plan, stewards, days: modelDays, totals, byCategory };
 }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildCampModel, formatAmount, toBase, aisleFor, normalizeName, stewardsOnDay, dayHeadcount, campDates } from '../src/lib/camp-plan.js';
+import { cleanRecipeTitle, isEmptyMeal, buildCampModel, formatAmount, toBase, aisleFor, normalizeName, stewardsOnDay, dayHeadcount, campDates } from '../src/lib/camp-plan.js';
 import { campLatex, latexEscape, campPrintHtml } from '../src/lib/camp-export.js';
 import { MEAL_SLOTS, SHOPPING_CATEGORIES, SHOPPING_FALLBACK_CATEGORY } from '../src/config/staff.config.js';
 
@@ -79,4 +79,21 @@ test('exports : LaTeX échappé, téléphones seulement sur demande', () => {
   assert.match(campLatex(model, { includePhones: true }), /0000/);
   assert.doesNotMatch(campPrintHtml(model), /0000/);
   assert.match(campPrintHtml(model, { includePhones: true }), /0000/);
+});
+
+test('titres : date finale retirée, reste intact', () => {
+  assert.equal(cleanRecipeTitle('Pain au chocolat (04/07)'), 'Pain au chocolat');
+  assert.equal(cleanRecipeTitle('Fruits (05/07/2026) '), 'Fruits');
+  assert.equal(cleanRecipeTitle('Pâtes (sauce) maison'), 'Pâtes (sauce) maison');
+});
+
+test('repas vides ignorés ; récap par catégorie puis par jour', () => {
+  assert.ok(isEmptyMeal({ extra_items: [] }));
+  assert.ok(!isEmptyMeal({ label: 'Pique-nique' }));
+  const withEmpty = buildCampModel({ plan, stewards: [], days, meals: [...meals, { id: 'm9', day: '2027-07-05', slot: 'matin', extra_items: [] }], recipes, slots: MEAL_SLOTS, categories: cats, fallback: fb });
+  assert.equal(withEmpty.days[0].slots.find(s => s.slot.id === 'matin').meals.length, 0);
+  const feculents = model.byCategory.find(g => g.category.id === 'feculents');
+  assert.deepEqual(feculents.days.map(d => d.date), ['2027-07-05', '2027-07-06']);
+  assert.equal(feculents.total.find(i => i.name === 'pâtes').text, '3,9 kg');
+  assert.match(campLatex(model), /Par catégorie, jour par jour/);
 });
