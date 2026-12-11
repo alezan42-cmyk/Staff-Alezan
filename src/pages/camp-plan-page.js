@@ -1,7 +1,7 @@
 // Page « Plan de camp » (rôle Intendance) : saisie des dates, intendants, effectifs et repas par jour.
 // Chaque modification est enregistrée aussitôt en base (rien à valider) ; les exports lisent l'état enregistré.
 import { MEAL_SLOTS, SHOPPING_CATEGORIES, SHOPPING_FALLBACK_CATEGORY } from '../config/staff.config.js';
-import { buildCampModel, campDates, dayHeadcount } from '../lib/camp-plan.js';
+import { buildCampModel, campDates } from '../lib/camp-plan.js';
 import { campPrintHtml, campLatex, printCamp, exportFileName, longDate } from '../lib/camp-export.js';
 import { downloadText } from '../lib/files.js';
 import { esc } from '../lib/escape-html.js';
@@ -84,20 +84,20 @@ export async function mountCampPlan({ root, supabase, planId, staffName, onBack,
   }
 
   function mealMarkup(meal, slot, m) {
-    const mm = m.slots.find(s => s.slot.id === slot.id).meals.find(x => x.id === meal.id);
+    const dayModel = m.days.find(d => d.date === meal.day);
+    const mm = dayModel?.slots.find(s => s.slot.id === slot.id)?.meals.find(x => x.id === meal.id);
     const extras = (meal.extra_items || []).map((item, index) => `<div class="camp-extra" data-extra-index="${index}"><input class="field" data-extra-field="name" value="${esc(item.name || '')}" placeholder="Produit (ex. fruits)" aria-label="Produit"><input class="field" type="number" min="0" step="any" data-extra-field="quantity" value="${esc(item.quantity ?? '')}" placeholder="Quantité" aria-label="Quantité"><select data-extra-field="unit" aria-label="Unité">${UNITS.map(([v, l]) => `<option value="${esc(v)}" ${(item.unit || '') === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select><label class="camp-check"><input type="checkbox" data-extra-field="per_person" ${item.per_person ? 'checked' : ''}> par personne</label><button class="button secondary small" type="button" data-del-extra aria-label="Retirer ce produit">✕</button></div>`).join('');
-    return `<div class="camp-meal" data-meal="${esc(meal.id)}"><div class="camp-meal-head"><select class="field" data-meal-field="recipe_id" aria-label="Recette">${recipeOptions(recipes, slot.id, meal.recipe_id)}</select><input class="field" data-meal-field="label" value="${esc(meal.label || '')}" placeholder="Nom du repas (ex. pique-nique)" aria-label="Nom du repas" ${meal.recipe_id ? 'hidden' : ''}><input class="field camp-people" type="number" min="0" data-meal-field="people" value="${esc(meal.people ?? '')}" placeholder="${m.days.find(d => d.date === meal.day).headcount.total}" aria-label="Nombre de personnes (vide = toute la journée)" title="Nombre de personnes (vide = effectif du jour)"><button class="button secondary small" type="button" data-del-meal aria-label="Supprimer ce repas">Supprimer</button></div><input class="field" data-meal-field="notes" value="${esc(meal.notes || '')}" placeholder="Note (ex. 3 végé, les intendants cuisinent)" aria-label="Note"><details class="camp-extras"><summary>Produits en plus (pain, fruits, sauces…)</summary>${extras}<button class="button secondary small" type="button" data-add-extra>+ Ajouter un produit</button></details><div data-meal-lines="${esc(meal.id)}">${linesMarkup(mm?.lines || [])}</div></div>`;
+    return `<div class="camp-meal" data-meal="${esc(meal.id)}"><div class="camp-meal-head"><select class="field" data-meal-field="recipe_id" aria-label="Recette">${recipeOptions(recipes, slot.id, meal.recipe_id)}</select><input class="field" data-meal-field="label" value="${esc(meal.label || '')}" placeholder="Nom du repas (ex. pique-nique)" aria-label="Nom du repas" ${meal.recipe_id ? 'hidden' : ''}><input class="field camp-people" type="number" min="0" data-meal-field="people" value="${esc(meal.people ?? '')}" placeholder="${dayModel?.headcount.total ?? ''}" aria-label="Nombre de personnes (vide = toute la journée)" title="Nombre de personnes (vide = effectif du jour)"><button class="button secondary small" type="button" data-del-meal aria-label="Supprimer ce repas">Supprimer</button></div><input class="field" data-meal-field="notes" value="${esc(meal.notes || '')}" placeholder="Note (ex. 3 végé, les intendants cuisinent)" aria-label="Note"><details class="camp-extras"><summary>Produits en plus (pain, fruits, sauces…)</summary>${extras}<button class="button secondary small" type="button" data-add-extra>+ Ajouter un produit</button></details><div data-meal-lines="${esc(meal.id)}">${linesMarkup(mm?.lines || [])}</div></div>`;
   }
 
   function dayMarkup(day, m) {
     const row = days.find(d => d.day === day.date) || { day: day.date };
     const slots = MEAL_SLOTS.map(slot => {
       const list = meals.filter(x => x.day === day.date && x.slot === slot.id).sort((a, b) => (a.position || 0) - (b.position || 0));
-      return `<div class="camp-slot"><h4>${esc(slot.label)}</h4>${list.map(meal => mealMarkup(meal, slot, m)).join('')}<button class="button secondary small" type="button" data-add-meal="${esc(slot.id)}">+ Ajouter</button></div>`;
+      return `<details class="camp-slot" data-slot="${esc(slot.id)}" ${list.length ? 'open' : ''}><summary><h4>${esc(slot.label)}</h4><span class="camp-slot-count">${list.length ? `${list.length} repas` : 'vide'}</span></summary>${list.map(meal => mealMarkup(meal, slot, m)).join('')}<button class="button secondary small" type="button" data-add-meal="${esc(slot.id)}">+ Ajouter un repas</button></details>`;
     }).join('');
     const num = (field, label, placeholder) => `<label>${label}<input class="field" type="number" min="0" data-day-field="${field}" value="${esc(row[field] ?? '')}" placeholder="${esc(placeholder)}"></label>`;
-    const auto = dayHeadcount(plan, { ...row, stewards_override: null }, stewards).stewards;
-    return `<details class="camp-day card" data-day-card="${esc(day.date)}" open><summary><strong>${esc(longDate(day.date))}</strong><span class="camp-day-count" data-day-count="${esc(day.date)}">${esc(countText(day.headcount))}</span></summary><div class="camp-day-grid"><label class="wide">Thème du jour<input class="field" data-day-field="label" value="${esc(row.label || '')}" placeholder="ex. construction, hike, jour des parents" maxlength="80"></label>${num('chefs', 'Chefs', String(plan.default_chefs))}${num('stewards_override', 'Intendants', String(auto))}${num('scouts', 'Scouts', '0')}${num('others', 'Autres', '0')}${num('vegetarians', 'Dont végé', '0')}<label class="wide">Note du jour<input class="field" data-day-field="notes" value="${esc(row.notes || '')}" placeholder="ex. pas de dîner (journée des parents)"></label></div>${slots}<details class="camp-day-summary"><summary>À acheter ce jour-là</summary><div data-day-summary="${esc(day.date)}">${summaryMarkup(day.summary)}</div></details></details>`;
+    return `<details class="camp-day card" data-day-card="${esc(day.date)}"><summary><strong>${esc(longDate(day.date))}</strong><span class="camp-day-count" data-day-count="${esc(day.date)}">${esc(countText(day.headcount))}</span></summary><div class="camp-day-grid"><label class="wide">Thème du jour<input class="field" data-day-field="label" value="${esc(row.label || '')}" placeholder="ex. construction, hike, jour des parents" maxlength="80"></label>${num('chefs', 'Chefs', String(plan.default_chefs))}<label>Intendants (calculés)<input class="field" data-day-stewards="${esc(day.date)}" value="${esc(day.headcount.stewards)}" readonly tabindex="-1" title="Calculé d’après les dates de présence des intendants"></label>${num('scouts', 'Scouts', '0')}${num('others', 'Autres', '0')}${num('vegetarians', 'Dont végé', '0')}<label class="wide">Note du jour<input class="field" data-day-field="notes" value="${esc(row.notes || '')}" placeholder="ex. pas de dîner (journée des parents)"></label></div>${slots}<details class="camp-day-summary"><summary>À acheter ce jour-là</summary><div data-day-summary="${esc(day.date)}">${summaryMarkup(day.summary)}</div></details></details>`;
   }
 
   const countText = h => `${h.chefs} chefs + ${h.stewards} intendants + ${h.scouts} scouts${h.others ? ` + ${h.others} autres` : ''} = ${h.total}`;
@@ -127,6 +127,7 @@ ${m.days.map(day => dayMarkup(day, m)).join('')}
   function refresh() {
     const m = model();
     for (const day of m.days) {
+      const st = root.querySelector(`[data-day-stewards="${CSS.escape(day.date)}"]`); if (st) st.value = day.headcount.stewards;
       const count = root.querySelector(`[data-day-count="${CSS.escape(day.date)}"]`); if (count) count.textContent = countText(day.headcount);
       const summary = root.querySelector(`[data-day-summary="${CSS.escape(day.date)}"]`); if (summary) summary.innerHTML = summaryMarkup(day.summary);
       for (const { meals: list } of day.slots) for (const meal of list) { const box = root.querySelector(`[data-meal-lines="${CSS.escape(meal.id)}"]`); if (box) box.innerHTML = linesMarkup(meal.lines); }
@@ -240,7 +241,7 @@ ${m.days.map(day => dayMarkup(day, m)).join('')}
     const m = model(), card = root.querySelector(`[data-day-card="${CSS.escape(date)}"]`), day = m.days.find(d => d.date === date); if (!card || !day) return;
     const tmp = document.createElement('div'); tmp.innerHTML = dayMarkup(day, m); const next = tmp.firstElementChild;
     if (openMealId) next.querySelector(`[data-meal="${CSS.escape(openMealId)}"] .camp-extras`)?.setAttribute('open', '');
-    card.replaceWith(next); refresh();
+    next.open = card.open; card.replaceWith(next); refresh();
   }
 
   await syncDays();
