@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 const walkDir = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walkDir(path.join(d, e.name)) : e.name.endsWith('.js') ? [path.join(d, e.name)] : []);
 const files = process.argv.length > 2 ? process.argv.slice(2) : walkDir('src');
-const GLOBALS = new Set('BroadcastChannel document window Promise Intl Date Number String Array Object JSON Math URL Blob console navigator Notification Uint8Array atob Set Map Boolean undefined Error location fetch encodeURIComponent decodeURIComponent FormData setTimeout clearTimeout setInterval confirm alert prompt parseInt parseFloat isNaN history structuredClone File URLSearchParams Symbol RegExp Uint8Array Event google gapi arguments NaN Infinity TextDecoder TextEncoder FileReader requestAnimationFrame localStorage sessionStorage HTMLElement CustomEvent AbortController btoa atob crypto queueMicrotask Response Headers CSS'.split(' '));
+const GLOBALS = new Set('getComputedStyle BroadcastChannel document window Promise Intl Date Number String Array Object JSON Math URL Blob console navigator Notification Uint8Array atob Set Map Boolean undefined Error location fetch encodeURIComponent decodeURIComponent FormData setTimeout clearTimeout setInterval confirm alert prompt parseInt parseFloat isNaN history structuredClone File URLSearchParams Symbol RegExp Uint8Array Event google gapi arguments NaN Infinity TextDecoder TextEncoder FileReader requestAnimationFrame localStorage sessionStorage HTMLElement CustomEvent AbortController btoa atob crypto queueMicrotask Response Headers CSS'.split(' '));
 function pat(p, f) { if (!p) return; if (p.type === 'Identifier') f(p.name); else if (p.type === 'ObjectPattern') p.properties.forEach(x => pat(x.value || x.argument, f)); else if (p.type === 'ArrayPattern') p.elements.forEach(x => pat(x, f)); else if (p.type === 'AssignmentPattern') pat(p.left, f); else if (p.type === 'RestElement') pat(p.argument, f); }
 function walk(n, cb, parent) { if (!n || typeof n.type !== 'string') return; cb(n, parent); for (const k of Object.keys(n)) { const v = n[k]; if (Array.isArray(v)) v.forEach(x => x && typeof x.type === 'string' && walk(x, cb, n)); else if (v && typeof v.type === 'string') walk(v, cb, n); } }
 let bad = 0;
@@ -23,7 +23,7 @@ for (const f of files) {
       if (!isKey) refs.add(n.name);
     }
   });
-  const un = [...refs].filter(r => !declared.has(r) && !GLOBALS.has(r) && !(f.endsWith('staff.config.js') && ['import', 'meta'].includes(r)));
+  const un = [...refs].filter(r => !declared.has(r) && !GLOBALS.has(r) && !(/\.config\.js$/.test(f) && ['import', 'meta'].includes(r)));
   if (un.length) { bad++; console.log('UNRESOLVED in', f, un.join(', ')); }
 }
 console.log(bad ? 'FAIL' : 'all references resolved');

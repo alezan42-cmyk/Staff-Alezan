@@ -9,6 +9,9 @@ import '@fontsource/manrope/latin-700.css';
 import '@fontsource/manrope/latin-800.css';
 import { createClient } from '@supabase/supabase-js';
 import { esc } from './lib/escape-html.js';
+import { applyTheme, loadCachedTheme, sanitizeTheme } from './lib/theme.js';
+import { THEME_PRESETS, THEME_SETTING_KEY } from './config/theme.config.js';
+import { themeCard } from './pages/theme-page.js';
 import { makeFoldable } from './lib/foldable.js';
 import { externalContactsPage } from './pages/external-contacts-page.js';
 import { extractLatexExpressions, renderLatexDescription } from './lib/latex.js';
@@ -26,7 +29,6 @@ import { homePage } from './pages/home-page.js';
 import { profilePage } from './pages/profile-page.js';
 import { calendarPage } from './pages/calendar-page.js';
 import { teamRosterPage } from './pages/team-roster-page.js';
-import { emailListPage } from './pages/email-list-page.js';
 import { patrolsPage, scoutTable } from './pages/patrols-page.js';
 import { settingsPage } from './pages/settings-page.js';
 import { privacyPage } from './pages/privacy-page.js';
@@ -66,6 +68,7 @@ const main = document.querySelector('#main');
 const userArea = document.querySelector('#user-area');
 const logoutArea = document.querySelector('#logout-area');
 const brandName = document.querySelector('#brand-name');
+applyTheme(loadCachedTheme());
 let externalContacts = [];
 let supabase, session, profile, activeView = 'Accueil', tasks = [], events = [], scouts = [], members = [], staffEmails = [], patrolScouts = [], scoutYearRecords = [], parentContacts = [], staffContacts = [], patrols = [], patrolSeason = '', settingsSeason = '', roles = [], assignments = [], staffSeasons = [], roleDocuments = [], documents = [], taskTemplates = [], pendingProfiles = [], pendingProfilesError = '', month = new Date(), announcements = [];
 const seasonNow = new Date().getMonth() >= 7 ? new Date().getFullYear() : new Date().getFullYear()-1;
@@ -136,6 +139,7 @@ async function bootstrap() {
   const {data:pending,error:pendingError}=await supabase.from('profiles').select('id,display_name,email,created_at').eq('role','member').order('created_at',{ascending:true});
   pendingProfiles=pending||[];pendingProfilesError=pendingError?.message||'';
   { const {data:ext}=await supabase.from('external_staff_contacts').select('*').order('last_name').order('first_name'); externalContacts=ext||[]; }
+  { const {data:themeSetting}=await supabase.from('app_settings').select('value').eq('key',THEME_SETTING_KEY).maybeSingle(); if(themeSetting?.value)applyTheme(themeSetting.value); }
   const {data:seasonSetting}=await supabase.from('app_settings').select('value').eq('key','current_season').maybeSingle();if(seasonSetting?.value)applySeason(seasonSetting.value);
   const [taskRes,eventRes,scoutRes,memberRes,settingsRes,roleRes,assignmentRes,templateRes,seasonRes,documentRes,patrolRes,patrolScoutRes,leaderRes,historyRes,parentContactRes,announcementRes] = await Promise.all([
     supabase.from('tasks').select('*, staff_roles(name,description)').or(`season.eq.${currentSeason},season.is.null`).order('created_at',{ascending:false}),
@@ -167,6 +171,8 @@ function pageTitle(){
   return activeView==='Accueil'?'Le staff, au même endroit.':activeView;
 }
 document.querySelector('#skip-link')?.addEventListener('click',()=>document.querySelector('#main')?.focus());
+// Pages dont les sections (cartes avec titre) se replient ; l'état est mémorisé par navigateur.
+const FOLDABLE_VIEWS=['Équipe','Documents','Vie privée','Paramètres','Web developer'];
 function shell(content) {
   const member=members.find(m=>m.id===profile.id);
   userArea.innerHTML=profileChipMarkup(profile,member);
@@ -176,6 +182,7 @@ function shell(content) {
   const dockMenu=`${navButtons(['Équipe','Patrouilles','TODO','Récurrences','Documents','Vie privée','Paramètres'])}<details class="mobile-role-menu ${activeView.startsWith('role:')?'is-active':''}"><summary>Mes rôles</summary><div class="mobile-menu-items">${roleMenu}</div></details><button data-view="Mon profil" class="${activeView==='Mon profil'?'active':''}">Mon profil</button>${profile?.is_web_developer?`<button data-view="Web developer" class="${activeView==='Web developer'?'active':''}">Web developer</button>`:''}`;
   main.innerHTML=`<div class="main-shell"><div class="topline"><div><div class="eyebrow">${esc(config.staffName)}${config.season?` · Saison ${esc(config.season)}`:''}</div><h1 class="heading">${esc(pageTitle())}</h1>${activeView==='Accueil'?'<p class="subheading">Les tâches, les scouts, les fichiers et les rendez-vous de l’équipe.</p>':''}</div></div>${activeView==='Accueil'?announcementsMarkup(announcements,esc):''}<nav class="nav">${navButtons(views.slice(0,4))}<details class="nav-dropdown ${activeView.startsWith('role:')?'is-active':''}"><summary>Mes rôles</summary><div class="nav-menu">${roleMenu}</div></details>${navButtons(views.slice(4))}${profile?.is_web_developer?`<button data-view="Web developer" class="${activeView==='Web developer'?'active':''}">Web developer</button>`:''}</nav>${!profile.id?`<div class="profile-reminder">Relie ton compte à une fiche staff et indique tes saisons pour apparaître dans les rôles. <button class="button secondary small" data-view="Mon profil">Compléter mon profil</button></div>`:''}${content}<nav class="mobile-dock" aria-label="Navigation principale"><button data-view="Accueil" class="${activeView==='Accueil'?'active':''}"><span aria-hidden="true">⌂</span>Accueil</button><button data-view="Mes tâches" class="${activeView==='Mes tâches'?'active':''}"><span aria-hidden="true">✓</span>Mes tâches</button><button data-view="Calendrier" class="${activeView==='Calendrier'?'active':''}"><span aria-hidden="true">▦</span>Agenda</button><details class="mobile-more"><summary><span aria-hidden="true">⋯</span>Menu</summary><div class="mobile-more-panel">${dockMenu}</div></details></nav></div>`;
   document.title=`${pageTitle()} · ${config.staffName}`;
+  if(FOLDABLE_VIEWS.includes(activeView))makeFoldable(main,`${activeView}:`);
   document.querySelectorAll('.nav .active, .mobile-dock .active').forEach(b=>b.setAttribute('aria-current','page'));
   document.querySelector('#logout').onclick=()=>supabase.auth.signOut();
   document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{activeView=b.dataset.view;render()});
@@ -217,6 +224,15 @@ function bindAnnouncements(){document.querySelector('#add-announcement').onclick
 function announcementModal(item=null){const colors=[['green','Vert'],['blue','Bleu'],['yellow','Jaune'],['pink','Rose'],['coral','Corail'],['purple','Violet']];openModal(item?'Modifier une annonce':'Nouvelle annonce',`<div class="wide"><label>Titre</label><input class="field" name="title" maxlength="120" value="${esc(item?.title||'')}" required></div><div class="wide"><label>Annonce</label><textarea class="field" name="body" rows="4" maxlength="3000" required>${esc(item?.body||'')}</textarea></div><div><label>Couleur</label><select class="field" name="color">${colors.map(([value,label])=>`<option value="${value}" ${item?.color===value?'selected':''}>${label}</option>`).join('')}</select></div>`,async values=>{const payload={title:values.title.trim(),body:values.body.trim(),color:values.color,updated_at:new Date().toISOString()};const result=item?await supabase.from('announcements').update(payload).eq('id',item.id):await supabase.from('announcements').insert({...payload,created_by:session.user.id});if(result.error)throw new Error(result.error.message);});}
 function memberTaskMetrics(target){const targets=Array.isArray(target)?target:[target],assigned=tasks.filter(t=>taskOwners(t).some(x=>targets.some(y=>String(y||'').toLowerCase()===String(x||'').toLowerCase()))),done=assigned.filter(t=>t.status==='done').length;return {urgent:assigned.filter(t=>t.priority==='urgent'&&t.status!=='done').length,todo:assigned.filter(t=>t.status==='todo').length,doing:assigned.filter(t=>t.status==='doing').length,done,total:assigned.length,pct:assigned.length?Math.round(done/assigned.length*100):0};}
 function staffProgress(){const rates=[...activeMembers().map(m=>memberTaskMetrics([m.name,m.totem]).pct),memberTaskMetrics('Staff').pct];return rates.length?Math.round(rates.reduce((a,b)=>a+b,0)/rates.length):0;}
+function currentTheme(){const css=getComputedStyle(document.documentElement);return {primary:css.getPropertyValue('--green').trim(),accent:css.getPropertyValue('--lime').trim()};}
+function bindThemeCard(){
+  const primary=document.querySelector('#theme-primary'),accent=document.querySelector('#theme-accent'),notice=document.querySelector('#theme-notice');
+  const preview=()=>{const t=sanitizeTheme({primary:primary.value,accent:accent.value});if(!t){notice.textContent='Couleur principale trop claire : le texte blanc ne serait pas lisible.';return null;}notice.textContent='';applyTheme(t);return t;};
+  primary.oninput=accent.oninput=preview;
+  document.querySelectorAll('[data-theme-preset]').forEach(b=>b.onclick=()=>{const p=THEME_PRESETS[Number(b.dataset.themePreset)];primary.value=p.primary;accent.value=p.accent;preview();});
+  document.querySelector('#theme-save').onclick=async()=>{const t=preview();if(!t)return;const {error}=await supabase.from('app_settings').upsert({key:THEME_SETTING_KEY,value:JSON.stringify(t),updated_by:session.user.id},{onConflict:'key'});notice.textContent=error?error.message:'Couleurs enregistrées pour tout le staff.';};
+  document.querySelector('#theme-reset').onclick=async()=>{const {error}=await supabase.from('app_settings').delete().eq('key',THEME_SETTING_KEY);if(error){notice.textContent=error.message;return;}try{localStorage.removeItem('staff-theme');}catch{}applyTheme(null);const t=currentTheme();primary.value=t.primary;accent.value=t.accent;notice.textContent='Thème par défaut rétabli.';};
+}
 function bindSeasonCard(){
   const notice=document.querySelector('#season-notice');
   document.querySelector('#season-go-patrols').onclick=()=>{patrolSeason=currentSeason;activeView='Patrouilles';render();};
@@ -244,9 +260,10 @@ function bindStaffCodeCard(){
 }
 function settingsView(){
   const seasonOptions=[currentSeason,nextSeason];
-  shell(seasonPage({current:currentSeason,previous:`${seasonStart-1}-${seasonStart}`,next:nextSeason,members:activeMembers(),nextMemberIds:staffSeasons.filter(x=>x.season===nextSeason).map(x=>x.staff_member_id),nextAssignmentCount:assignments.filter(a=>a.season===nextSeason).length,scoutsToPromote:patrolScouts.filter(s=>s.season===currentSeason&&nextScoutYear(s.year_group)).length,scoutsInNext:patrolScouts.filter(s=>s.season===nextSeason).length,esc})+settingsPage({season:settingsSeason,seasons:seasonOptions,members,staffSeasons,patrols:patrols.filter(p=>p.is_active!==false),leaders:window.patrolLeaders||[],roles,assignments,staffMemberId:profile.id,isWebDeveloper:profile.is_web_developer,esc})+staffCodeCardMarkup());
+  shell(seasonPage({current:currentSeason,previous:`${seasonStart-1}-${seasonStart}`,next:nextSeason,members:activeMembers(),nextMemberIds:staffSeasons.filter(x=>x.season===nextSeason).map(x=>x.staff_member_id),nextAssignmentCount:assignments.filter(a=>a.season===nextSeason).length,scoutsToPromote:patrolScouts.filter(s=>s.season===currentSeason&&nextScoutYear(s.year_group)).length,scoutsInNext:patrolScouts.filter(s=>s.season===nextSeason).length,esc})+settingsPage({season:settingsSeason,seasons:seasonOptions,members,staffSeasons,patrols:patrols.filter(p=>p.is_active!==false),leaders:window.patrolLeaders||[],roles,assignments,staffMemberId:profile.id,isWebDeveloper:profile.is_web_developer,esc})+staffCodeCardMarkup()+themeCard({theme:currentTheme(),presets:THEME_PRESETS,esc}));
   document.querySelector('#settings-season').onchange=e=>{settingsSeason=e.target.value;settingsView();};
   bindSeasonCard();
+  bindThemeCard();
   bindStaffCodeCard();
   document.querySelectorAll('[data-role-toggle]').forEach(box=>box.onchange=async()=>{const role_id=box.dataset.roleId,staff_member_id=box.dataset.memberId,checked=box.checked,previous=!checked,notice=document.querySelector('#settings-notice');box.disabled=true;const result=checked?await supabase.from('role_assignments').upsert({role_id,staff_member_id,season:settingsSeason},{onConflict:'role_id,staff_member_id,season'}):await supabase.from('role_assignments').delete().eq('role_id',role_id).eq('staff_member_id',staff_member_id).eq('season',settingsSeason);box.disabled=false;if(result.error){box.checked=previous;notice.textContent=result.error.message;return;}notice.textContent='Affectation enregistrée.';if(checked){if(!assignments.some(a=>a.role_id===role_id&&a.staff_member_id===staff_member_id&&a.season===settingsSeason))assignments.push({role_id,staff_member_id,season:settingsSeason,staff_roles:roles.find(r=>r.id===role_id),person:members.find(m=>m.id===staff_member_id)});}else assignments=assignments.filter(a=>!(a.role_id===role_id&&a.staff_member_id===staff_member_id&&a.season===settingsSeason));});
   document.querySelectorAll('[data-assign-role]').forEach(b=>b.onclick=()=>roleAssignmentModal(b.dataset.assignRole));document.querySelector('#add-staff-role').onclick=()=>renameRole();
@@ -259,13 +276,11 @@ function settingsView(){
 function teamView(){
   const row=(label,m,values={},roleText='')=>`<tr><td>${esc(label)}</td><td>${esc(m?.totem||'')}</td><td>${m?.email?`<a href="mailto:${esc(m.email)}">${esc(m.email)}</a>`:'—'}</td><td>${m?.contact?`<a href="tel:${esc(m.contact)}">${esc(m.contact)}</a>`:'—'}</td><td>${esc(m?((window.patrolLeaders||[]).filter(x=>x.staff_member_id===m.id&&x.season===currentSeason).map(x=>x.patrols?.name).filter(Boolean).join(', ')||'—'):'—')}</td><td>${esc(roleText||'—')}</td><td>${values.urgent}</td><td>${values.todo}</td><td>${values.doing}</td><td>${values.done}</td><td>${values.total}</td><td>${values.pct}%</td></tr>`;
   const rows=activeMembers().map(m=>row(m.name,m,memberTaskMetrics([m.name,m.totem]),activeAssignments().filter(a=>a.staff_member_id===m.id).map(a=>a.staff_roles?.name).filter(Boolean).join(', '))).join('')+row('TOUT le monde',null,memberTaskMetrics('Staff'));
-  shell(`${membershipApprovalsPage({requests:pendingProfiles,error:pendingProfilesError,esc})}${teamRosterPage({count:activeMembers().length,rows,esc})}${profile?.role==='chef'?externalContactsPage({contacts:externalContacts,esc}):''}${emailListPage({members:staffEmails.filter(item=>members.some(member=>member.id===item.staff_member_id)&&staffSeasons.some(season=>season.staff_member_id===item.staff_member_id&&season.season===currentSeason)).map(item=>({...item,name:[item.first_name,item.last_name].filter(Boolean).join(' ')||item.name||item.display_name,totem:item.totem})),esc})}`);
-  makeFoldable(main,'team:');
+  shell(`${membershipApprovalsPage({requests:pendingProfiles,error:pendingProfilesError,esc})}${teamRosterPage({count:activeMembers().length,rows,esc})}${profile?.role==='chef'?externalContactsPage({contacts:externalContacts,esc}):''}`);
   document.querySelectorAll('[data-approve-profile]').forEach(button=>button.onclick=()=>approveProfile(button.dataset.approveProfile,button));
   document.querySelector('#add-external-contact')?.addEventListener('click',()=>externalContactModal());
   document.querySelectorAll('[data-edit-external]').forEach(b=>b.onclick=()=>externalContactModal(externalContacts.find(c=>c.id===b.dataset.editExternal)));
   document.querySelectorAll('[data-delete-external]').forEach(b=>b.onclick=async()=>{const c=externalContacts.find(x=>x.id===b.dataset.deleteExternal);if(!c||!confirm(`Supprimer ${[c.first_name,c.last_name].filter(Boolean).join(' ')} du carnet ?`))return;const {error}=await supabase.from('external_staff_contacts').delete().eq('id',c.id);if(error){alert(error.message);return;}externalContacts=externalContacts.filter(x=>x.id!==c.id);teamView();});
-  document.querySelector('#copy-staff-emails')?.addEventListener('click',async()=>{const emails=staffEmails.filter(item=>staffSeasons.some(season=>season.staff_member_id===item.staff_member_id&&season.season===currentSeason)).map(item=>item.email).filter(Boolean).join('; ');try{await navigator.clipboard.writeText(emails);document.querySelector('#email-copy-notice').textContent='Adresses copiées. Tu peux les coller dans le champ Cci de Gmail.';}catch{document.querySelector('#email-copy-notice').textContent=emails;}});
 }
 function allRosterForSeason(season){const live=patrolScouts.filter(s=>s.season===season),liveIds=new Set(live.map(s=>s.id));const historical=scoutYearRecords.filter(r=>r.season===season&&!liveIds.has(r.scout_id)).map(r=>({...r.scouts,id:r.scout_id,season:r.season,year_group:r.year_group,patrol_id:r.patrol_id,patrol_name:r.patrol_name,totem:r.totem||r.scouts?.totem,birth_date:r.birth_date||r.scouts?.birth_date,scout_phone:r.scout_phone||r.scouts?.scout_phone,contact_1:r.contact_1||r.scouts?.contact_1,contact_2:r.contact_2||r.scouts?.contact_2,parent_email_1:r.parent_email_1||r.scouts?.parent_email_1,parent_email_2:r.parent_email_2||r.scouts?.parent_email_2,snapshot:true,record_id:r.id})).map(row=>({...row,parents:parentsForScout(row,parentContacts)}));return [...live,...historical].filter(Boolean);}
 function patrolsView(){

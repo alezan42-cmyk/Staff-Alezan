@@ -287,3 +287,9 @@ Les modèles d’horaire (réunion 14 h–17 h 30, grande journée…) se règle
 - Sur l'accueil, un bouton **« + Poster le programme »** n'apparaît que si le chef gère (champ « Chefs responsables ») une réunion dans les **7 prochains jours** sans programme déjà indiqué. Il choisit la réunion, indique le nom du fichier et/ou colle le lien (ou le prend dans le Drive), ajoute une note et peut prévenir le staff. L'écriture passe par `post_event_program`, qui vérifie en base que l'appelant est responsable (totem, à défaut nom affiché). La fenêtre de 7 jours se règle dans `src/lib/meeting-program.js` (`PROGRAM_WINDOW_DAYS`).
 - **Notifications** : Web Push, sans service payant. Chacun les active dans « Mon profil » (ou via le bandeau de l'accueil). Sur iPhone, il faut d'abord ajouter le site à l'écran d'accueil (iOS 16.4 minimum).
 - Mise en place pour un autre staff : appliquer les migrations `20261229_meeting_programs.sql`, `20261230_program_as_event_file.sql` puis `20261231_program_link_optional.sql`, puis déployer la fonction `supabase/functions/notify-program` (JWT vérifié). Les clés VAPID sont créées automatiquement au premier appel et stockées dans `public.push_config`, illisible depuis le navigateur : aucune variable à configurer.
+
+## Thème et couleurs
+
+Couleurs par défaut (bleu + feu de camp du badge des éclaireurs) : `src/config/theme.config.js` (ou `VITE_THEME_PRIMARY` / `VITE_THEME_ACCENT`). Chaque staff peut les changer dans **Paramètres › Apparence** : le choix est partagé (table `app_settings`, clé `theme`, modifiable par les chefs) et une couleur principale trop claire pour du texte blanc est refusée. Dans `styles.css`, tout dérive des variables `--green` (principale) et `--lime` (accent).
+
+Les sections des pages Équipe, Documents, Vie privée, Paramètres et Web developer se replient (état mémorisé par navigateur, `src/lib/foldable.js`, liste `FOLDABLE_VIEWS` dans `main.js`).
