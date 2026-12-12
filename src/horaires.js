@@ -36,4 +36,4 @@ async function load() {
 }
 function fail(message) { main.innerHTML = `<p class="notice" role="alert">${esc(message)}</p>`; }
 load();
-addEventListener('hashchange', () => location.reload());
+window.addEventListener('hashchange', () => location.reload());
