@@ -781,7 +781,7 @@ grant execute on function public.gdpr_export_scout(uuid), public.gdpr_erase_scou
 
 create table if not exists public.role_permissions (
   role_id uuid not null references public.staff_roles(id) on delete cascade,
-  permission text not null check (permission in ('parent_contacts','attendance')),
+  permission text not null check (permission in ('parent_contacts','attendance','cycling_validation')),
   primary key (role_id, permission)
 );
 alter table public.role_permissions enable row level security;
@@ -1520,3 +1520,38 @@ grant select, insert, update, delete on public.external_staff_contacts to authen
 revoke all on public.external_staff_contacts from anon, public;
 drop trigger if exists audit_external_staff_contacts on public.external_staff_contacts;
 create trigger audit_external_staff_contacts after insert or update or delete on public.external_staff_contacts for each row execute function private.audit_row();
+-- Logo et photo d'en-tête du portail : bucket PRIVÉ (la photo peut montrer des mineurs), lecture réservée aux comptes
+-- connectés (URL signées), écriture réservée aux chefs. Images uniquement, 5 Mo max.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('branding', 'branding', false, 5242880, array['image/png', 'image/jpeg', 'image/webp'])
+on conflict (id) do update set public = false, file_size_limit = 5242880, allowed_mime_types = array['image/png', 'image/jpeg', 'image/webp'];
+
+drop policy if exists "branding read" on storage.objects;
+create policy "branding read" on storage.objects for select to authenticated using (bucket_id = 'branding');
+drop policy if exists "branding chefs insert" on storage.objects;
+create policy "branding chefs insert" on storage.objects for insert to authenticated with check (bucket_id = 'branding' and (select private.is_chef()));
+drop policy if exists "branding chefs update" on storage.objects;
+create policy "branding chefs update" on storage.objects for update to authenticated using (bucket_id = 'branding' and (select private.is_chef())) with check (bucket_id = 'branding' and (select private.is_chef()));
+drop policy if exists "branding chefs delete" on storage.objects;
+create policy "branding chefs delete" on storage.objects for delete to authenticated using (bucket_id = 'branding' and (select private.is_chef()));
+-- Validation des km du défi vélo (autre projet Supabase « Alezan cycling ») depuis ce portail.
+-- Droit : permission « cycling_validation » (cochée pour le rôle Site, modifiable par un Web developer).
+-- L'Edge Function du site vélo appelle cycling_validator() avec le jeton de l'utilisateur pour vérifier ce droit.
+alter table public.role_permissions drop constraint if exists role_permissions_permission_check;
+alter table public.role_permissions add constraint role_permissions_permission_check
+  check (permission in ('parent_contacts','attendance','cycling_validation'));
+
+insert into public.role_permissions (role_id, permission)
+select id, 'cycling_validation' from public.staff_roles where slug = 'site'
+on conflict do nothing;
+
+create or replace function public.cycling_validator()
+returns jsonb language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object(
+    'allowed', private.has_permission('cycling_validation'),
+    'label', coalesce((select nullif(trim(coalesce(display_name, '') || case when coalesce(totem, '') <> '' then ' (' || totem || ')' else '' end), '')
+                       from public.profiles where id = (select auth.uid())), 'Staff')
+  );
+$$;
+revoke all on function public.cycling_validator() from public, anon;
+grant execute on function public.cycling_validator() to authenticated;

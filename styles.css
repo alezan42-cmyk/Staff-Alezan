@@ -305,8 +305,69 @@ button,a,summary,select,label{touch-action:manipulation}
 /* Sections repliables (page Équipe) */
 details.fold > summary { cursor: pointer; display: block; list-style: none; padding: 0; }
 details.fold > summary::marker, details.fold > summary::-webkit-details-marker { display: none; content: ''; }
-details.fold > summary h2 { display: inline; margin: 0; }
-details.fold > summary h2::before { content: '▾'; display: inline-block; width: 1.1em; color: #748078; transition: transform .15s; }
-details.fold:not([open]) > summary h2::before { transform: rotate(-90deg); }
+details.fold > summary h2, details.fold > summary h3 { display: inline; margin: 0; }
+details.fold > summary h2::before, details.fold > summary h3::before { content: '▾'; display: inline-block; width: 1.1em; color: #748078; transition: transform .15s; }
+details.fold:not([open]) > summary h2::before, details.fold:not([open]) > summary h3::before { transform: rotate(-90deg); }
 details.fold[open] > summary { margin-bottom: 14px; }
 details.fold { margin-bottom: 16px; }
+
+/* Espacement entre blocs : cartes de premier niveau et sous-cartes */
+.main-shell > section.card, .main-shell > details.fold, .main-shell > .card { margin-bottom: 16px; }
+.card > section.card, .card > details.fold { margin-top: 14px; }
+details.fold > section.card, details.fold > details.fold { margin-top: 14px; }
+
+/* Listing des scouts : colonnes compactes (pas d'écarts inutiles) */
+.scout-table, .patrol-tools .scout-table { min-width: 0; width: max-content; max-width: none; }
+.scout-table th, .scout-table td { padding: 7px 8px; }
+.scout-table td, .scout-table td:first-child { min-width: 0; }
+.scout-table td:nth-child(7), .scout-table td:nth-child(8) { min-width: 0; }
+.scout-table td:first-child { min-width: 130px; }
+
+/* ── Barre du haut et fond d'en-tête ─────────────────────────────────────────── */
+.topbar { position: sticky; top: 0; z-index: 40; min-height: 68px; gap: 18px;
+  background: linear-gradient(105deg, var(--green) 0%, color-mix(in srgb, var(--green) 78%, #000) 100%);
+  border-bottom: 3px solid var(--lime); box-shadow: 0 6px 22px color-mix(in srgb, var(--green) 35%, transparent); }
+.topbar .brand { gap: 12px; font-size: 20px; }
+.brand-mark { width: 44px; height: 44px; border-radius: 14px; background: var(--lime); color: var(--green); box-shadow: 0 2px 8px #0003; overflow: hidden; }
+.brand-mark.has-logo { background: #ffffffee; padding: 4px; }
+.brand-logo { width: 100%; height: 100%; object-fit: contain; display: block; }
+.brand small { display: inline-block; margin-left: 8px; padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--lime) 25%, transparent); color: var(--lime); letter-spacing: 1.4px; font-weight: 700; vertical-align: middle; }
+.profile-chip { border-radius: 999px; padding: 5px 14px 5px 5px; background: #ffffff14; border-color: #ffffff2e; transition: background .15s; }
+.profile-chip:hover { background: #ffffff26; }
+.profile-avatar { border-radius: 50%; }
+.logout { border-radius: 999px; padding: 9px 16px; background: #ffffff10; transition: background .15s, color .15s; }
+.logout:hover { background: var(--lime); color: var(--green); border-color: var(--lime); }
+
+/* Fond : dégradé aux couleurs du thème, ou photo fondue dans le fond de page (comme le site vélo) */
+#app { position: relative; isolation: isolate; }
+#app::before { content: ''; position: absolute; inset: 0 0 auto 0; height: 360px; z-index: -1; pointer-events: none;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--green) 16%, transparent) 0%, transparent 100%); }
+html.has-hero #app::before { height: 420px;
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--green) 62%, transparent) 0%, color-mix(in srgb, var(--green) 40%, transparent) 45%, color-mix(in srgb, var(--green) 4%, #f6f6f4) 100%),
+    var(--hero-image) center / cover no-repeat; }
+html.has-hero .heading { color: #fff; text-shadow: 0 2px 12px #0006; }
+html.has-hero .main-shell > .topline .eyebrow, html.has-hero .main-shell > .topline .subheading, html.has-hero .main-shell > .topline p { color: #ffffffe0; }
+html.has-hero .nav { background: #ffffffd9; backdrop-filter: blur(8px); border-radius: 14px; padding-left: 8px; padding-right: 8px; border: 1px solid #ffffff80; }
+
+@media (max-width: 700px) { .topbar { min-height: 60px; } .brand-mark { width: 38px; height: 38px; } .topbar .brand { font-size: 17px; } .brand small { display: none; } }
+
+/* Aperçus logo / photo dans Paramètres › Apparence */
+.branding-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 18px; margin-top: 16px; }
+.branding-item { display: grid; gap: 8px; align-content: start; }
+.branding-preview { width: 100%; max-height: 140px; object-fit: cover; border-radius: 12px; border: 1px solid var(--line); background: #f3f4f1; }
+.branding-preview-logo { width: 96px; height: 96px; object-fit: contain; padding: 8px; }
+
+/* Défi vélo */
+.cycling-total { display: flex; align-items: baseline; gap: 10px; background: var(--lime); color: var(--ink); border-radius: 14px; padding: 12px 16px; margin: 4px 0 14px; }
+.cycling-total b { font-size: 28px; font-weight: 800; } .cycling-total span { font-size: 13px; opacity: .85; }
+.cycling-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 18px; }
+.cycling-cols h3 { margin: 0 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.cycling-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.cycling-list li { display: flex; align-items: center; gap: 10px; background: var(--tint); border-radius: 10px; padding: 8px 12px; }
+.cycling-rank { width: 24px; text-align: center; font-weight: 800; color: var(--muted); }
+.cycling-name { flex: 1; min-width: 0; font-weight: 600; } .cycling-name small { display: block; font-weight: 400; color: var(--muted); font-size: 12px; }
+.cycling-alert { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; background: var(--tint); border: 1px solid var(--tint-line); border-radius: 12px; padding: 10px 14px; margin-bottom: 12px; }
+.cycling-item { display: flex; justify-content: space-between; align-items: center; gap: 14px; flex-wrap: wrap; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.cycling-item .row-main { display: grid; gap: 3px; min-width: 220px; flex: 1 1 320px; }
+.cycling-proofs { display: flex; gap: 14px; flex-wrap: wrap; }
