@@ -357,3 +357,17 @@ html.has-hero .nav { background: #ffffffd9; backdrop-filter: blur(8px); border-r
 .branding-item { display: grid; gap: 8px; align-content: start; }
 .branding-preview { width: 100%; max-height: 140px; object-fit: cover; border-radius: 12px; border: 1px solid var(--line); background: #f3f4f1; }
 .branding-preview-logo { width: 96px; height: 96px; object-fit: contain; padding: 8px; }
+
+/* Défi vélo */
+.cycling-total { display: flex; align-items: baseline; gap: 10px; background: var(--lime); color: var(--ink); border-radius: 14px; padding: 12px 16px; margin: 4px 0 14px; }
+.cycling-total b { font-size: 28px; font-weight: 800; } .cycling-total span { font-size: 13px; opacity: .85; }
+.cycling-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 18px; }
+.cycling-cols h3 { margin: 0 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.cycling-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.cycling-list li { display: flex; align-items: center; gap: 10px; background: var(--tint); border-radius: 10px; padding: 8px 12px; }
+.cycling-rank { width: 24px; text-align: center; font-weight: 800; color: var(--muted); }
+.cycling-name { flex: 1; min-width: 0; font-weight: 600; } .cycling-name small { display: block; font-weight: 400; color: var(--muted); font-size: 12px; }
+.cycling-alert { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; background: var(--tint); border: 1px solid var(--tint-line); border-radius: 12px; padding: 10px 14px; margin-bottom: 12px; }
+.cycling-item { display: flex; justify-content: space-between; align-items: center; gap: 14px; flex-wrap: wrap; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.cycling-item .row-main { display: grid; gap: 3px; min-width: 220px; flex: 1 1 320px; }
+.cycling-proofs { display: flex; gap: 14px; flex-wrap: wrap; }

@@ -293,3 +293,7 @@ Les modèles d’horaire (réunion 14 h–17 h 30, grande journée…) se règle
 Couleurs par défaut (bleu + feu de camp du badge des éclaireurs) : `src/config/theme.config.js` (ou `VITE_THEME_PRIMARY` / `VITE_THEME_ACCENT`). Chaque staff peut les changer dans **Paramètres › Apparence** : le choix est partagé (table `app_settings`, clé `theme`, modifiable par les chefs) et une couleur principale trop claire pour du texte blanc est refusée. Dans `styles.css`, tout dérive des variables `--green` (principale) et `--lime` (accent).
 
 Les sections des pages Équipe, Documents, Vie privée, Paramètres et Web developer se replient (état mémorisé par navigateur, `src/lib/foldable.js`, liste `FOLDABLE_VIEWS` dans `main.js`).
+
+## Défi vélo
+
+Classement du défi vélo sur Accueil et validation des km par les responsables du rôle **Site** (permission `cycling_validation`). Détails, sécurité et déploiement : `tools/cycling-validation/README.md`.
