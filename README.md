@@ -302,3 +302,7 @@ Classement du défi vélo sur Accueil et validation des km par les responsables 
 
 - Sur téléphone : barre d'onglets en bas (Accueil, Tâches, Agenda, Équipe, Plus), feuille « Plus » en listes groupées, titres larges qui se réduisent dans la barre du haut au défilement, formulaires en feuilles modales (glisser vers le bas pour fermer), champs de 16 px (pas de zoom iOS) et cibles tactiles de 44 px. Code : `src/components/mobile-nav.js` et la fin de `styles.css`.
 - Le logo téléversé (Paramètres › Apparence) devient aussi le favicon, l'icône iOS (apple-touch-icon) et les icônes du manifest (`src/lib/branding.js`). Un raccourci déjà installé sur l'écran d'accueil garde son ancienne icône : le supprimer et le réinstaller.
+
+## Horaires pour les scouts
+
+Dans le formulaire d'un événement, la section « Pour les scouts » choisit ce qui est partagé : type (liste `SCOUT_EVENT_KINDS` dans `src/config/staff.config.js`), date, heure, lieu et note. Calendrier › « Lien pour les scouts » donne le lien de la page publique `horaires.html#<jeton>` (sans connexion) ; « Régénérer » invalide l'ancien lien. Migration : `supabase/migrations/20270115_scout_schedule.sql`.

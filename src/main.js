@@ -58,6 +58,7 @@ import { syncHash, hashToView, listenHash } from './router.js';
 import { downloadCalendarIcs } from './lib/calendar-ics.js';
 import { eventFormFields, bindEventForm } from './pages/event-form.js';
 import { bindCalendarFeed } from './pages/calendar-feed.js';
+import { bindScoutShare } from './pages/scout-share.js';
 import { repeatDates, addDays, daysBetween } from './lib/recurrence.js';
 import { buildWebDeveloperSql } from './lib/web-developer-sql.js';
 import { campPlanFields, mountCampPlan } from './pages/camp-plan-page.js';
@@ -88,7 +89,7 @@ if(brandName)brandName.textContent=config.staffName;
 const brandMark=document.querySelector('.brand-mark');if(brandMark)brandMark.textContent=(config.staffName.trim()[0]||'S').toLocaleUpperCase('fr-BE');
 const dateLabel = value => new Intl.DateTimeFormat('fr-BE',{day:'numeric',month:'short'}).format(new Date(`${value}T12:00:00`));
 const shortDateTime=value=>value?new Intl.DateTimeFormat('fr-BE',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}).format(new Date(value)):'';
-function eventRow(event,actions=true){const endDate=event.ends_at||event.starts_at,dateText=endDate!==event.starts_at?`${dateLabel(event.starts_at)} – ${dateLabel(endDate)}`:dateLabel(event.starts_at),when=event.all_day?'Toute la journée · ':event.starts_time?`${String(event.starts_time).slice(0,5)}${event.ends_time?`–${String(event.ends_time).slice(0,5)}`:''} · `:'';const extras=[event.location,event.responsible_names?.length?`Responsables : ${event.responsible_names.join(', ')}`:'',event.audience_ids?.length?`Pour : ${audienceLabel(event,members)}`:''].filter(Boolean).join(' · ');return `<div class="event-row"><div class="event-date">${esc(dateText)}</div><div class="row-main"><strong>${esc(event.title)}</strong><span>${esc(when)}${esc(extras)}</span>${event.notes?`<span class="event-note">${esc(event.notes)}</span>`:''}</div>${event.file_url?`<a class="button secondary small" href="${esc(event.file_url)}" target="_blank" rel="noopener">${esc(event.file_name||'Fichier')}</a>`:event.file_name?`<span class="tag">${esc(event.file_name)}</span>`:''}${actions?`<button class="button secondary small" data-edit-event="${event.id}">Modifier</button><button class="button secondary small" data-delete-event="${event.id}">Supprimer</button>`:''}</div>`;}
+function eventRow(event,actions=true){const endDate=event.ends_at||event.starts_at,dateText=endDate!==event.starts_at?`${dateLabel(event.starts_at)} – ${dateLabel(endDate)}`:dateLabel(event.starts_at),when=event.all_day?'Toute la journée · ':event.starts_time?`${String(event.starts_time).slice(0,5)}${event.ends_time?`–${String(event.ends_time).slice(0,5)}`:''} · `:'';const extras=[event.location,event.responsible_names?.length?`Responsables : ${event.responsible_names.join(', ')}`:'',event.audience_ids?.length?`Pour : ${audienceLabel(event,members)}`:''].filter(Boolean).join(' · ');return `<div class="event-row"><div class="event-date">${esc(dateText)}</div><div class="row-main"><strong>${esc(event.title)}${event.scout_visible?` <span class="tag scout-tag" title="Visible par les scouts">Scouts · ${esc(event.scout_kind||'')}</span>`:''}</strong><span>${esc(when)}${esc(extras)}</span>${event.notes?`<span class="event-note">${esc(event.notes)}</span>`:''}</div>${event.file_url?`<a class="button secondary small" href="${esc(event.file_url)}" target="_blank" rel="noopener">${esc(event.file_name||'Fichier')}</a>`:event.file_name?`<span class="tag">${esc(event.file_name)}</span>`:''}${actions?`<button class="button secondary small" data-edit-event="${event.id}">Modifier</button><button class="button secondary small" data-delete-event="${event.id}">Supprimer</button>`:''}</div>`;}
 const activeMembers = () => activeMembersForSeason(currentSeason);
 const activeMembersForSeason = season => members.filter(m => staffSeasons.some(x => x.staff_member_id===m.id && x.season===season));
 const activeAssignments = () => assignments.filter(a => a.season===currentSeason && staffSeasons.some(x => x.staff_member_id===a.staff_member_id && x.season===currentSeason));
@@ -373,6 +374,7 @@ function calendarView(){
   document.querySelector('#prev').onclick=()=>{month=new Date(y,m-1,1);calendarView()};
   document.querySelector('#next').onclick=()=>{month=new Date(y,m+1,1);calendarView()};
   bindCalendarFeed({supabase,baseUrl:config.url});
+  bindScoutShare({supabase});
   document.querySelector('#add-event').onclick=()=>eventModal();
   document.querySelector('#download-ics').onclick=()=>downloadCalendarIcs(events,`${config.staffName} · ${currentSeason}`);document.querySelectorAll('[data-edit-event]').forEach(b=>b.onclick=()=>eventModal(events.find(x=>x.id===b.dataset.editEvent)));document.querySelectorAll('[data-delete-event]').forEach(b=>b.onclick=async()=>{const target=events.find(x=>x.id===b.dataset.deleteEvent);if(target?.series_id){eventModal(target);return;}if(!confirm('Supprimer cet événement ?'))return;const {error}=await supabase.from('calendar_events').delete().eq('id',b.dataset.deleteEvent);if(error){alert(error.message);return;}await bootstrap();activeView='Calendrier';render();});
 }
@@ -437,7 +439,9 @@ function eventModal(event=null){
     if(!isAllDay&&v.starts_time&&v.ends_time&&v.ends_at===v.starts_at&&v.ends_time<=v.starts_time)throw new Error('L’heure de fin doit être postérieure à l’heure de début.');
     const names=[].concat(v.responsible_names||[]).map(x=>String(x).trim()).filter(Boolean);
     const audience_ids=audienceFromForm(v.audience_mode,v.audience_ids);
-    const payload={title:v.title.trim(),audience_ids,starts_at:v.starts_at,ends_at:v.ends_at||v.starts_at,starts_time:isAllDay?null:v.starts_time||null,ends_time:isAllDay?null:v.ends_time||null,all_day:isAllDay,location:v.location||null,responsible_names:names,file_url:v.file_url||null,file_name:v.file_name||null,notes:v.notes||null};
+    const scoutVisible=v.scout_visible==='on'&&!audience_ids.length&&Boolean(v.scout_kind);
+    if(v.scout_visible==='on'&&audience_ids.length)throw new Error('Un événement réservé à certaines personnes ne peut pas être visible par les scouts.');
+    const payload={title:v.title.trim(),audience_ids,scout_visible:scoutVisible,scout_kind:scoutVisible?v.scout_kind:null,scout_note:scoutVisible?(v.scout_note||'').trim()||null:null,starts_at:v.starts_at,ends_at:v.ends_at||v.starts_at,starts_time:isAllDay?null:v.starts_time||null,ends_time:isAllDay?null:v.ends_time||null,all_day:isAllDay,location:v.location||null,responsible_names:names,file_url:v.file_url||null,file_name:v.file_name||null,notes:v.notes||null};
     if(event){const {error}=await supabase.from('calendar_events').update(event.starts_at!==payload.starts_at?{...payload,program_reminded_at:null}:payload).eq('id',event.id);if(error)throw new Error(error.message);
       if(event.series_id&&v.series_scope==='following'){const {starts_at,ends_at,...shared}=payload;const {error:seriesError}=await supabase.from('calendar_events').update(shared).eq('series_id',event.series_id).gt('starts_at',event.starts_at);if(seriesError)throw new Error(seriesError.message);}
       return;}
