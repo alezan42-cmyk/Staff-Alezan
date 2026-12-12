@@ -4,6 +4,7 @@ const byPath = Object.fromEntries(Object.entries(VIEW_PATHS).map(([view, path]) 
 
 // vue interne -> hash (« role:<id> » devient « #/roles/<slug> »).
 export function viewToHash(view, roles = []) {
+  if (view.startsWith('tool:')) return `#/outils/${view.slice(5)}`;
   if (view.startsWith('camp:')) return `#/camp/${view.slice(5)}`;
   if (view.startsWith('role:')) {
     const role = roles.find(r => r.id === view.slice(5));
@@ -16,6 +17,7 @@ export function viewToHash(view, roles = []) {
 export function hashToView(hash, roles = []) {
   const match = /^#\/([^/?]+)(?:\/([^/?]+))?/.exec(hash || '');
   if (!match) return null;
+  if (match[1] === 'outils' && match[2]) return `tool:${match[2]}`;
   if (match[1] === 'camp') return match[2] ? `camp:${match[2]}` : 'Accueil';
   if (match[1] === 'roles') {
     const role = roles.find(r => r.slug === match[2]);

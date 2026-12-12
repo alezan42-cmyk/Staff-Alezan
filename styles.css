@@ -291,3 +291,13 @@ button,a,summary,select,label{touch-action:manipulation}
 .vault-locked{color:var(--muted,#666)}
 @media(max-width:700px){.vault-row{grid-template-columns:1fr}}
 .table-scroll{overflow-x:auto}
+
+/* Section Outils */
+.tool-list{display:grid;gap:.75rem;grid-template-columns:repeat(auto-fill,minmax(16rem,1fr))}
+.tool-link{display:flex;flex-direction:column;gap:.35rem;text-align:left;padding:1rem;border:1px solid var(--line,#e3e3e3);border-radius:.75rem;background:var(--card,#fff);cursor:pointer;font:inherit}
+.tool-link span{color:var(--muted,#666);font-size:.9rem}
+.tool-card .tabs{display:flex;gap:.5rem;margin-bottom:1rem}
+.tool-mode{border:0;padding:0;display:flex;gap:1rem;align-items:center}
+.tool-output{font-family:ui-monospace,monospace;font-size:1.05rem}
+.tool-extra{margin-top:1rem}
+.tool-table{display:grid;gap:.25rem .75rem;grid-template-columns:repeat(auto-fill,minmax(13rem,1fr));margin-top:.5rem}

@@ -23,7 +23,7 @@ export const STAFF_WIDE_ROLE_NAME = env.VITE_STAFF_WIDE_ROLE || 'Staff';
 export const VIEW_PATHS = {
   'Accueil': 'accueil', 'Mes tâches': 'mes-taches', 'Équipe': 'equipe', 'Patrouilles': 'patrouilles',
   'TODO': 'todo', 'Récurrences': 'recurrences', 'Calendrier': 'calendrier', 'Documents': 'documents',
-  'Paramètres': 'parametres', 'Mon profil': 'profil', 'Vie privée': 'vie-privee', 'Web developer': 'web-developer'
+  'Outils': 'outils', 'Paramètres': 'parametres', 'Mon profil': 'profil', 'Vie privée': 'vie-privee', 'Web developer': 'web-developer'
 };
 
 // Modèles d'horaire proposés dans le formulaire d'événement (modifiables par staff).
