@@ -125,6 +125,14 @@ Dans le rôle **Communication**, « Fusionner un export Google Contacts » lit l
 
 Le menu **Outils** regroupe de petits outils pour le staff (`#/outils`). Premier outil : **Coureur des bois** (`#/outils/coureur-des-bois`) : codes du badge correspondant à coder/décoder (A vaut K et autres décalages, morse, Nokia, Vigenère, alphabet chinois, ssccoouutt, samouraï, code par référence) et mémo du carnet (pilote, intendant). La logique est dans `src/lib/scout-codes.js` (testée), l'écran et le texte du mémo dans `src/tools/coureur-des-bois.js`. Pour ajouter un outil : créer `src/tools/<nom>.js` (fonctions `render` et `mount`) puis l'ajouter à `src/tools/registry.js`. Les outils fonctionnent entièrement dans le navigateur, sans données personnelles.
 
+### Bourse des patrouilles
+
+Jeu de bourse (`#/outils/bourse`) : les épreuves donnent ou retirent des liquidités, les achats/ventes font bouger les cours des sections. Le bouton « Écran des cours » ouvre `#/outils/bourse-ecran` (projecteur, plein écran) dans un autre onglet du **même navigateur** : la synchronisation est en direct.
+
+- Réglages (actions, prix, patrouilles, budget, impact des échanges) : `src/config/bourse.config.js`.
+- Logique pure et testée : `src/lib/bourse.js`.
+- Aucune donnée personnelle : la partie est sauvegardée dans le navigateur uniquement (localStorage), rien n'est envoyé à Supabase. L'écran des cours demande tout de même d'être connecté.
+
 ## Changer de saison
 
 Chaque été, un chef ouvre **Paramètres → Passer à la saison suivante** et suit les quatre étapes : préparer l'équipe (membres qui continuent et leurs rôles), faire avancer les scouts (Patrouilles, annulable), vérifier les fiches expirées (Vie privée), puis basculer. La saison active est enregistrée dans `app_settings` (clé `current_season`) : aucun redéploiement n'est nécessaire et un sélecteur permet de revenir en arrière. Les nouveaux chefs créent simplement leur compte ; un chef existant approuve la demande dans Équipe, puis les ajoute à la saison dans Paramètres.
