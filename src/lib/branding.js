@@ -49,6 +49,7 @@ export async function loadBranding(supabase) {
 
 export function applyBranding({ logoUrl, heroUrl }, staffName = 'Staff') {
   const root = document.documentElement;
+  applyAppIcons(logoUrl, getComputedStyle(root).getPropertyValue('--green').trim() || '#173f82');
   if (heroUrl) root.style.setProperty('--hero-image', `url("${heroUrl}")`); else root.style.removeProperty('--hero-image');
   root.classList.toggle('has-hero', Boolean(heroUrl));
   const mark = document.querySelector('.brand-mark');
@@ -80,4 +81,52 @@ async function saveBrandingPaths(supabase, userId, paths, oldPath) {
   if (error) throw new Error(error.message);
   if (oldPath && !Object.values(paths).includes(oldPath)) await supabase.storage.from(BRANDING.bucket).remove([oldPath]);
   return paths;
+}
+
+// ── Icône du site et de l'app ──────────────────────────────────────────────────
+// Génère favicon, icône iOS (apple-touch-icon) et manifest (icônes Android) depuis le logo téléversé.
+// Sans logo, remet les icônes par défaut. L'icône d'un raccourci DÉJÀ installé sur l'écran d'accueil ne change pas
+// toute seule (décision du système) : il faut réinstaller le raccourci.
+const DEFAULT_ICONS = { icon: null, apple: null, manifest: null };
+
+async function logoToIcon(logoUrl, size, background) {
+  const response = await fetch(logoUrl);
+  const bitmap = await createImageBitmap(await response.blob());
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = background; ctx.fillRect(0, 0, size, size);
+  const inner = size * 0.7, scale = Math.min(inner / bitmap.width, inner / bitmap.height);
+  const w = bitmap.width * scale, h = bitmap.height * scale;
+  ctx.drawImage(bitmap, (size - w) / 2, (size - h) / 2, w, h);
+  return canvas.toDataURL('image/png');
+}
+
+function setLink(rel, href, sizes) {
+  let link = document.querySelector(`link[rel="${rel}"]`);
+  if (!link) { link = document.createElement('link'); link.rel = rel; document.head.append(link); }
+  if (DEFAULT_ICONS[rel] === undefined || DEFAULT_ICONS[rel] === null) DEFAULT_ICONS[rel] = link.getAttribute('href');
+  link.setAttribute('href', href);
+  if (sizes) link.setAttribute('sizes', sizes);
+}
+
+export async function applyAppIcons(logoUrl, background) {
+  try {
+    if (!logoUrl) {
+      for (const rel of ['icon', 'apple-touch-icon']) if (DEFAULT_ICONS[rel]) document.querySelector(`link[rel="${rel}"]`)?.setAttribute('href', DEFAULT_ICONS[rel]);
+      if (DEFAULT_ICONS.manifest) document.querySelector('link[rel="manifest"]')?.setAttribute('href', DEFAULT_ICONS.manifest);
+      return;
+    }
+    const [i32, i180, i192, i512] = await Promise.all([32, 180, 192, 512].map(size => logoToIcon(logoUrl, size, background)));
+    setLink('icon', i32, '32x32');
+    setLink('apple-touch-icon', i180, '180x180');
+    const manifestLink = document.querySelector('link[rel="manifest"]');
+    if (!manifestLink) return;
+    if (!DEFAULT_ICONS.manifest) DEFAULT_ICONS.manifest = manifestLink.getAttribute('href');
+    const base = await (await fetch(DEFAULT_ICONS.manifest)).json();
+    const here = new URL('./', location.href).href;
+    const manifest = { ...base, start_url: here, scope: here, theme_color: background, icons: [
+      { src: i192, sizes: '192x192', type: 'image/png' }, { src: i512, sizes: '512x512', type: 'image/png', purpose: 'any maskable' }] };
+    manifestLink.setAttribute('href', URL.createObjectURL(new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' })));
+  } catch { /* icônes par défaut conservées */ }
 }

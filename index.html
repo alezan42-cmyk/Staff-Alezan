@@ -4,12 +4,13 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#173f82" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com https://apis.google.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://www.googleapis.com https://accounts.google.com https://cdn.sheetjs.com; frame-src https://accounts.google.com https://docs.google.com https://content.googleapis.com; object-src 'none'; base-uri 'self'; form-action 'self'" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com https://apis.google.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; manifest-src 'self' blob:; font-src 'self' data:; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://www.googleapis.com https://accounts.google.com https://cdn.sheetjs.com; frame-src https://accounts.google.com https://docs.google.com https://content.googleapis.com; object-src 'none'; base-uri 'self'; form-action 'self'" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Staff" />
     <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" href="icon-192.png" type="image/png" />
     <link rel="apple-touch-icon" href="icon-180.png" />
     <meta name="referrer" content="no-referrer" />
     <title>Staff</title>
@@ -18,7 +19,7 @@
   <body>
     <button type="button" class="skip-link" id="skip-link">Aller au contenu</button>
     <div id="app">
-      <header class="topbar"><div class="topbar-start"><a class="brand" href="#"><span class="brand-mark">A</span><span><span id="brand-name">Staff</span> <small>STAFF</small></span></a></div><div id="user-area"></div><div id="logout-area" hidden></div></header>
+      <header class="topbar"><div class="topbar-start"><a class="brand" href="#"><span class="brand-mark">A</span><span><span id="brand-name">Staff</span> <small>STAFF</small></span></a></div><div id="nav-title" class="nav-title" aria-hidden="true"></div><div id="user-area"></div><div id="logout-area" hidden></div></header>
       <main id="main" tabindex="-1"><section class="loading">Chargement du portail…</section></main>
       <footer>Portail interne du staff · <span id="app-version">version locale</span></footer>
     </div>

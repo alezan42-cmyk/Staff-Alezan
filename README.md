@@ -297,3 +297,8 @@ Les sections des pages Équipe, Documents, Vie privée, Paramètres et Web devel
 ## Défi vélo
 
 Classement du défi vélo sur Accueil et validation des km par les responsables du rôle **Site** (permission `cycling_validation`). Détails, sécurité et déploiement : `tools/cycling-validation/README.md`.
+
+## Rendu mobile (façon iOS) et icône de l'app
+
+- Sur téléphone : barre d'onglets en bas (Accueil, Tâches, Agenda, Équipe, Plus), feuille « Plus » en listes groupées, titres larges qui se réduisent dans la barre du haut au défilement, formulaires en feuilles modales (glisser vers le bas pour fermer), champs de 16 px (pas de zoom iOS) et cibles tactiles de 44 px. Code : `src/components/mobile-nav.js` et la fin de `styles.css`.
+- Le logo téléversé (Paramètres › Apparence) devient aussi le favicon, l'icône iOS (apple-touch-icon) et les icônes du manifest (`src/lib/branding.js`). Un raccourci déjà installé sur l'écran d'accueil garde son ancienne icône : le supprimer et le réinstaller.

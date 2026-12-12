@@ -11,20 +11,25 @@ const list = rows => rows.length
   : '<p class="subheading">Pas encore de km sur cette période.</p>';
 
 export function cyclingHomeCard() {
-  return `<section class="card" id="cycling-card"><div class="list-head"><div><h2>${esc(CYCLING.title)}</h2><p class="subheading" style="margin-top:5px">Classement public des km validés.</p></div><div class="page-actions"><select class="field" id="cycling-period" aria-label="Période">${PERIODS.map(([value, label]) => `<option value="${value}">${label}</option>`).join('')}</select><a class="button secondary small" href="${esc(CYCLING.siteUrl)}" target="_blank" rel="noopener">Ouvrir le site ↗</a></div></div>
+  return `<section class="card" id="cycling-card"><div class="list-head"><div><h2>${esc(CYCLING.title)}</h2><p class="subheading" style="margin-top:5px">Classement public des km validés.</p></div><div class="page-actions"><div class="segmented" role="tablist" aria-label="Période">${PERIODS.map(([value, label], i) => `<button type="button" role="tab" data-period="${value}" aria-selected="${i === 0}">${label}</button>`).join('')}</div><a class="button secondary small" href="${esc(CYCLING.siteUrl)}" target="_blank" rel="noopener">Ouvrir le site ↗</a></div></div>
   <div id="cycling-pending"></div><div id="cycling-body" class="subheading">Chargement…</div></section>`;
 }
 
 // supabase : client Staff ; onOpenValidation : ouvre la page de validation (si l'utilisateur en a le droit).
 export async function mountCyclingHome(root, { supabase, onOpenValidation }) {
-  const body = root.querySelector('#cycling-body'), select = root.querySelector('#cycling-period');
-  let data = null;
+  const body = root.querySelector('#cycling-body');
+  let data = null, period = PERIODS[0][0];
   const paint = () => {
-    const r = computeRanking(data, select.value);
+    const r = computeRanking(data, period);
     body.className = '';
     body.innerHTML = `<div class="cycling-total"><b>${km(r.total)}</b><span>au total sur la période</span></div><div class="cycling-cols"><div><h3>Patrouilles</h3>${list(r.patrols)}</div><div><h3>Scouts</h3>${list(r.scouts)}</div></div>`;
   };
-  select.onchange = () => data && paint();
+  root.querySelector('.segmented').addEventListener('click', event => {
+    const button = event.target.closest('[data-period]'); if (!button) return;
+    period = button.dataset.period;
+    root.querySelectorAll('[data-period]').forEach(b => b.setAttribute('aria-selected', String(b === button)));
+    if (data) paint();
+  });
   try { data = await fetchCyclingData(); paint(); }
   catch (error) { body.textContent = `${error.message}. Réessaie plus tard.`; }
   // Sorties en attente : visible seulement si l'utilisateur a le droit de valider.
