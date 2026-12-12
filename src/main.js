@@ -9,6 +9,7 @@ import '@fontsource/manrope/latin-700.css';
 import '@fontsource/manrope/latin-800.css';
 import { createClient } from '@supabase/supabase-js';
 import { esc } from './lib/escape-html.js';
+import { makeFoldable } from './lib/foldable.js';
 import { externalContactsPage } from './pages/external-contacts-page.js';
 import { extractLatexExpressions, renderLatexDescription } from './lib/latex.js';
 import { parseCsv, serializeScoutsCsv } from './lib/csv.js';
@@ -256,9 +257,10 @@ function settingsView(){
   };
 }
 function teamView(){
-  const row=(label,m,values={},roleText='')=>`<tr><td>${esc(label)}</td><td>${esc(m?.totem||'')}</td><td>${m?.contact?`<a href="tel:${esc(m.contact)}">${esc(m.contact)}</a>`:'—'}</td><td>${esc(m?((window.patrolLeaders||[]).filter(x=>x.staff_member_id===m.id&&x.season===currentSeason).map(x=>x.patrols?.name).filter(Boolean).join(', ')||'—'):'—')}</td><td>${esc(roleText||'—')}</td><td>${values.urgent}</td><td>${values.todo}</td><td>${values.doing}</td><td>${values.done}</td><td>${values.total}</td><td>${values.pct}%</td></tr>`;
+  const row=(label,m,values={},roleText='')=>`<tr><td>${esc(label)}</td><td>${esc(m?.totem||'')}</td><td>${m?.email?`<a href="mailto:${esc(m.email)}">${esc(m.email)}</a>`:'—'}</td><td>${m?.contact?`<a href="tel:${esc(m.contact)}">${esc(m.contact)}</a>`:'—'}</td><td>${esc(m?((window.patrolLeaders||[]).filter(x=>x.staff_member_id===m.id&&x.season===currentSeason).map(x=>x.patrols?.name).filter(Boolean).join(', ')||'—'):'—')}</td><td>${esc(roleText||'—')}</td><td>${values.urgent}</td><td>${values.todo}</td><td>${values.doing}</td><td>${values.done}</td><td>${values.total}</td><td>${values.pct}%</td></tr>`;
   const rows=activeMembers().map(m=>row(m.name,m,memberTaskMetrics([m.name,m.totem]),activeAssignments().filter(a=>a.staff_member_id===m.id).map(a=>a.staff_roles?.name).filter(Boolean).join(', '))).join('')+row('TOUT le monde',null,memberTaskMetrics('Staff'));
   shell(`${membershipApprovalsPage({requests:pendingProfiles,error:pendingProfilesError,esc})}${teamRosterPage({count:activeMembers().length,rows,esc})}${profile?.role==='chef'?externalContactsPage({contacts:externalContacts,esc}):''}${emailListPage({members:staffEmails.filter(item=>members.some(member=>member.id===item.staff_member_id)&&staffSeasons.some(season=>season.staff_member_id===item.staff_member_id&&season.season===currentSeason)).map(item=>({...item,name:[item.first_name,item.last_name].filter(Boolean).join(' ')||item.name||item.display_name,totem:item.totem})),esc})}`);
+  makeFoldable(main,'team:');
   document.querySelectorAll('[data-approve-profile]').forEach(button=>button.onclick=()=>approveProfile(button.dataset.approveProfile,button));
   document.querySelector('#add-external-contact')?.addEventListener('click',()=>externalContactModal());
   document.querySelectorAll('[data-edit-external]').forEach(b=>b.onclick=()=>externalContactModal(externalContacts.find(c=>c.id===b.dataset.editExternal)));

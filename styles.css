@@ -301,3 +301,12 @@ button,a,summary,select,label{touch-action:manipulation}
 .tool-output{font-family:ui-monospace,monospace;font-size:1.05rem}
 .tool-extra{margin-top:1rem}
 .tool-table{display:grid;gap:.25rem .75rem;grid-template-columns:repeat(auto-fill,minmax(13rem,1fr));margin-top:.5rem}
+
+/* Sections repliables (page Équipe) */
+details.fold > summary { cursor: pointer; display: block; list-style: none; padding: 0; }
+details.fold > summary::marker, details.fold > summary::-webkit-details-marker { display: none; content: ''; }
+details.fold > summary h2 { display: inline; margin: 0; }
+details.fold > summary h2::before { content: '▾'; display: inline-block; width: 1.1em; color: #748078; transition: transform .15s; }
+details.fold:not([open]) > summary h2::before { transform: rotate(-90deg); }
+details.fold[open] > summary { margin-bottom: 14px; }
+details.fold { margin-bottom: 16px; }
