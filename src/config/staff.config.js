@@ -84,3 +84,14 @@ export const EMAIL_LIST_SEPARATOR = '; ';
 export const PARENT_CONTACT_LABEL = season => `Parents ${season}`;
 // Types de parent proposés (valeur stockée → libellé). 'np' = non précisé.
 export const PARENT_KINDS = { papa: 'Papa', maman: 'Maman', np: 'NP' };
+
+// ── Horaires partagés aux scouts ─────────────────────────────────────────────
+// Types proposés quand un événement est visible par les scouts ([valeur enregistrée, libellé affiché]).
+// Modifiable librement : la valeur est du texte, aucune migration n'est nécessaire.
+export const SCOUT_EVENT_KINDS = [
+  ['Réunion', 'Réunion'],
+  ['Hike', 'Hike'],
+  ['Semaine vélo', 'Semaine vélo'],
+  ['Camp', 'Camp'],
+  ['24h vélo', '24h vélo']
+];

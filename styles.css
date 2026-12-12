@@ -476,3 +476,28 @@ button, a, summary, [role="tab"], input, select, textarea { touch-action: manipu
 .icon-button:hover { background: var(--tint-line); color: var(--green); }
 .icon-button:active { transform: scale(.92); }
 @media (max-width: 700px) { .icon-button { width: 44px; height: 44px; } }
+
+/* Formulaire d'événement : section « Pour les scouts » + tag dans le calendrier */
+.scout-share-fields { border: 1px solid var(--tint-line); border-radius: 12px; padding: 0 12px; background: var(--tint); }
+.scout-share-fields > summary { min-height: 44px; display: flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 700; }
+.scout-share-body { display: grid; gap: 10px; padding-bottom: 12px; }
+.scout-tag { background: color-mix(in srgb, var(--lime) 18%, #fff); color: var(--accent-dark); font-size: 11px; margin-left: 6px; vertical-align: middle; }
+
+/* Page publique des horaires scouts (horaires.html) */
+body.scout-page { margin: 0; min-height: 100dvh; background: color-mix(in srgb, var(--green) 5%, #f2f2f6); }
+.scout-head { background: var(--green); color: #fff; padding: calc(18px + env(safe-area-inset-top)) 18px 22px; }
+.scout-head-inner { max-width: 720px; margin: 0 auto; display: flex; align-items: center; gap: 14px; }
+.scout-head h1 { margin: 2px 0 0; font-size: 28px; line-height: 1.1; letter-spacing: -.02em; }
+.scout-head .eyebrow { color: color-mix(in srgb, #fff 78%, transparent); }
+.scout-main { max-width: 720px; margin: 0 auto; padding: 8px 16px 28px; }
+.scout-main h2 { margin: 24px 4px 10px; font-size: 14px; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-soft); }
+.scout-card { background: #fff; border-radius: 16px; padding: 16px 18px; margin-bottom: 10px; box-shadow: 0 1px 2px #0000000d; }
+.scout-card h3 { margin: 6px 0 2px; font-size: 20px; }
+.scout-card h3::first-letter { text-transform: uppercase; }
+.scout-kind { display: inline-block; padding: 3px 10px; border-radius: 999px; background: var(--green); color: #fff; font: 700 12px var(--font-ui); letter-spacing: .02em; }
+.scout-when { margin: 0; color: var(--ink-soft); font-weight: 600; }
+.scout-note { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, var(--lime) 14%, #fff); border-left: 4px solid var(--lime); }
+.scout-note strong { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--accent-dark); }
+.scout-note p { margin: 4px 0 0; white-space: pre-line; }
+.scout-foot { max-width: 720px; margin: 0 auto; padding: 8px 18px calc(24px + env(safe-area-inset-bottom)); color: var(--ink-soft); font-size: 12px; text-align: center; }
+.modal summary, .modal input, .modal select, .modal textarea { scroll-margin-bottom: 110px; }
