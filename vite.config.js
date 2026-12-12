@@ -15,6 +15,7 @@ function getCommitVersion() {
 }
 
 export default defineConfig({
+  build: { rollupOptions: { input: { main: 'index.html', horaires: 'horaires.html' } } },
   define: {
     'import.meta.env.VITE_APP_VERSION': JSON.stringify(getCommitVersion())
   }

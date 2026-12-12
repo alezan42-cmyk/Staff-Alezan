@@ -1,4 +1,4 @@
-import { EVENT_PRESETS } from '../config/staff.config.js';
+import { EVENT_PRESETS, SCOUT_EVENT_KINDS } from '../config/staff.config.js';
 
 const REPEAT_OPTIONS = [['', 'Ne pas répéter'], ['7', 'Chaque semaine'], ['14', 'Toutes les 2 semaines']];
 
@@ -38,6 +38,11 @@ ${event ? '' : `<div class="wide event-repeat"><label for="event-repeat">Répét
 <div class="wide"><label for="event-location">Lieu</label><input class="field" id="event-location" name="location" value="${val('location')}" placeholder="Adresse ou lien de visioconférence"></div>
 <fieldset class="wide chip-fieldset event-audience"><legend>Pour qui ?</legend><div class="chip-group"><label class="chip-choice"><input type="radio" name="audience_mode" value="all" ${personal ? '' : 'checked'}><span>Tout le staff</span></label><label class="chip-choice"><input type="radio" name="audience_mode" value="some" ${personal ? 'checked' : ''}><span>Une ou plusieurs personnes</span></label></div>
 <div class="chip-group" id="event-audience-people" ${personal ? '' : 'hidden'}>${audienceMembers.length ? audienceMembers.map(m => `<label class="chip-choice"><input type="checkbox" name="audience_ids" value="${esc(m.id)}" ${audience.has(m.id) ? 'checked' : ''}><span>${esc(m.label)}</span></label>`).join('') : '<span class="muted">Aucun chef inscrit.</span>'}</div><small class="muted">Un événement personnel n’apparaît que dans l’agenda des personnes choisies (et de son créateur).</small></fieldset>
+<details class="wide scout-share-fields" ${event?.scout_visible ? 'open' : ''}><summary>Pour les scouts <span class="muted">${event?.scout_visible ? 'visible sur la page des scouts' : 'non visible'}</span></summary>
+  <div class="scout-share-body"><label class="chip-choice"><input type="checkbox" name="scout_visible" id="event-scout-visible" ${event?.scout_visible ? 'checked' : ''}><span>Afficher sur la page des scouts</span></label>
+  <p class="muted"><small>Les scouts voient uniquement : le type, la date, l’heure, le lieu et la note ci-dessous. Ni le nom de l’événement, ni les notes, responsables ou documents du staff. Indisponible pour un événement réservé à certaines personnes.</small></p>
+  <div><label for="event-scout-kind">Type</label><select class="field" id="event-scout-kind" name="scout_kind">${SCOUT_EVENT_KINDS.map(([value, label]) => `<option value="${esc(value)}" ${event?.scout_kind === value ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select></div>
+  <div><label for="event-scout-note">Note pour les scouts</label><textarea class="field" id="event-scout-note" name="scout_note" rows="3" maxlength="1500" placeholder="Ex. : apporter une gourde et un pique-nique">${val('scout_note')}</textarea></div></div></details>
 <fieldset class="wide chip-fieldset"><legend>Chefs responsables</legend><div class="chip-group">${names.length ? names.map(n => `<label class="chip-choice"><input type="checkbox" name="responsible_names" value="${esc(n)}" ${chosen.has(n) ? 'checked' : ''}><span>${esc(n)}</span></label>`).join('') : '<span class="muted">Aucun chef actif cette saison.</span>'}</div></fieldset>
 <div class="wide"><label for="event-file-url">Document de réunion (lien Drive)</label><input class="field" id="event-file-url" name="file_url" value="${val('file_url')}" type="url" placeholder="https://drive.google.com/…"></div>
 <div class="wide"><label for="event-file-name">Nom du document</label><input class="field" id="event-file-name" name="file_name" value="${val('file_name')}" placeholder="Ordre du jour, compte rendu…"></div>
