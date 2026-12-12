@@ -467,3 +467,12 @@ button, a, summary, [role="tab"], input, select, textarea { touch-action: manipu
   .sheet-row.danger { color: #d1382b; justify-content: center; font-weight: 600; }
 }
 @media (prefers-reduced-motion: reduce) { .main-shell, .modal, .sheet, .sheet-backdrop, .modal-backdrop { animation: none !important; } * { transition-duration: .01ms !important; } }
+
+/* Tâches : ligne cliquable + crayon discret */
+.task-row.is-clickable { cursor: pointer; }
+.task-row.is-clickable:hover { background: var(--tint); }
+.task-row.is-clickable:focus-visible { outline: 2px solid var(--green); outline-offset: -2px; }
+.icon-button { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; flex: none; border: 0; border-radius: 10px; background: transparent; color: var(--ink-soft); cursor: pointer; transition: background-color .14s, color .14s, transform .14s; }
+.icon-button:hover { background: var(--tint-line); color: var(--green); }
+.icon-button:active { transform: scale(.92); }
+@media (max-width: 700px) { .icon-button { width: 44px; height: 44px; } }
