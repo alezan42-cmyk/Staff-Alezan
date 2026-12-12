@@ -19,5 +19,5 @@ export function privacyPage({ staffName, contact, retentionYears, scouts, season
 <p>Les fiches dont la dernière saison date de plus de <strong>${esc(retentionYears)} an(s)</strong> sont à supprimer. Rien n’est supprimé automatiquement : vérifie d’abord le nombre concerné.</p>
 <div class="page-actions"><button class="button secondary" id="gdpr-purge-check">Compter les fiches expirées</button><button class="button danger" id="gdpr-purge-apply" hidden>Supprimer les fiches expirées</button></div>
 <div class="notice" id="gdpr-purge-notice" aria-live="polite"></div></section>
-<section class="card"><h3>Journal d’audit (50 derniers événements)</h3><div id="audit-rows" class="empty">Chargement…</div></section>`;
+<section class="card" data-fold-default="closed"><h3>Journal d’audit (50 derniers événements)</h3><div id="audit-rows" class="empty">Chargement…</div></section>`;
 }

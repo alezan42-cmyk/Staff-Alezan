@@ -1,8 +1,12 @@
 // Carte « Apparence » (Paramètres) : choix des deux couleurs du site, avec propositions et retour au thème par défaut.
-export function themeCard({ theme, presets, esc }) {
+export function themeCard({ theme, presets, branding = {}, esc }) {
   return `<section class="card" id="theme-card"><div class="list-head"><div><h2>Apparence</h2><p class="subheading" style="margin-top:5px">Couleurs du site, partagées par tout le staff. Par défaut : le bleu et le feu de camp du badge des éclaireurs.</p></div></div>
   <div class="form-grid"><div><label for="theme-primary">Couleur principale (en-tête, titres, boutons)</label><input id="theme-primary" type="color" value="${esc(theme.primary)}"></div>
   <div><label for="theme-accent">Couleur d’accent (pastilles, soulignements)</label><input id="theme-accent" type="color" value="${esc(theme.accent)}"></div></div>
+  <div class="branding-grid">
+    <div class="branding-item"><label for="branding-logo">Logo du staff</label>${branding.logoUrl ? `<img class="branding-preview branding-preview-logo" src="${esc(branding.logoUrl)}" alt="Logo actuel">` : '<p class="subheading">Aucun logo : la première lettre du nom est affichée.</p>'}<input id="branding-logo" type="file" accept="image/png,image/jpeg,image/webp"><p class="subheading">PNG avec fond transparent conseillé, redimensionné automatiquement.</p>${branding.logoUrl ? '<button class="button secondary small" data-branding-remove="logo">Retirer le logo</button>' : ''}</div>
+    <div class="branding-item"><label for="branding-hero">Photo d’en-tête (fond dégradé)</label>${branding.heroUrl ? `<img class="branding-preview" src="${esc(branding.heroUrl)}" alt="Photo actuelle">` : '<p class="subheading">Aucune photo : simple dégradé aux couleurs du thème.</p>'}<input id="branding-hero" type="file" accept="image/png,image/jpeg,image/webp"><p class="subheading">Réduite automatiquement ; les données de localisation de la photo sont retirées. Visible uniquement par les comptes connectés : évite les visages de mineurs identifiables.</p>${branding.heroUrl ? '<button class="button secondary small" data-branding-remove="hero">Retirer la photo</button>' : ''}</div>
+  </div><div class="notice" id="branding-notice" aria-live="polite"></div>
   <div class="page-actions" style="margin-top:12px">${presets.map((p, i) => `<button class="button secondary small" data-theme-preset="${i}">${esc(p.name)}</button>`).join('')}</div>
   <div class="page-actions" style="margin-top:12px"><button class="button" id="theme-save">Enregistrer les couleurs</button><button class="button secondary" id="theme-reset">Revenir au thème par défaut</button></div>
   <div class="notice" id="theme-notice" aria-live="polite"></div></section>`;

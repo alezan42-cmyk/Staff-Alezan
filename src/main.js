@@ -11,6 +11,7 @@ import { createClient } from '@supabase/supabase-js';
 import { esc } from './lib/escape-html.js';
 import { applyTheme, loadCachedTheme, sanitizeTheme } from './lib/theme.js';
 import { THEME_PRESETS, THEME_SETTING_KEY } from './config/theme.config.js';
+import { applyBranding, loadBranding, uploadBranding, removeBranding } from './lib/branding.js';
 import { themeCard } from './pages/theme-page.js';
 import { makeFoldable } from './lib/foldable.js';
 import { externalContactsPage } from './pages/external-contacts-page.js';
@@ -70,6 +71,7 @@ const logoutArea = document.querySelector('#logout-area');
 const brandName = document.querySelector('#brand-name');
 applyTheme(loadCachedTheme());
 let externalContacts = [];
+let branding = { paths: { logo: null, hero: null }, logoUrl: null, heroUrl: null };
 let supabase, session, profile, activeView = 'Accueil', tasks = [], events = [], scouts = [], members = [], staffEmails = [], patrolScouts = [], scoutYearRecords = [], parentContacts = [], staffContacts = [], patrols = [], patrolSeason = '', settingsSeason = '', roles = [], assignments = [], staffSeasons = [], roleDocuments = [], documents = [], taskTemplates = [], pendingProfiles = [], pendingProfilesError = '', month = new Date(), announcements = [];
 const seasonNow = new Date().getMonth() >= 7 ? new Date().getFullYear() : new Date().getFullYear()-1;
 // Saison active : réglage « current_season » en base (modifiable depuis Paramètres), sinon VITE_SEASON, sinon calculée selon la date.
@@ -140,6 +142,7 @@ async function bootstrap() {
   pendingProfiles=pending||[];pendingProfilesError=pendingError?.message||'';
   { const {data:ext}=await supabase.from('external_staff_contacts').select('*').order('last_name').order('first_name'); externalContacts=ext||[]; }
   { const {data:themeSetting}=await supabase.from('app_settings').select('value').eq('key',THEME_SETTING_KEY).maybeSingle(); if(themeSetting?.value)applyTheme(themeSetting.value); }
+  try { branding=await loadBranding(supabase); applyBranding(branding,config.staffName); } catch { /* logo et photo facultatifs */ }
   const {data:seasonSetting}=await supabase.from('app_settings').select('value').eq('key','current_season').maybeSingle();if(seasonSetting?.value)applySeason(seasonSetting.value);
   const [taskRes,eventRes,scoutRes,memberRes,settingsRes,roleRes,assignmentRes,templateRes,seasonRes,documentRes,patrolRes,patrolScoutRes,leaderRes,historyRes,parentContactRes,announcementRes] = await Promise.all([
     supabase.from('tasks').select('*, staff_roles(name,description)').or(`season.eq.${currentSeason},season.is.null`).order('created_at',{ascending:false}),
@@ -172,7 +175,7 @@ function pageTitle(){
 }
 document.querySelector('#skip-link')?.addEventListener('click',()=>document.querySelector('#main')?.focus());
 // Pages dont les sections (cartes avec titre) se replient ; l'état est mémorisé par navigateur.
-const FOLDABLE_VIEWS=['Équipe','Documents','Vie privée','Paramètres','Web developer'];
+const FOLDABLE_VIEWS=['Équipe','Patrouilles','Documents','Vie privée','Paramètres','Web developer'];
 function shell(content) {
   const member=members.find(m=>m.id===profile.id);
   userArea.innerHTML=profileChipMarkup(profile,member);
@@ -233,6 +236,12 @@ function bindThemeCard(){
   document.querySelector('#theme-save').onclick=async()=>{const t=preview();if(!t)return;const {error}=await supabase.from('app_settings').upsert({key:THEME_SETTING_KEY,value:JSON.stringify(t),updated_by:session.user.id},{onConflict:'key'});notice.textContent=error?error.message:'Couleurs enregistrées pour tout le staff.';};
   document.querySelector('#theme-reset').onclick=async()=>{const {error}=await supabase.from('app_settings').delete().eq('key',THEME_SETTING_KEY);if(error){notice.textContent=error.message;return;}try{localStorage.removeItem('staff-theme');}catch{}applyTheme(null);const t=currentTheme();primary.value=t.primary;accent.value=t.accent;notice.textContent='Thème par défaut rétabli.';};
 }
+function bindBranding(){
+  const notice=document.querySelector('#branding-notice');
+  const done=async(fn,ok)=>{try{notice.textContent='Envoi…';branding.paths=await fn();branding=await loadBranding(supabase);applyBranding(branding,config.staffName);notice.textContent=ok;settingsView();}catch(error){notice.textContent=error.message;}};
+  for(const kind of ['logo','hero']){const input=document.querySelector(`#branding-${kind}`);input.onchange=()=>{const file=input.files[0];if(file)done(()=>uploadBranding(supabase,session.user.id,kind,file,branding.paths),kind==='logo'?'Logo mis à jour.':'Photo mise à jour.');};}
+  document.querySelectorAll('[data-branding-remove]').forEach(b=>b.onclick=()=>done(()=>removeBranding(supabase,session.user.id,b.dataset.brandingRemove,branding.paths),'Retiré.'));
+}
 function bindSeasonCard(){
   const notice=document.querySelector('#season-notice');
   document.querySelector('#season-go-patrols').onclick=()=>{patrolSeason=currentSeason;activeView='Patrouilles';render();};
@@ -260,10 +269,11 @@ function bindStaffCodeCard(){
 }
 function settingsView(){
   const seasonOptions=[currentSeason,nextSeason];
-  shell(seasonPage({current:currentSeason,previous:`${seasonStart-1}-${seasonStart}`,next:nextSeason,members:activeMembers(),nextMemberIds:staffSeasons.filter(x=>x.season===nextSeason).map(x=>x.staff_member_id),nextAssignmentCount:assignments.filter(a=>a.season===nextSeason).length,scoutsToPromote:patrolScouts.filter(s=>s.season===currentSeason&&nextScoutYear(s.year_group)).length,scoutsInNext:patrolScouts.filter(s=>s.season===nextSeason).length,esc})+settingsPage({season:settingsSeason,seasons:seasonOptions,members,staffSeasons,patrols:patrols.filter(p=>p.is_active!==false),leaders:window.patrolLeaders||[],roles,assignments,staffMemberId:profile.id,isWebDeveloper:profile.is_web_developer,esc})+staffCodeCardMarkup()+themeCard({theme:currentTheme(),presets:THEME_PRESETS,esc}));
+  shell(seasonPage({current:currentSeason,previous:`${seasonStart-1}-${seasonStart}`,next:nextSeason,members:activeMembers(),nextMemberIds:staffSeasons.filter(x=>x.season===nextSeason).map(x=>x.staff_member_id),nextAssignmentCount:assignments.filter(a=>a.season===nextSeason).length,scoutsToPromote:patrolScouts.filter(s=>s.season===currentSeason&&nextScoutYear(s.year_group)).length,scoutsInNext:patrolScouts.filter(s=>s.season===nextSeason).length,esc})+settingsPage({season:settingsSeason,seasons:seasonOptions,members,staffSeasons,patrols:patrols.filter(p=>p.is_active!==false),leaders:window.patrolLeaders||[],roles,assignments,staffMemberId:profile.id,isWebDeveloper:profile.is_web_developer,esc})+staffCodeCardMarkup()+themeCard({theme:currentTheme(),presets:THEME_PRESETS,branding,esc}));
   document.querySelector('#settings-season').onchange=e=>{settingsSeason=e.target.value;settingsView();};
   bindSeasonCard();
   bindThemeCard();
+  bindBranding();
   bindStaffCodeCard();
   document.querySelectorAll('[data-role-toggle]').forEach(box=>box.onchange=async()=>{const role_id=box.dataset.roleId,staff_member_id=box.dataset.memberId,checked=box.checked,previous=!checked,notice=document.querySelector('#settings-notice');box.disabled=true;const result=checked?await supabase.from('role_assignments').upsert({role_id,staff_member_id,season:settingsSeason},{onConflict:'role_id,staff_member_id,season'}):await supabase.from('role_assignments').delete().eq('role_id',role_id).eq('staff_member_id',staff_member_id).eq('season',settingsSeason);box.disabled=false;if(result.error){box.checked=previous;notice.textContent=result.error.message;return;}notice.textContent='Affectation enregistrée.';if(checked){if(!assignments.some(a=>a.role_id===role_id&&a.staff_member_id===staff_member_id&&a.season===settingsSeason))assignments.push({role_id,staff_member_id,season:settingsSeason,staff_roles:roles.find(r=>r.id===role_id),person:members.find(m=>m.id===staff_member_id)});}else assignments=assignments.filter(a=>!(a.role_id===role_id&&a.staff_member_id===staff_member_id&&a.season===settingsSeason));});
   document.querySelectorAll('[data-assign-role]').forEach(b=>b.onclick=()=>roleAssignmentModal(b.dataset.assignRole));document.querySelector('#add-staff-role').onclick=()=>renameRole();

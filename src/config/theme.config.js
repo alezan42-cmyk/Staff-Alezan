@@ -17,3 +17,13 @@ export const THEME_PRESETS = [
 
 export const THEME_STORAGE_KEY = 'staff-theme';
 export const THEME_SETTING_KEY = 'theme';
+
+// Logo et photo d'en-tête (bucket Storage privé « branding », réglage app_settings « branding »).
+export const BRANDING = {
+  bucket: 'branding',
+  settingKey: 'branding',
+  logoMaxPx: 256,     // le logo est redimensionné (PNG, transparence conservée)
+  heroMaxPx: 1920,    // la photo est redimensionnée (JPEG) : plus légère, métadonnées EXIF/GPS supprimées
+  heroQuality: 0.82,
+  signedUrlSeconds: 3600
+};
