@@ -371,3 +371,15 @@ html.has-hero .nav { background: #ffffffd9; backdrop-filter: blur(8px); border-r
 .cycling-item { display: flex; justify-content: space-between; align-items: center; gap: 14px; flex-wrap: wrap; padding: 12px 0; border-bottom: 1px solid var(--line); }
 .cycling-item .row-main { display: grid; gap: 3px; min-width: 220px; flex: 1 1 320px; }
 .cycling-proofs { display: flex; gap: 14px; flex-wrap: wrap; }
+
+/* Menu utilisateur (en haut à droite) : profil + déconnexion */
+.topbar #user-area { margin-left: auto; }
+.user-menu { position: relative; }
+.user-menu > summary { list-style: none; }
+.user-menu > summary::-webkit-details-marker { display: none; }
+.user-menu[open] .profile-chevron { transform: rotate(180deg); }
+.user-menu-panel { position: absolute; right: 0; top: calc(100% + 10px); min-width: 210px; display: grid; gap: 4px; padding: 8px; background: #fff; border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 14px 34px #0003; z-index: 60; }
+.user-menu-panel button { text-align: left; border: 0; background: transparent; padding: 11px 12px; border-radius: 9px; font: 600 13px 'DM Sans', sans-serif; color: var(--ink); cursor: pointer; min-height: 40px; }
+.user-menu-panel button:hover { background: var(--tint); }
+.user-menu-panel .logout { color: #a63d2f; border: 0; border-top: 1px solid var(--line); border-radius: 0 0 9px 9px; margin-top: 4px; background: transparent; }
+.user-menu-panel .logout:hover { background: #fbede7; color: #a63d2f; }

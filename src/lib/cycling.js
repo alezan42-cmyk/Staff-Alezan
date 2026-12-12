@@ -61,7 +61,7 @@ export async function fetchCyclingData() {
 export async function callValidation(accessToken, payload) {
   const response = await fetch(`${CYCLING.supabaseUrl}/functions/v1/${CYCLING.validationFunction}`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}`, apikey: CYCLING.publishableKey },
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
     body: JSON.stringify(payload)
   });
   const data = await response.json().catch(() => ({}));
