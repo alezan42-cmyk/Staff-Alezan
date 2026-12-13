@@ -84,3 +84,17 @@ test('script du formulaire : patrouilles et 15 badges, chaînes échappées', ()
   assert.equal((script.match(/\(Wuta\)|\(Kalayo\)|\(Fajro\)|\(Yangin\)|\(Tân\)/g) || []).length, 15);
   new Function(script); // syntaxe valide
 });
+import { cleanupDue, buildArchiveCsv } from '../src/lib/badges.js';
+test('rappel de nettoyage : à partir de juin de l’année de fin de saison', () => {
+  assert.equal(cleanupDue('2026-2027', '2026-12-13'), false);
+  assert.equal(cleanupDue('2026-2027', '2027-05-31'), false);
+  assert.equal(cleanupDue('2026-2027', '2027-06-01'), true);
+  assert.equal(cleanupDue('n/a', '2030-01-01'), false);
+});
+test('archive CSV : une ligne par scout et badge, guillemets échappés', () => {
+  const csv = buildArchiveCsv({ scouts: [{ id: 's', totem: 'Al"pha', patrol_id: 'p' }], choices: new Map([['s', { personal_badge: 'art' }]]), patrolChoices: new Map([['p', 'survie']]), actions: [{ scout_id: 's', badge: 'art', action_key: 'art-04', degrees: 270 }], patrolName: () => 'Faucons' });
+  const lines = csv.split('\n');
+  assert.equal(lines.length, 3);
+  assert.match(lines[1], /"Al""pha";"Faucons";"Personnel";"Art";"360";"360";"oui"/);
+  assert.match(lines[2], /"Patrouille";"Survie";"90"/);
+});

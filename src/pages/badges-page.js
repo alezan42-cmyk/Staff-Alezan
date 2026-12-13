@@ -6,8 +6,8 @@ import { parseCsvMatrix } from '../lib/csv.js';
 import { loadXlsxLibrary } from '../lib/xlsx-loader.js';
 import { downloadText } from '../lib/files.js';
 import { BADGES, BADGE_REGIONS } from '../config/badges.catalog.js';
-import { BADGE_TARGET_DEGREES, BADGE_FORM_TITLE } from '../config/staff.config.js';
-import { badgeLabel, regionOf, badgeProgress, scoutStatus, patrolVotes, parseResponses, matchResponses, buildFormScript, norm } from '../lib/badges.js';
+import { BADGE_TARGET_DEGREES, BADGE_FORM_TITLE, BADGE_CLEANUP_REMINDER_MONTH } from '../config/staff.config.js';
+import { badgeLabel, regionOf, badgeProgress, scoutStatus, patrolVotes, parseResponses, matchResponses, buildFormScript, norm, cleanupDue, buildArchiveCsv } from '../lib/badges.js';
 
 const plural = (n, word) => `${n} ${word}${n > 1 ? 's' : ''}`;
 const scoutLabel = s => s.totem ? `${s.totem}${s.first_name ? ` (${s.first_name})` : ''}` : (s.name || `${s.first_name || ''} ${s.last_name || ''}`.trim());
@@ -77,6 +77,23 @@ export async function mountBadges({ root, supabase, season, scouts, patrols, use
       const suggestion = v.top.length === 1 ? `Proposé : ${badgeLabel(v.top[0])}` : v.top.length > 1 ? `Égalité : ${v.top.map(badgeLabel).join(' / ')}` : 'Aucun vote';
       return `<article class="bdg-patrol"><div class="bdg-patrol-head"><h3>${esc(v.patrol.name)}</h3><span class="photo-badge ${chosen ? 'is-fresh' : 'is-stale'}">${chosen ? esc(badgeLabel(chosen)) : 'Badge à choisir'}</span></div><p class="subheading">${plural(v.members.length, 'scout')} · ${plural(v.voters, 'vote')} · ${esc(suggestion)}</p>${v.votes.length ? `<ul class="bdg-votes">${v.votes.map(x => `<li title="${esc(x.scoutIds.map(id => scoutLabel(byScout.get(id))).join(', '))}"><span>${esc(badgeLabel(x.badge))}</span><strong>${x.count}</strong></li>`).join('')}</ul>` : ''}<div class="bdg-patrol-actions"><select data-patrol-badge="${esc(v.patrol.id)}" aria-label="Badge retenu pour ${esc(v.patrol.name)}"><option value="">— Badge retenu —</option>${BADGE_REGIONS.map(r => `<optgroup label="${esc(r.label)}">${r.badges.map(id => `<option value="${id}" ${id === chosen ? 'selected' : ''}>${esc(BADGES[id].label)}</option>`).join('')}</optgroup>`).join('')}</select>${!chosen && v.top.length === 1 ? `<button class="button small" data-adopt="${esc(v.patrol.id)}" data-badge="${esc(v.top[0])}">Adopter « ${esc(badgeLabel(v.top[0]))} »</button>` : ''}</div>${chosen ? `<p class="subheading">${done} / ${v.members.length} ont validé ce badge</p>` : ''}</article>`;
     }).join('') || '<p class="empty">Aucune patrouille avec des scouts cette saison.</p>'}</div>`;
+  }
+
+  // ── Fin d'année : archive puis suppression des données de la saison ──────────
+  function cleanupTab() {
+    const counts = { choices: choices.size, patrols: patrolChoices.size, actions: actions.length };
+    const empty = !counts.choices && !counts.patrols && !counts.actions;
+    return `<section class="bdg-step"><h3>Nettoyer les données de ${esc(season)}</h3><p class="subheading">Les choix de badges et les avancées concernent des mineurs : à la fin de l’année, on ne les garde pas. Télécharge d’abord l’archive si tu veux conserver un bilan, puis supprime.</p><p class="bdg-summary">${plural(counts.choices, 'choix de scout')} · ${plural(counts.patrols, 'badge')} de patrouille · ${plural(counts.actions, 'action cochée')}</p><div class="page-actions"><button class="button secondary small" data-act="download-archive" ${empty ? 'disabled' : ''}>Télécharger l’archive (CSV)</button><button class="button danger small" data-act="cleanup" ${empty ? 'disabled' : ''}>Supprimer les données de la saison…</button></div>${notice ? `<p class="notice" role="status">${esc(notice)}</p>` : ''}<p class="subheading">Le catalogue des badges n’est pas touché. Le fichier CSV contient des noms : garde-le dans un endroit privé du staff.</p></section>`;
+  }
+  async function cleanup() {
+    const typed = window.prompt(`Cette action supprime définitivement les choix, votes et avancées de badges de la saison ${season}.\n\nTape « ${season} » pour confirmer.`);
+    if (typed === null) return;
+    if (typed.trim() !== season) throw new Error('Confirmation incorrecte : rien n’a été supprimé.');
+    check(await supabase.from('badge_actions').delete().eq('season', season));
+    check(await supabase.from('badge_choices').delete().eq('season', season));
+    check(await supabase.from('badge_patrol_choices').delete().eq('season', season));
+    choices = new Map(); patrolChoices = new Map(); actions = [];
+    notice = `Données de badges de la saison ${season} supprimées.`;
   }
 
   // ── Formulaire et import ───────────────────────────────────────────────────
@@ -214,8 +231,8 @@ export async function mountBadges({ root, supabase, season, scouts, patrols, use
   function paint() {
     const statuses = scouts.map(statusOf);
     const reached = statuses.filter(s => s.goalReached).length, none = statuses.filter(s => s.missing.length).length;
-    const tabs = [['track', 'Suivi'], ['patrols', 'Patrouilles'], ['form', 'Formulaire et réponses']];
-    root.innerHTML = `<section class="card bdg-root"><div class="photo-top"><div><span class="eyebrow">Badges · ${esc(season)}</span><h2>Avancées des scouts</h2></div></div><div class="bdg-summary-cards"><div><strong>${reached} / ${scouts.length}</strong><span>objectif atteint (1 personnel + 1 patrouille)</span></div><div><strong>${none}</strong><span>${none > 1 ? 'scouts avec un badge' : 'scout avec un badge'} à choisir</span></div></div><div class="segmented bdg-tabs" role="tablist" aria-label="Badges">${tabs.map(([id, label]) => `<button type="button" role="tab" data-tab="${id}" aria-selected="${tab === id}">${label}</button>`).join('')}</div>${tab === 'form' ? '' : notice ? `<p class="notice" role="status">${esc(notice)}</p>` : ''}<div class="bdg-panel">${tab === 'patrols' ? patrolsTab() : tab === 'form' ? formTab() : trackTab()}</div></section>`;
+    const tabs = [['track', 'Suivi'], ['patrols', 'Patrouilles'], ['form', 'Formulaire et réponses'], ['cleanup', 'Fin d’année']];
+    root.innerHTML = `<section class="card bdg-root"><div class="photo-top"><div><span class="eyebrow">Badges · ${esc(season)}</span><h2>Avancées des scouts</h2></div></div>${cleanupDue(season, todayISO, BADGE_CLEANUP_REMINDER_MONTH) && (choices.size || actions.length) ? `<p class="photo-alert" role="status">La saison ${esc(season)} se termine : pense à nettoyer les données (onglet « Fin d’année »).</p>` : ''}<div class="bdg-summary-cards"><div><strong>${reached} / ${scouts.length}</strong><span>objectif atteint (1 personnel + 1 patrouille)</span></div><div><strong>${none}</strong><span>${none > 1 ? 'scouts avec un badge' : 'scout avec un badge'} à choisir</span></div></div><div class="segmented bdg-tabs" role="tablist" aria-label="Badges">${tabs.map(([id, label]) => `<button type="button" role="tab" data-tab="${id}" aria-selected="${tab === id}">${label}</button>`).join('')}</div>${tab === 'form' || tab === 'cleanup' ? '' : notice ? `<p class="notice" role="status">${esc(notice)}</p>` : ''}<div class="bdg-panel">${tab === 'patrols' ? patrolsTab() : tab === 'form' ? formTab() : tab === 'cleanup' ? cleanupTab() : trackTab()}</div></section>`;
     const q = root.querySelector('#bdg-q');
     if (q) { q.oninput = () => { filter.q = q.value; repaintList(); }; }
   }
@@ -226,7 +243,7 @@ export async function mountBadges({ root, supabase, season, scouts, patrols, use
 
   root.addEventListener('click', async e => {
     const tabButton = e.target.closest('[data-tab]');
-    if (tabButton) { tab = tabButton.dataset.tab; notice = tab === 'form' ? notice : ''; paint(); return; }
+    if (tabButton) { tab = tabButton.dataset.tab; notice = tab === 'form' || tab === 'cleanup' ? notice : ''; paint(); return; }
     const open = e.target.closest('[data-open-scout]');
     if (open) { openScout(open.dataset.openScout); return; }
     const adopt = e.target.closest('[data-adopt]');
@@ -237,6 +254,8 @@ export async function mountBadges({ root, supabase, season, scouts, patrols, use
       const act = button.dataset.act;
       if (act === 'copy-script') { await navigator.clipboard.writeText(formScript()); notice = 'Script copié.'; paint(); }
       else if (act === 'download-script') downloadText(formScript(), 'creer-formulaire-badges.gs', 'text/plain;charset=utf-8');
+      else if (act === 'download-archive') downloadText('\uFEFF' + buildArchiveCsv({ scouts, choices, patrolChoices, actions, patrolName, target: BADGE_TARGET_DEGREES }), `archive-badges-${season}.csv`, 'text/csv;charset=utf-8');
+      else if (act === 'cleanup') { await cleanup(); paint(); }
       else if (act === 'pick-file') root.querySelector('#bdg-file').click();
       else if (act === 'cancel-import') { importState = null; notice = ''; paint(); }
       else if (act === 'apply-import') { await applyImport(); paint(); }
