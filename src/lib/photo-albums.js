@@ -46,7 +46,7 @@ export function albumPlan({ season, albums, events, todayISO, permanent, eventKi
     .filter(item => item.kind)
     .sort((a, b) => a.event.starts_at.localeCompare(b.event.starts_at))
     .map(({ event, kind }) => {
-      const album = mine.find(a => !used.has(a.id) && a.kind === kind && a.event_start === event.starts_at && a.event_end === endOf(event)) || null;
+      const album = mine.find(a => !used.has(a.id) && a.event_id === event.id) || null;
       if (album) used.add(album.id);
       const state = endOf(event) < todayISO ? 'past' : event.starts_at > todayISO ? 'upcoming' : 'ongoing';
       return { kind, event, album, state, start: event.starts_at, end: endOf(event) };

@@ -14,7 +14,7 @@ const ICON_PEOPLE = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none"
 const dateRange = (start, end) => (end && end !== start ? `${formatDate(new Date(`${start}T12:00:00Z`))} → ${formatDate(new Date(`${end}T12:00:00Z`))}` : formatDate(new Date(`${start}T12:00:00Z`)));
 const plural = (n, word) => `${n} ${word}${n > 1 ? 's' : ''}`;
 
-export async function mountPhotos({ root, supabase, season, events, userId, todayISO }) {
+export async function mountPhotos({ root, supabase, season, events, userId, todayISO, onChange = () => {} }) {
   let albums = [], notice = '';
 
   async function load() {
@@ -43,7 +43,7 @@ export async function mountPhotos({ root, supabase, season, events, userId, toda
     const { album, event, state } = item;
     const when = dateRange(item.start, item.end);
     const stateText = state === 'upcoming' ? 'À venir' : state === 'ongoing' ? 'En cours' : 'Passé';
-    return `<li class="photo-row ${album?.url ? '' : state === 'upcoming' ? '' : 'needs-album'}"><div class="photo-row-main"><strong>${esc(event.title.trim())}</strong><span>${esc(when)} · ${stateText}</span>${album?.notes ? `<span class="photo-notes">${esc(album.notes)}</span>` : ''}</div><div class="photo-row-actions">${album?.url ? `${openLink(album)}${iconButton('edit-album', `data-id="${esc(album.id)}"`, `Modifier l’album ${event.title}`, ICON_EDIT)}${iconButton('delete-album', `data-id="${esc(album.id)}"`, `Supprimer l’album ${event.title}`, ICON_TRASH, 'danger')}` : `<button class="button ${state === 'upcoming' ? 'secondary' : ''} small" data-act="add-for-event" data-kind="${esc(item.kind)}" data-title="${esc(event.title.trim())}" data-start="${esc(item.start)}" data-end="${esc(item.end)}">${state === 'upcoming' ? 'Ajouter le lien' : 'Créer l’album'}</button>`}</div></li>`;
+    return `<li class="photo-row ${album?.url ? '' : state === 'upcoming' ? '' : 'needs-album'}"><div class="photo-row-main"><strong>${esc(event.title.trim())}</strong><span>${esc(when)} · ${stateText}</span>${album?.notes ? `<span class="photo-notes">${esc(album.notes)}</span>` : ''}</div><div class="photo-row-actions">${album?.url ? `${openLink(album)}${iconButton('edit-album', `data-id="${esc(album.id)}"`, `Modifier l’album ${event.title}`, ICON_EDIT)}${iconButton('delete-album', `data-id="${esc(album.id)}"`, `Supprimer l’album ${event.title}`, ICON_TRASH, 'danger')}` : `<button class="button ${state === 'upcoming' ? 'secondary' : ''} small" data-act="add-for-event" data-kind="${esc(item.kind)}" data-event="${esc(event.id)}" data-title="${esc(event.title.trim())}" data-start="${esc(item.start)}" data-end="${esc(item.end)}">${state === 'upcoming' ? 'Ajouter le lien' : 'Créer l’album'}</button>`}</div></li>`;
   }
 
   function otherRow(album) {
@@ -59,14 +59,14 @@ export async function mountPhotos({ root, supabase, season, events, userId, toda
 <div class="photo-permanent">${p.permanent.map(permanentCard).join('')}</div>
 ${p.groups.map(g => `<section class="photo-group"><h4>${esc(g.plural)}<span class="recipe-count">${g.items.length}</span></h4><ul class="photo-list">${g.items.map(activityRow).join('')}</ul></section>`).join('') || '<p class="empty">Aucun camp ni hike dans le calendrier de cette saison. Ils apparaîtront ici dès qu’ils seront ajoutés au calendrier.</p>'}
 ${p.others.length ? `<section class="photo-group"><h4>Autres albums<span class="recipe-count">${p.others.length}</span></h4><ul class="photo-list">${p.others.map(otherRow).join('')}</ul></section>` : ''}
-<p class="setup">Les photos de mineurs demandent l’accord des familles (droit à l’image). Les liens d’albums ne sont visibles que par les chefs ; partage-les aux familles par le canal habituel, et ne partage jamais l’album chefs uniquement.</p></section>`;
+<p class="setup">Le lien d’un album de camp ou de hike apparaît automatiquement dans le calendrier des chefs et dans l’agenda des scouts (jamais celui de l’album chefs uniquement). Les photos de mineurs demandent l’accord des familles (droit à l’image). Les liens d’albums ne sont visibles que par les chefs ; partage-les aux familles par le canal habituel, et ne partage jamais l’album chefs uniquement.</p></section>`;
   }
 
-  const refresh = async () => { if (await load()) paint(); };
+  const refresh = async () => { if (await load()) paint(); onChange(); };
   const check = ({ error }) => { if (error) throw new Error(error.message); };
   const today = () => todayISO;
 
-  function albumForm({ album = null, kind, title = '', start = null, end = null, fixedTitle = false }) {
+  function albumForm({ album = null, kind, title = '', start = null, end = null, eventId = null, chefOnly = false, fixedTitle = false }) {
     openDialog({
       title: album ? 'Modifier l’album' : 'Lien de l’album', onDone: refresh,
       fields: `${fixedTitle ? `<input type="hidden" name="title" value="${esc(title)}"><p class="wide"><strong>${esc(title)}</strong></p>` : `<div class="wide"><label>Nom de l’album<input class="field" name="title" value="${esc(album?.title ?? title)}" required maxlength="120"></label></div>`}<div class="wide"><label>Lien de l’album partagé<input class="field" type="url" name="url" value="${esc(album?.url || '')}" placeholder="https://photos.app.goo.gl/…" required maxlength="600" inputmode="url"></label><small class="muted">Google Photos, iCloud, Drive… tout lien https qui ouvre l’album.</small></div><div class="wide"><label>Note (facultatif)<textarea class="field" name="notes" rows="2" maxlength="1000" placeholder="Qui peut ajouter des photos, mot de passe, règles de tri…">${esc(album?.notes || '')}</textarea></label></div>`,
@@ -76,7 +76,7 @@ ${p.others.length ? `<section class="photo-group"><h4>Autres albums<span class="
         const row = { title: v.title.trim(), url, notes: (v.notes || '').trim() || null, updated_at: new Date().toISOString() };
         if (!row.title) throw new Error('Donne un nom à l’album.');
         if (album) check(await supabase.from('photo_albums').update(row).eq('id', album.id));
-        else check(await supabase.from('photo_albums').insert({ ...row, season, kind, event_start: start, event_end: end, created_by: userId }));
+        else check(await supabase.from('photo_albums').insert({ ...row, season, kind, event_start: start, event_end: end, event_id: eventId, chef_only: chefOnly, created_by: userId }));
       }
     });
   }
@@ -96,9 +96,9 @@ ${p.others.length ? `<section class="photo-group"><h4>Autres albums<span class="
   const actions = {
     'edit-permanent': (id, el) => {
       const def = PHOTO_PERMANENT_ALBUMS.find(d => d.kind === el.dataset.kind);
-      albumForm({ album: albums.find(a => a.season === season && a.kind === def.kind) || null, kind: def.kind, title: def.label, fixedTitle: true });
+      albumForm({ album: albums.find(a => a.season === season && a.kind === def.kind) || null, kind: def.kind, title: def.label, chefOnly: def.chefOnly, fixedTitle: true });
     },
-    'add-for-event': (id, el) => albumForm({ kind: el.dataset.kind, title: el.dataset.title, start: el.dataset.start, end: el.dataset.end }),
+    'add-for-event': (id, el) => albumForm({ kind: el.dataset.kind, title: el.dataset.title, start: el.dataset.start, end: el.dataset.end, eventId: el.dataset.event }),
     'edit-album': id => { const album = albums.find(a => a.id === id); if (album) albumForm({ album, kind: album.kind }); },
     'add-other': () => otherForm(),
     added: async id => check(await supabase.from('photo_albums').update({ last_added_on: today(), updated_at: new Date().toISOString() }).eq('id', id)),
