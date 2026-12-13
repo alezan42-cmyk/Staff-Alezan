@@ -141,3 +141,5 @@ export const BADGE_TARGET_DEGREES = 360;
 export const BADGE_YEAR_GROUPS = ['ECLAI-1', 'ECLAI-2', 'ECLAI-3', 'ECLAI-4'];
 // Objectif par scout : un badge personnel et le badge retenu par sa patrouille.
 export const BADGE_FORM_TITLE = (season, staffName) => `Badges ${staffName} ${season}`;
+// Badges : à partir de ce mois (1-12) de l'année de fin de saison, le site rappelle de nettoyer les données (RGPD).
+export const BADGE_CLEANUP_REMINDER_MONTH = 6;

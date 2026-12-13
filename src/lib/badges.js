@@ -152,3 +152,26 @@ function creerFormulaireBadges() {
 }
 `;
 }
+
+// ── Fin d'année : rappel et archive avant nettoyage ──────────────────────────
+// Saison « 2026-2027 » : le rappel apparaît dès le mois `reminderMonth` de 2027 (et reste ensuite).
+export function cleanupDue(season, todayISO, reminderMonth = 6) {
+  const m = /^(\d{4})-(\d{4})$/.exec(String(season || ''));
+  if (!m) return false;
+  return String(todayISO) >= `${m[2]}-${String(reminderMonth).padStart(2, '0')}-01`;
+}
+
+const csvCell = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+// Archive CSV (une ligne par scout × badge) : avancée en degrés, pour garder une trace avant suppression.
+export function buildArchiveCsv({ scouts, choices, patrolChoices, actions, patrolName, target = 360, badges = BADGES }) {
+  const lines = [['Scout', 'Patrouille', 'Type', 'Badge', 'Degrés', 'Objectif', 'Validé'].map(csvCell).join(';')];
+  for (const s of scouts) {
+    const personal = choices.get(s.id)?.personal_badge, patrol = patrolChoices.get(s.patrol_id);
+    for (const [type, badge] of [['Personnel', personal], ['Patrouille', patrol]]) {
+      if (!badge) continue;
+      const p = badgeProgress(badge, actions.filter(a => a.scout_id === s.id && a.badge === badge), target, badges);
+      lines.push([s.totem || s.name, patrolName(s), type, badgeLabel(badge, badges), p.degrees, target, p.complete ? 'oui' : 'non'].map(csvCell).join(';'));
+    }
+  }
+  return lines.join('\n');
+}
