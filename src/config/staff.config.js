@@ -95,3 +95,12 @@ export const SCOUT_EVENT_KINDS = [
   ['Camp', 'Camp'],
   ['24h vélo', '24h vélo']
 ];
+
+// ── Suggestions de plans (Intendance) d'après le calendrier ──────────────────
+// [mot cherché dans le type ou le nom de l'événement (sans accents, minuscules), type de plan créé].
+// Ajoute ici d'autres activités qui demandent un plan de repas (ex. ['week-end', 'camp']).
+export const PLAN_SUGGESTION_RULES = [
+  ['camp', 'camp'],
+  ['hike', 'hike'],
+  ['veillee', 'camp']
+];
