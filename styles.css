@@ -555,3 +555,20 @@ button, a, summary, [role="tab"], input, select, textarea { touch-action: manipu
   .cal-toolbar .icon-button { width: 36px; }
   .agenda-head h2 { font-size: 20px; }
 }
+
+/* Formulaires : puces qui ne se chevauchent plus (retour à la ligne), listes déroulantes homogènes */
+.chip-group { gap: 8px; }
+.chip-choice span { display: inline-flex; align-items: center; min-height: 38px; padding: 0 14px; line-height: 1.2; box-sizing: border-box; }
+.chip-fieldset legend { margin-bottom: 10px; }
+.chip-fieldset + .chip-group, .event-audience + .chip-group { margin-top: -4px; }
+.event-audience .muted, .event-audience small { display: block; margin-top: 8px; }
+.modal select.field { appearance: none; -webkit-appearance: none; min-height: 46px; padding-right: 38px; background-color: #fff; background-repeat: no-repeat; background-position: right 14px center; background-size: 12px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5 6 6.5l5-5' fill='none' stroke='%23173f82' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+.scout-share-fields > summary .muted { font-weight: 500; font-size: 13px; }
+.scout-share-fields > summary { list-style: none; }
+.scout-share-fields > summary::-webkit-details-marker { display: none; }
+.scout-share-fields > summary::after { content: '▾'; margin-left: auto; color: var(--ink-soft); transition: transform .2s; }
+.scout-share-fields[open] > summary::after { transform: rotate(180deg); }
+.scout-share-body { padding-top: 4px; }
+.scout-share-body .chip-choice { justify-self: start; }
+.scout-share-body p { margin: 0; line-height: 1.45; }
+.scout-share-fields { margin: 4px 0; }
