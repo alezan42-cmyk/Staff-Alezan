@@ -115,3 +115,20 @@ export const TENT_KINDS = [
 ];
 // Couleurs proposées pour distinguer les malles.
 export const TRUNK_COLORS = ['#173f82', '#f28c28', '#2f8f5b', '#b8323f', '#7a4fb5', '#0f8aa6', '#8a6a3b', '#4b5563'];
+
+// ── Photos ───────────────────────────────────────────────────────────────────
+export const PHOTOS_ROLE_SLUG = 'photos';
+// Mois (1-12) où commence une saison : une saison « 2026-2027 » va d'août 2026 à juillet 2027.
+export const SEASON_FIRST_MONTH = 8;
+// Albums « permanents » : un par saison, à alimenter régulièrement. chefOnly = jamais partagé aux familles.
+export const PHOTO_PERMANENT_ALBUMS = [
+  { kind: 'year', label: 'Album de l’année', hint: 'Les meilleurs moments de l’année, partagés avec les familles.', chefOnly: false },
+  { kind: 'chef', label: 'Album chefs uniquement', hint: 'Version complète, visible par le staff seulement.', chefOnly: true }
+];
+// Jours sans nouvelle photo avant que l'album permanent soit signalé « à alimenter ».
+export const PHOTO_REMINDER_DAYS = 30;
+// Albums par activité : [mot cherché dans le type ou le titre de l'événement, type d'album, libellé au pluriel, libellé au singulier].
+export const PHOTO_EVENT_ALBUMS = [
+  { kind: 'camp', word: 'camp', plural: 'Camps', singular: 'Camp' },
+  { kind: 'hike', word: 'hike', plural: 'Hikes', singular: 'Hike' }
+];
