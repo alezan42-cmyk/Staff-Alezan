@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { missingCount, isComplete, trunkProgress, missingByTrunk, parseBulkItems, toggledFound, clampFound, tentsByKind, buildExportModel, buildWorkbookSheets, printHtml, exportFileName } from '../src/lib/materiel.js';
+import { LOOSE_LABEL, looseItems, missingCount, isComplete, trunkProgress, missingByTrunk, parseBulkItems, toggledFound, clampFound, tentsByKind, buildExportModel, buildWorkbookSheets, printHtml, exportFileName } from '../src/lib/materiel.js';
 
 const kinds = [['canadienne', 'Canadienne'], ['t-event', 'T event']];
 const trunks = [{ id: 't1', name: 'Malle cuisine', position: 1, location: 'Local scout', notes: 'Pour les camps' }, { id: 't2', name: 'Malle 10', position: 0 }];
@@ -42,13 +42,29 @@ test('export daté : feuilles, À racheter, nom de fichier, échappement HTML', 
   assert.equal(model.toBuy.length, 3);
   assert.deepEqual(model.toBuy.map(r => r.missing), [2, 2, 1]);
   const sheets = buildWorkbookSheets(model, 'Alezan');
-  assert.deepEqual(sheets.map(s => s.title), ['À racheter', 'Inventaire', 'Malles', 'Tentes']);
-  assert.match(sheets[0].aoa[0][0], /13\/12\/2026/);
-  assert.equal(sheets[3].aoa[3][1], 'T event');
+  assert.deepEqual(sheets.map(s => s.title), ['À racheter', 'Inventaire', 'Malles', 'Rangement', 'Tentes']);
+  assert.match(sheets[0].subtitle, /13\/12\/2026/);
+  assert.equal(sheets[4].rows[0][1], 'T event');
   assert.equal(exportFileName('Staff Alézan', date, 'xlsx'), 'Materiel-Staff-Alezan-2026-12-13.xlsx');
-  assert.deepEqual(sheets[2].aoa[3], ['Malle 10', '', '', 0, 2, 2]);
-  assert.deepEqual(sheets[2].aoa[4].slice(0, 3), ['Malle cuisine', 'Local scout', 'Pour les camps']);
+  assert.equal(exportFileName('Alezan', date, 'xlsx', '24h vélo'), '24h-velo-Alezan-2026-12-13.xlsx');
+  assert.deepEqual(sheets[2].rows[0].slice(0, 3), ['Malle 10', '', '']);
+  assert.deepEqual(sheets[2].rows[1].slice(0, 3), ['Malle cuisine', '', 'Local scout']);
   const html = printHtml(model, 'Alezan');
   assert.ok(html.includes('Lieu : Local scout'));
   assert.ok(html.includes('Bâche &lt;b&gt;') && !html.includes('<b>'));
+});
+
+test('objets sans malle, remarques et rangement dans l\u2019export', () => {
+  const zones = [{ id: 'z1', kind: 'zone', name: 'Fond', position: 0 }, { id: 'd', kind: 'door', name: 'Porte', side: 'right' }];
+  const withZone = trunks.map(t => (t.id === 't1' ? { ...t, zone_id: 'z1' } : t));
+  const noted = items.map(i => (i.id === 'd' ? { ...i, note: 'trouée' } : i));
+  assert.deepEqual(looseItems(noted).map(i => i.label), ['Bâche <b>']);
+  const model = buildExportModel({ trunks: withZone, items: noted, tents: [], kinds, zones, date: new Date('2026-12-13T15:00:00Z') });
+  assert.equal(model.inventory.at(-1).trunk, LOOSE_LABEL);
+  assert.equal(model.inventory.at(-1).note, 'trouée');
+  assert.deepEqual(model.placement, [{ zone: 'Fond', notes: '', trunks: ['Malle cuisine'] }]);
+  assert.deepEqual(model.unplaced, ['Malle 10']);
+  const sheets = buildWorkbookSheets(model, 'A');
+  assert.deepEqual(sheets[3].rows.at(-1).map(c => (typeof c === 'object' ? c.v : c)), ['Non placées', 'Malle 10', '']);
+  assert.ok(printHtml(model).includes('Rangement dans la centrale'));
 });
