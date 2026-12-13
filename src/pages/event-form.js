@@ -1,4 +1,5 @@
 import { EVENT_PRESETS, SCOUT_EVENT_KINDS } from '../config/staff.config.js';
+import { kindOptions, NEW_KIND } from '../lib/calendar-agenda.js';
 
 const REPEAT_OPTIONS = [['', 'Ne pas répéter'], ['7', 'Chaque semaine'], ['14', 'Toutes les 2 semaines']];
 
@@ -10,7 +11,7 @@ function initialPreset(event) {
 }
 
 // Champs du formulaire d'événement (création ou modification).
-export function eventFormFields({ event, memberNames, audienceMembers = [], todayISO, esc }) {
+export function eventFormFields({ event, memberNames, audienceMembers = [], todayISO, esc, usedKinds = [] }) {
   const val = key => esc(event?.[key] ?? '');
   const startDate = event?.starts_at || todayISO();
   const endDate = event?.ends_at || startDate;
@@ -41,7 +42,8 @@ ${event ? '' : `<div class="wide event-repeat"><label for="event-repeat">Répét
 <details class="wide scout-share-fields" ${event?.scout_visible ? 'open' : ''}><summary>Pour les scouts <span class="muted">${event?.scout_visible ? 'dans l’agenda des scouts' : 'non visible'}</span></summary>
   <div class="scout-share-body"><label class="chip-choice"><input type="checkbox" name="scout_visible" id="event-scout-visible" ${event?.scout_visible ? 'checked' : ''}><span>Partager dans l’agenda des scouts</span></label>
   <p class="muted"><small>Les scouts reçoivent uniquement : le type, la date, l’heure, le lieu et la note ci-dessous. Ni le nom de l’événement, ni les notes, responsables ou documents du staff. Indisponible pour un événement réservé à certaines personnes.</small></p>
-  <div><label for="event-scout-kind">Type</label><select class="field" id="event-scout-kind" name="scout_kind">${SCOUT_EVENT_KINDS.map(([value, label]) => `<option value="${esc(value)}" ${event?.scout_kind === value ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select></div>
+  <div class="kind-field"><label for="event-scout-kind">Type</label><select class="field" id="event-scout-kind" name="scout_kind">${kindOptions(SCOUT_EVENT_KINDS.map(([value]) => value), usedKinds, event?.scout_kind).map(kind => `<option value="${esc(kind)}" ${(event?.scout_kind || SCOUT_EVENT_KINDS[0][0]) === kind ? 'selected' : ''}>${esc(kind)}</option>`).join('')}<option value="${NEW_KIND}">＋ Autre type…</option></select>
+  <input class="field kind-new" id="event-scout-kind-new" name="scout_kind_new" maxlength="40" placeholder="Nom du nouveau type (ex. Soirée jeux)" aria-label="Nom du nouveau type"></div>
   <div><label for="event-scout-note">Note pour les scouts</label><textarea class="field" id="event-scout-note" name="scout_note" rows="3" maxlength="1500" placeholder="Ex. : apporter une gourde et un pique-nique">${val('scout_note')}</textarea></div></div></details>
 <fieldset class="wide chip-fieldset"><legend>Chefs responsables</legend><div class="chip-group">${names.length ? names.map(n => `<label class="chip-choice"><input type="checkbox" name="responsible_names" value="${esc(n)}" ${chosen.has(n) ? 'checked' : ''}><span>${esc(n)}</span></label>`).join('') : '<span class="muted">Aucun chef actif cette saison.</span>'}</div></fieldset>
 <div class="wide"><label for="event-file-url">Document de réunion (lien Drive)</label><input class="field" id="event-file-url" name="file_url" value="${val('file_url')}" type="url" placeholder="https://drive.google.com/…"></div>
