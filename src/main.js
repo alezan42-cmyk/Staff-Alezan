@@ -374,7 +374,7 @@ function calendarView(){
   document.querySelector('#prev').onclick=()=>{month=new Date(y,m-1,1);calendarView()};
   document.querySelector('#next').onclick=()=>{month=new Date(y,m+1,1);calendarView()};
   bindCalendarFeed({supabase,baseUrl:config.url});
-  bindScoutShare({supabase});
+  bindScoutShare({supabase,baseUrl:config.url});
   document.querySelector('#add-event').onclick=()=>eventModal();
   document.querySelector('#download-ics').onclick=()=>downloadCalendarIcs(events,`${config.staffName} · ${currentSeason}`);document.querySelectorAll('[data-edit-event]').forEach(b=>b.onclick=()=>eventModal(events.find(x=>x.id===b.dataset.editEvent)));document.querySelectorAll('[data-delete-event]').forEach(b=>b.onclick=async()=>{const target=events.find(x=>x.id===b.dataset.deleteEvent);if(target?.series_id){eventModal(target);return;}if(!confirm('Supprimer cet événement ?'))return;const {error}=await supabase.from('calendar_events').delete().eq('id',b.dataset.deleteEvent);if(error){alert(error.message);return;}await bootstrap();activeView='Calendrier';render();});
 }

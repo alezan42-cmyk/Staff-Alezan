@@ -39,3 +39,9 @@ export function shareUrl(pageHref, token) {
   url.search = ''; url.hash = token;
   return url.href;
 }
+
+// Abonnement agenda (iPhone, Google Agenda, Outlook) : même jeton, servi par la fonction Edge calendar-feed.
+export function scoutFeedUrl(baseUrl, token) {
+  return `${baseUrl}/functions/v1/calendar-feed?token=${encodeURIComponent(token)}&audience=scouts`;
+}
+export const toWebcal = url => url.replace(/^https?:/, 'webcal:');
