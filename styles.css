@@ -572,3 +572,8 @@ button, a, summary, [role="tab"], input, select, textarea { touch-action: manipu
 .scout-share-body .chip-choice { justify-self: start; }
 .scout-share-body p { margin: 0; line-height: 1.45; }
 .scout-share-fields { margin: 4px 0; }
+
+/* Intendance : suggestions de plans d'après le calendrier */
+.plan-suggestions { margin: 14px 0; padding: 12px 14px; border-radius: 14px; background: color-mix(in srgb, var(--lime) 10%, #fff); border: 1px solid color-mix(in srgb, var(--lime) 35%, #fff); }
+.plan-suggestions h4 { margin: 0; font-size: 15px; }
+.plan-suggestions .camp-plan-row { background: #fff; border-radius: 10px; padding: 8px 10px; margin-top: 8px; }
