@@ -664,3 +664,9 @@ button, a, summary, [role="tab"], input, select, textarea { touch-action: manipu
 .mat-tent-main p { margin: 8px 0 0; font-size: 13px; white-space: pre-line; overflow-wrap: anywhere; }
 .mat-tent-actions { display: flex; flex-direction: column; flex: none; }
 @media (max-width: 600px) { .mat-trunk-grid, .mat-tent-grid { grid-template-columns: 1fr; } .mat-export { width: 100%; } .mat-export .button { flex: 1; min-height: 40px; } }
+
+/* Malles : lieu, description, et espacement entre les cartes d'une page de rôle */
+.mat-root { margin: 24px 0; }
+.mat-lid-place { display: flex; align-items: center; gap: 5px; padding: 0 6px; font-size: 12px; font-weight: 600; opacity: .95; }
+.mat-lid-place svg { flex: none; }
+.mat-notes { margin: 0 0 10px; font-size: 13px; color: var(--ink-soft); white-space: pre-line; overflow-wrap: anywhere; }

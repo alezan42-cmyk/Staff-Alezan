@@ -79,7 +79,7 @@ export function buildExportModel({ trunks, items, tents, kinds, date = new Date(
   for (const item of sortItems(items.filter(i => !i.trunk_id))) inventory.push({ trunk: 'Hors malle', label: item.label, quantity: item.quantity, found: item.found, missing: missingCount(item) });
   const toBuy = inventory.filter(r => r.missing > 0);
   const tentRows = sortTents(tents, kinds).map(t => ({ name: t.name, kind: kindLabel(kinds, t.kind), notes: t.notes || '' }));
-  return { date, inventory, toBuy, tents: tentRows, trunks: sortedTrunks.map(t => ({ name: t.name, ...trunkProgress(items.filter(i => i.trunk_id === t.id)) })), trunkName };
+  return { date, inventory, toBuy, tents: tentRows, trunks: sortedTrunks.map(t => ({ name: t.name, location: t.location || '', description: t.notes || '', ...trunkProgress(items.filter(i => i.trunk_id === t.id)) })), trunkName };
 }
 
 export function buildWorkbookSheets(model, staffName = '') {
@@ -88,6 +88,7 @@ export function buildWorkbookSheets(model, staffName = '') {
   return [
     sheet('À racheter', ['Malle', 'Objet', 'Quantité voulue', 'Quantité présente', 'À racheter'], model.toBuy.map(r => [r.trunk, r.label, r.quantity, r.found, r.missing]), [22, 44, 16, 17, 12]),
     sheet('Inventaire', ['Malle', 'Objet', 'Quantité voulue', 'Quantité présente', 'Manque', 'État'], model.inventory.map(r => [r.trunk, r.label, r.quantity, r.found, r.missing, r.missing ? 'Manquant' : 'Complet']), [22, 44, 16, 17, 10, 12]),
+    sheet('Malles', ['Malle', 'Lieu', 'Description', 'Objets présents', 'Objets voulus', 'Manquants'], model.trunks.map(t => [t.name, t.location, t.description, t.found, t.total, t.missing]), [22, 28, 50, 15, 14, 11]),
     sheet('Tentes', ['Nom', 'Type', 'Notes'], model.tents.map(t => [t.name, t.kind, t.notes]), [24, 16, 60])
   ];
 }
@@ -99,7 +100,7 @@ export function printHtml(model, staffName = '') {
   const buy = model.toBuy.length ? `<table><tr><th>Malle</th><th>Objet</th><th>Voulu</th><th>Présent</th><th>À racheter</th></tr>${model.toBuy.map(r => `<tr><td>${esc(r.trunk)}</td><td>${esc(r.label)}</td>${num(r.quantity)}${num(r.found)}<td class="n miss">${r.missing}</td></tr>`).join('')}</table>` : '<p>Rien à racheter : tout est là.</p>';
   const trunks = model.trunks.map(t => {
     const rows = model.inventory.filter(r => r.trunk === t.name);
-    return `<h3>${esc(t.name)} — ${t.found}/${t.total}${t.missing ? ` (${t.missing} manquant${t.missing > 1 ? 's' : ''})` : ' (complète)'}</h3>${rows.length ? `<table><tr><th>Objet</th><th>Voulu</th><th>Présent</th><th>État</th></tr>${rows.map(r => `<tr><td>${esc(r.label)}</td>${num(r.quantity)}${num(r.found)}<td class="${r.missing ? 'miss' : 'ok'}">${r.missing ? `manque ${r.missing}` : '✓'}</td></tr>`).join('')}</table>` : '<p>Check-list vide.</p>'}`;
+    return `<h3>${esc(t.name)} — ${t.found}/${t.total}${t.missing ? ` (${t.missing} manquant${t.missing > 1 ? 's' : ''})` : ' (complète)'}</h3>${t.location ? `<p class="sub">Lieu : ${esc(t.location)}</p>` : ''}${t.description ? `<p class="sub">${esc(t.description)}</p>` : ''}${rows.length ? `<table><tr><th>Objet</th><th>Voulu</th><th>Présent</th><th>État</th></tr>${rows.map(r => `<tr><td>${esc(r.label)}</td>${num(r.quantity)}${num(r.found)}<td class="${r.missing ? 'miss' : 'ok'}">${r.missing ? `manque ${r.missing}` : '✓'}</td></tr>`).join('')}</table>` : '<p>Check-list vide.</p>'}`;
   }).join('');
   const loose = model.inventory.filter(r => r.trunk === 'Hors malle');
   const looseHtml = loose.length ? `<h3>Hors malle</h3><table><tr><th>Objet</th><th>Voulu</th><th>Présent</th></tr>${loose.map(r => `<tr><td>${esc(r.label)}</td>${num(r.quantity)}${num(r.found)}</tr>`).join('')}</table>` : '';
