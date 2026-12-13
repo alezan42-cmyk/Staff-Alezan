@@ -104,3 +104,14 @@ export const PLAN_SUGGESTION_RULES = [
   ['hike', 'hike'],
   ['veillee', 'camp']
 ];
+
+// ── Centrale / matos ─────────────────────────────────────────────────────────
+// Slug (stable) du rôle qui affiche la page du matériel. Voir Paramètres › Rôles.
+export const MATERIEL_ROLE_SLUG = 'centrale-matos';
+// Types de tente proposés ([valeur enregistrée, libellé]). La valeur est du texte : aucune migration pour en ajouter.
+export const TENT_KINDS = [
+  ['canadienne', 'Canadienne'],
+  ['t-event', 'T event']
+];
+// Couleurs proposées pour distinguer les malles.
+export const TRUNK_COLORS = ['#173f82', '#f28c28', '#2f8f5b', '#b8323f', '#7a4fb5', '#0f8aa6', '#8a6a3b', '#4b5563'];

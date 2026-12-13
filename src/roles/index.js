@@ -3,6 +3,8 @@ import { communicationRolePage } from './communication.js';
 import { reseauxSociauxRolePage } from './reseau-sociaux.js';
 import { siteRolePage } from './site.js';
 import { intendanceRolePage } from './intendance.js';
+import { materielRolePage } from './materiel.js';
+import { MATERIEL_ROLE_SLUG } from '../config/staff.config.js';
 
 // Registre des pages propres à un rôle, indexé par le SLUG STABLE du rôle (staff_roles.slug).
 // Renommer un rôle dans Paramètres ne change pas son slug : sa page reste associée.
@@ -12,7 +14,8 @@ const pages = new Map([
   ['communication', communicationRolePage],
   ['intendance', intendanceRolePage],
   ['reseau-sociaux', reseauxSociauxRolePage],
-  ['site', siteRolePage]
+  ['site', siteRolePage],
+  [MATERIEL_ROLE_SLUG, materielRolePage]
 ]);
 
 export function roleSpecificPage(role) {
