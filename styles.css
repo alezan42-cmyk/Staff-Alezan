@@ -874,3 +874,38 @@ footer { font-size: 12px; }
   .patrol-tools-menu { grid-column: 1 / -1; }
   .patrol-tools > .list-head .page-actions .button { width: 100%; }
 }
+
+/* ── Matos : objets sans malle, listes « à prendre », plan de la centrale ── */
+.mat-note { display: block; font-size: 12px; font-weight: 500; color: var(--ink-soft); line-height: 1.35; }
+.mat-section-title { margin: 26px 0 10px; font-size: 15px; color: var(--ink-soft); font-weight: 700; }
+.mat-trunk.is-loose { --c: #6b7a84; }
+.mat-suggest, .mat-pack-picker { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.chip-choice-button { min-height: 40px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--tint-line); background: #fff; color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
+.chip-choice-button[aria-pressed="true"] { background: var(--green); border-color: var(--green); color: #fff; }
+.mat-pack { border: 1px solid var(--tint-line); border-radius: 16px; padding: 16px; background: #fff; }
+.mat-pack header { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+.mat-pack h4 { margin: 0; font-size: 18px; }
+.mat-plan-tools { display: flex; flex-wrap: wrap; gap: 8px; }
+.mat-plan-wrap { max-width: 560px; margin: 0 auto 16px; padding: 14px; border-radius: 18px; background: var(--tint); }
+.mat-plan { position: relative; width: 100%; background: #fff; border: 3px solid #3b4a43; border-radius: 4px; overflow: visible; }
+.mat-plan.is-editing { background-image: linear-gradient(to right, rgba(23,63,46,.09) 1px, transparent 1px), linear-gradient(to bottom, rgba(23,63,46,.09) 1px, transparent 1px); background-size: calc(100% / var(--cols)) calc(100% / var(--rows)); touch-action: pan-y; }
+.mat-zone { position: absolute; box-sizing: border-box; padding: 4px 5px; border: 1.5px solid rgba(23,63,46,.45); border-radius: 6px; background: var(--zc, #cfe8d5); color: #17231d; display: flex; flex-wrap: wrap; align-content: flex-start; gap: 3px; overflow: hidden; cursor: pointer; font-size: 11px; line-height: 1.2; }
+.mat-zone strong { flex: 0 0 100%; font-size: 11px; }
+.mat-zone:focus-visible, .mat-opening:focus-visible { outline: 3px solid var(--green); outline-offset: 1px; }
+.mat-plan.is-editing .mat-zone, .mat-plan.is-editing .mat-opening { touch-action: none; cursor: grab; }
+.mat-zone-trunk { display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px; border-radius: 999px; background: #fff; border: 1.5px solid var(--c, #4b5563); font-size: 10.5px; font-weight: 600; color: #17231d; max-width: 100%; }
+button.mat-zone-trunk { min-height: 32px; padding: 0 12px; font-size: 13px; cursor: pointer; font-family: inherit; }
+.mat-handle { position: absolute; right: 0; bottom: 0; width: 20px; height: 20px; background: linear-gradient(135deg, transparent 50%, rgba(23,63,46,.7) 50%); cursor: nwse-resize; touch-action: none; }
+.mat-opening { position: absolute; box-sizing: border-box; display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 700; color: #fff; z-index: 2; cursor: pointer; }
+.mat-opening.is-door { background: #b8610f; }
+.mat-opening.is-window { background: #2b8fb3; }
+.mat-opening.side-left, .mat-opening.side-right { writing-mode: vertical-rl; }
+.mat-opening.side-left { margin-left: -4px; } .mat-opening.side-right { margin-left: 4px; }
+.mat-opening.side-top { margin-top: -4px; } .mat-opening.side-bottom { margin-top: 4px; }
+.mat-opening span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 2px; }
+.mat-opening .mat-handle { background: linear-gradient(135deg, transparent 50%, #fff 50%); }
+.mat-plan-empty { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 20px; color: var(--ink-soft); }
+.mat-unplaced { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 14px; }
+.mat-checklist { display: grid; gap: 4px; max-height: 220px; overflow: auto; }
+.mat-check-row { display: flex; align-items: center; gap: 8px; min-height: 36px; font-weight: 500; }
+@media (max-width: 600px) { .mat-plan-wrap { padding: 8px; } .mat-pack { padding: 12px; } }

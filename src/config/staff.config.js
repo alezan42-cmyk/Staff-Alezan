@@ -116,6 +116,13 @@ export const TENT_KINDS = [
 // Couleurs proposées pour distinguer les malles.
 export const TRUNK_COLORS = ['#173f82', '#f28c28', '#2f8f5b', '#b8323f', '#7a4fb5', '#0f8aa6', '#8a6a3b', '#4b5563'];
 
+// Listes « à prendre » : noms proposés d'un clic à la création (rien d'obligatoire, on peut nommer une liste comme on veut).
+export const PACK_LIST_SUGGESTIONS = ['24h vélo', 'Camp d’été', 'Hike', 'Week-end'];
+// Plan de la centrale : taille de la grille (colonnes × lignes). Une case ≈ 50 cm si la pièce fait 12 m × 16 m.
+export const MATERIEL_ROOM_GRID = { cols: 24, rows: 32 };
+// Couleurs (claires) proposées pour les zones du plan.
+export const ZONE_COLORS = ['#cfe8d5', '#bfe3ef', '#fbe0b8', '#f4c7c3', '#dccdf0', '#e9e3b5', '#d7dde2', '#f7d6e6'];
+
 // ── Photos ───────────────────────────────────────────────────────────────────
 export const PHOTOS_ROLE_SLUG = 'photos';
 // Mois (1-12) où commence une saison : une saison « 2026-2027 » va d'août 2026 à juillet 2027.
