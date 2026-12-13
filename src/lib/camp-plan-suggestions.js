@@ -2,7 +2,7 @@
 const normalize = value => String(value || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const endOf = event => event.ends_at || event.starts_at;
 
-function planKind(event, rules) {
+export function planKind(event, rules) {
   const haystack = ` ${normalize(event.scout_kind)} ${normalize(event.title)} `.replace(/[^a-z0-9]+/g, ' ');
   // mot entier (avec pluriel) : « camp » reconnaît « Camp de Noël » mais pas « Campagne »
   for (const [word, kind] of rules) if (haystack.includes(` ${normalize(word)} `) || haystack.includes(` ${normalize(word)}s `)) return kind;

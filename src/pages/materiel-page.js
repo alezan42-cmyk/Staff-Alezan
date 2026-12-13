@@ -1,6 +1,7 @@
 // Page du rôle « Centrale - Matos » : objets manquants, malles (check-lists) et tentes.
 // Données : equipment_trunks / equipment_items / equipment_tents (réservées aux chefs, voir la migration 20270117).
 import { esc } from '../lib/escape-html.js';
+import { openDialog } from '../components/dialog.js';
 import { loadXlsxLibrary } from '../lib/xlsx-loader.js';
 import { printCamp } from '../lib/camp-export.js';
 import { TENT_KINDS, TRUNK_COLORS } from '../config/staff.config.js';
@@ -78,25 +79,7 @@ export async function mountMateriel({ root, supabase, staffName = '' }) {
   }
 
   // ── Formulaires (fenêtre modale légère, mêmes styles que le reste du site) ──
-  function dialog(title, fields, onSave, { submit = 'Enregistrer' } = {}) {
-    const backdrop = document.createElement('div');
-    backdrop.className = 'modal-backdrop';
-    backdrop.innerHTML = `<form class="modal" role="dialog" aria-modal="true" aria-labelledby="mat-modal-title"><h2 id="mat-modal-title">${esc(title)}</h2><div class="form-grid">${fields}</div><div class="notice" data-modal-error></div><div class="modal-actions"><button type="button" class="button secondary" data-cancel>Annuler</button><button class="button">${esc(submit)}</button></div></form>`;
-    document.body.append(backdrop);
-    const close = () => { document.removeEventListener('keydown', onKey); backdrop.remove(); };
-    const onKey = e => { if (e.key === 'Escape') close(); };
-    document.addEventListener('keydown', onKey);
-    backdrop.querySelector('[data-cancel]').onclick = close;
-    backdrop.onclick = e => { if (e.target === backdrop) close(); };
-    backdrop.querySelector('input:not([type=radio]),textarea,select')?.focus();
-    backdrop.querySelector('form').onsubmit = async e => {
-      e.preventDefault();
-      const button = e.target.querySelector('.modal-actions .button:not(.secondary)');
-      button.disabled = true;
-      try { await onSave(Object.fromEntries(new FormData(e.target))); close(); await refresh(); }
-      catch (error) { backdrop.querySelector('[data-modal-error]').textContent = error.message || 'Enregistrement impossible.'; button.disabled = false; }
-    };
-  }
+  const dialog = (title, fields, onSave, { submit } = {}) => openDialog({ title, fields, onSave, onDone: refresh, submit });
 
   const check = ({ error }) => { if (error) throw new Error(error.message); };
   const trunkOptions = selected => `<option value="">Hors malle</option>${[...trunks].sort((a, b) => (a.position - b.position) || byName(a, b)).map(t => `<option value="${esc(t.id)}" ${t.id === selected ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}`;
