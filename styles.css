@@ -820,3 +820,57 @@ button, a, summary, [role="tab"], input, select, textarea { touch-action: manipu
   .bdg-custom .button { flex: 1 1 100%; }
   .bdg-table th, .bdg-table td { padding: 12px 8px; }
 }
+
+/* ── Passe de polish (audit) : lisibilité, zones tactiles, rythme vertical ─────────── */
+:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+.button:focus-visible, .nav button:focus-visible { outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; } }
+.stat-note, .row-main span, .patrol-card li small { font-size: 12px; }
+.badge, .tag { font-size: 11px; }
+footer { font-size: 12px; }
+
+@media (max-width: 700px) {
+  /* texte : jamais sous 12 px sauf pastilles (11 px) */
+  .eyebrow, .stat-label, .stat-note, .row-main span, .subheading, .progress-meta, .task-row .row-main span,
+  .patrol-card li small, .patrol-title small, .weekday, .event-chip, .day-number, .notice, .setup, .muted { font-size: 12px; }
+  .brand small { display: none; }
+  .nav button, .nav-dropdown > summary { font-size: 14px; }
+  /* zones tactiles ≥ 44 px */
+  .button, .button.small, .button.secondary { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+  .segmented button, .chip-choice, .bdg-tabs button, .filters .button { min-height: 44px; }
+  .day-number { min-width: 36px; min-height: 36px; display: inline-grid; place-items: center; }
+  .calendar .day { min-height: 70px; }
+  .event-chip { padding: 5px 4px; }
+  .row-main a, .member-row a { min-height: 44px; display: inline-flex; align-items: center; }
+  summary { min-height: 44px; }
+  input[type=checkbox], input[type=radio] { min-width: 22px; min-height: 22px; }
+  /* repliables : titre au même rang que les autres cartes */
+  details.fold > summary h2, details.fold > summary h3 { font: 700 17px Manrope; color: var(--green); }
+  /* ligne de tâche : [case] [titre + infos] [crayon], pastille sous le titre */
+  .task-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 12px; row-gap: 8px; align-items: start; padding: 16px 0; }
+  .task-row > .task-check { grid-column: 1; grid-row: 1; margin-top: 1px; }
+  .task-row > .row-main { grid-column: 2; grid-row: 1; flex: none; min-width: 0; order: 0; }
+  .task-row > .button { grid-column: 3; grid-row: 1; order: 0; margin: 0; min-width: 44px; padding: 0 10px; }
+  .task-row > .badge { grid-column: 2; grid-row: 2; justify-self: start; margin: 0; order: 0; }
+  .task-row:not(:has(> .task-check)) > .row-main { grid-column: 1 / 3; }
+  .task-row:not(:has(> .task-check)) > .badge { grid-column: 1 / 3; }
+  .row-main strong { font-size: 14px; line-height: 1.4; }
+  /* cartes : respiration */
+  .card { padding: 20px 18px; }
+  .stats { gap: 12px; }
+  .stat-value { margin-top: 8px; }
+  .card-title { margin-bottom: 14px; gap: 10px; }
+  .event-row, .member-row { padding: 14px 0; }
+}
+@media (max-width: 700px) {
+  .announcement-board { margin-top: 18px; padding: 18px; }
+  .topline { margin-bottom: 28px; }
+  .member-row { align-items: flex-start; }
+  .member-row .row-main { flex: 1 1 0; }
+}
+@media (max-width: 700px) {
+  .patrol-tools > .list-head .page-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; }
+  .patrol-tools > .list-head .page-actions > *, .patrol-tools-menu { width: 100%; }
+  .patrol-tools-menu { grid-column: 1 / -1; }
+  .patrol-tools > .list-head .page-actions .button { width: 100%; }
+}
