@@ -26,3 +26,11 @@ test('types de réunion : config + déjà utilisés, sans doublon', () => {
   assert.equal(resolveKind(NEW_KIND, ''), '');
   assert.equal(resolveKind(NEW_KIND, 'x'.repeat(80)).length, 40);
 });
+
+import { buildCalendarIcs } from '../supabase/functions/_shared/calendar-ics.js';
+test('le lien de l’album photo est dans la description et en URL de l’événement', () => {
+  const ics = buildCalendarIcs([{ id: 'x', title: 'Hike', starts_at: '2027-03-06', photo_url: 'https://photos.example.test/a?b=1,2' }], 'Test');
+  assert.match(ics, /DESCRIPTION:Album photos : https:\/\/photos\.example\.test\/a\?b=1\\,2/);
+  assert.match(ics, /URL:https:\/\/photos\.example\.test\/a\?b=1\\,2/);
+  assert.doesNotMatch(buildCalendarIcs([{ id: 'y', title: 'R', starts_at: '2027-03-06' }], 'T'), /Album photos|URL:/);
+});

@@ -4,7 +4,7 @@ import { seasonRange, albumFreshness, daysBetween, isHttpsUrl, albumPlan } from 
 import { PHOTO_PERMANENT_ALBUMS, PHOTO_EVENT_ALBUMS, PHOTO_REMINDER_DAYS, SEASON_FIRST_MONTH } from '../src/config/staff.config.js';
 
 const base = { permanent: PHOTO_PERMANENT_ALBUMS, eventKinds: PHOTO_EVENT_ALBUMS, reminderDays: PHOTO_REMINDER_DAYS, firstMonth: SEASON_FIRST_MONTH };
-const ev = (title, starts_at, extra = {}) => ({ title, starts_at, audience_ids: [], ...extra });
+const ev = (title, starts_at, extra = {}) => ({ id: `e-${title}`, title, starts_at, audience_ids: [], ...extra });
 
 test('plage d’une saison (août → juillet)', () => {
   assert.deepEqual(seasonRange('2026-2027', 8), { start: '2026-08-01', end: '2027-07-31' });
@@ -35,7 +35,7 @@ test('plan : événements de la saison, albums rapprochés par type et dates', (
     ev('Hike perso', '2026-11-08', { scout_kind: 'Hike', audience_ids: ['x'] })
   ];
   const albums = [
-    { id: 'a1', season: '2026-2027', kind: 'hike', title: 'Hike d’automne', url: 'https://a', event_start: '2026-10-17', event_end: '2026-10-17' },
+    { id: 'a1', season: '2026-2027', kind: 'hike', title: 'Hike d’automne', url: 'https://a', event_id: 'e-Hike d’automne', event_start: '2026-10-17', event_end: '2026-10-17' },
     { id: 'a2', season: '2026-2027', kind: 'year', title: 'Année', url: 'https://b', last_added_on: '2026-12-10' },
     { id: 'a3', season: '2026-2027', kind: 'hike', title: 'Hike sans événement', url: 'https://c', event_start: '2026-09-01', event_end: '2026-09-01' },
     { id: 'a4', season: '2025-2026', kind: 'chef', title: 'Ancien', url: 'https://d' }

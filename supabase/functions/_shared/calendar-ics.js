@@ -41,9 +41,9 @@ export function buildCalendarIcs(events, calendarName = 'Calendrier du staff') {
       start ? `DTEND:${compactDate(endDate)}T${compactTime(end)}` : `DTEND;VALUE=DATE:${compactDate(nextDate(endDate))}`,
       `SUMMARY:${icsEscape(event.title)}`);
     if (event.location) lines.push(`LOCATION:${icsEscape(event.location)}`);
-    const details = [event.notes, event.responsible_names?.length ? `Responsables : ${event.responsible_names.join(', ')}` : '', event.file_url ? `${event.file_name || 'Document lié'} : ${event.file_url}` : ''].filter(Boolean).join('\n');
+    const details = [event.notes, event.photo_url ? `Album photos : ${event.photo_url}` : '', event.responsible_names?.length ? `Responsables : ${event.responsible_names.join(', ')}` : '', event.file_url ? `${event.file_name || 'Document lié'} : ${event.file_url}` : ''].filter(Boolean).join('\n');
     if (details) lines.push(`DESCRIPTION:${icsEscape(details)}`);
-    if (event.file_url) lines.push(`URL:${icsEscape(event.file_url)}`);
+    if (event.file_url || event.photo_url) lines.push(`URL:${icsEscape(event.file_url || event.photo_url)}`);
     lines.push('END:VEVENT');
   }
   lines.push('END:VCALENDAR');
