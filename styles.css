@@ -701,3 +701,73 @@ button, a, summary, [role="tab"], input, select, textarea { touch-action: manipu
 .photo-row-main span { font-size: 12px; color: var(--muted); }
 .photo-row-actions { display: flex; align-items: center; gap: 6px; }
 @media (max-width: 600px) { .photo-row-actions { width: 100%; } .photo-row-actions .button { flex: 1; justify-content: center; } }
+
+/* Badges : suivi des avancées, patrouilles, import */
+.bdg-root { margin: 24px 0; }
+.bdg-summary-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin: 8px 0 16px; }
+.bdg-summary-cards > div { display: flex; flex-direction: column; gap: 2px; padding: 12px 16px; border-radius: 14px; background: var(--tint); border: 1px solid var(--tint-line); }
+.bdg-summary-cards strong { font: 800 24px var(--font-display, Manrope); color: var(--green); }
+.bdg-summary-cards span { font-size: 12px; color: var(--ink-soft); }
+.bdg-tabs { max-width: 100%; overflow-x: auto; margin-bottom: 16px; }
+.bdg-toolbar { display: grid; grid-template-columns: minmax(180px, 2fr) 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+.bdg-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.bdg-row { display: grid; grid-template-columns: minmax(130px, 1.1fr) 1.4fr 1.4fr 28px; gap: 14px; align-items: center; width: 100%; padding: 12px 14px; text-align: left; border: 1px solid var(--tint-line); border-radius: 14px; background: #fff; cursor: pointer; font: inherit; color: inherit; }
+.bdg-row:hover { background: var(--tint); }
+.bdg-row.is-goal { border-color: #9fd4b3; background: #f3fbf6; }
+.bdg-who { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.bdg-who strong { overflow-wrap: anywhere; }
+.bdg-who span { font-size: 12px; color: var(--muted); }
+.bdg-mini { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: center; }
+.bdg-mini-label { grid-column: 1 / -1; font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-soft); }
+.bdg-mini-name { font-weight: 600; font-size: 13px; }
+.bdg-mini-deg { font-size: 11px; color: var(--muted); }
+.bdg-mini .bdg-bar { grid-column: 1 / -1; }
+.bdg-mini.is-none .bdg-mini-name { color: var(--muted); font-weight: 500; }
+.bdg-bar { display: block; height: 8px; border-radius: 99px; background: color-mix(in srgb, var(--green) 12%, #eceeea); overflow: hidden; }
+.bdg-bar span { display: block; height: 100%; border-radius: 99px; background: var(--lime); transition: width .3s; }
+.bdg-bar.is-complete span { background: #2f8f5b; }
+.bdg-goal { font: 800 18px var(--font-display, Manrope); color: #2f8f5b; text-align: center; }
+.bdg-patrols { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; }
+.bdg-patrol { display: flex; flex-direction: column; gap: 8px; padding: 16px; border: 1px solid var(--tint-line); border-radius: 16px; background: #fff; }
+.bdg-patrol h3 { margin: 0; font: 800 17px var(--font-display, Manrope); color: var(--green); }
+.bdg-patrol-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.bdg-votes { list-style: none; margin: 0; padding: 0; }
+.bdg-votes li { display: flex; justify-content: space-between; padding: 5px 0; border-top: 1px solid var(--line); font-size: 13px; }
+.bdg-votes li:first-child { border-top: 0; }
+.bdg-patrol-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.bdg-patrol-actions select { flex: 1 1 160px; }
+.bdg-intro { margin-bottom: 12px; }
+.bdg-step { margin-bottom: 22px; padding: 16px; border: 1px solid var(--tint-line); border-radius: 16px; background: #fff; }
+.bdg-step h3 { margin: 0 0 6px; font: 800 16px var(--font-display, Manrope); color: var(--green); }
+.bdg-howto { margin: 10px 0; padding-left: 20px; font-size: 13px; }
+.bdg-table-wrap { overflow-x: auto; margin: 8px 0 12px; }
+.bdg-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.bdg-table th, .bdg-table td { text-align: left; padding: 8px; border-top: 1px solid var(--line); vertical-align: top; }
+.bdg-table tr.is-unmatched td:first-child, .bdg-table tr.is-ambiguous td:first-child { box-shadow: inset 3px 0 0 #b25e3d; }
+.bdg-table tr.is-probable td:first-child { box-shadow: inset 3px 0 0 #d49a1a; }
+.bdg-summary { margin: 12px 0 6px; }
+.bdg-sheet { width: min(720px, 100%); max-height: calc(100dvh - 32px); overflow-y: auto; }
+.bdg-sheet-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 10px; }
+.bdg-sheet-top h2 { margin: 2px 0 0; }
+.bdg-sheet-badge { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
+.bdg-sheet-badge h3 { margin: 2px 0 8px; font: 800 18px var(--font-display, Manrope); color: var(--green); }
+.bdg-sheet-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
+.bdg-sheet-head select { width: auto; min-width: 140px; }
+.bdg-total { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: center; margin: 4px 0 10px; }
+.bdg-actions { list-style: none; margin: 0 0 10px; padding: 0; }
+.bdg-action { display: flex; align-items: center; gap: 10px; border-top: 1px solid var(--line); min-height: 44px; }
+.bdg-action:first-child { border-top: 0; }
+.bdg-action label { display: flex; align-items: flex-start; gap: 10px; flex: 1; margin: 0; padding: 8px 0; cursor: pointer; font-size: 13px; font-weight: 500; }
+.bdg-action input[type=checkbox] { width: 20px; height: 20px; flex: none; accent-color: var(--green); margin-top: 1px; }
+.bdg-action.is-done label span { color: var(--ink); }
+.bdg-deg { width: 74px; flex: none; padding: 8px; margin: 0; }
+.bdg-custom { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.bdg-custom input[name=label] { flex: 1 1 200px; margin: 0; }
+@media (max-width: 700px) {
+  .bdg-toolbar { grid-template-columns: 1fr; }
+  .bdg-row { grid-template-columns: 1fr 24px; }
+  .bdg-row .bdg-mini { grid-column: 1 / 2; }
+  .bdg-goal { grid-row: 1; grid-column: 2; }
+}
+.bdg-step .page-actions { margin: 12px 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.bdg-step .notice { margin: 8px 0; }

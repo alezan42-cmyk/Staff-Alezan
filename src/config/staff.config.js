@@ -132,3 +132,12 @@ export const PHOTO_EVENT_ALBUMS = [
   { kind: 'camp', word: 'camp', plural: 'Camps', singular: 'Camp' },
   { kind: 'hike', word: 'hike', plural: 'Hikes', singular: 'Hike' }
 ];
+
+// ── Badges ───────────────────────────────────────────────────────────────────
+export const BADGES_ROLE_SLUG = 'badges';
+// Degrés à réunir pour valider un badge (les actions « rencontre avec le ou la sage » comptent d'office).
+export const BADGE_TARGET_DEGREES = 360;
+// Groupes d'âge suivis dans le rôle Badges (valeurs de scouts.year_group).
+export const BADGE_YEAR_GROUPS = ['ECLAI-1', 'ECLAI-2', 'ECLAI-3', 'ECLAI-4'];
+// Objectif par scout : un badge personnel et le badge retenu par sa patrouille.
+export const BADGE_FORM_TITLE = (season, staffName) => `Badges ${staffName} ${season}`;
