@@ -771,3 +771,52 @@ button, a, summary, [role="tab"], input, select, textarea { touch-action: manipu
 }
 .bdg-step .page-actions { margin: 12px 0; display: flex; flex-wrap: wrap; gap: 8px; }
 .bdg-step .notice { margin: 8px 0; }
+
+/* Badges : version aérée */
+.bdg-root { padding: 28px; }
+.bdg-summary-cards { gap: 16px; margin: 18px 0 24px; }
+.bdg-summary-cards > div { padding: 18px 20px; gap: 6px; }
+.bdg-tabs { margin-bottom: 24px; }
+.bdg-toolbar { gap: 14px; margin-bottom: 20px; }
+.bdg-list { gap: 14px; }
+.bdg-row { padding: 18px 20px; gap: 20px; border-radius: 16px; }
+.bdg-who { gap: 4px; }
+.bdg-mini { gap: 6px 10px; }
+.bdg-bar { height: 10px; margin-top: 4px; }
+.bdg-patrols { gap: 20px; }
+.bdg-patrol { padding: 22px; gap: 14px; }
+.bdg-step { padding: 22px; margin-bottom: 28px; }
+.bdg-step h3 { margin-bottom: 10px; }
+.bdg-howto { line-height: 1.7; margin: 14px 0 18px; }
+.bdg-sheet { padding: 28px; }
+.bdg-sheet-badge { margin-top: 26px; padding-top: 22px; }
+.bdg-action { min-height: 52px; }
+.bdg-action label { padding: 12px 0; line-height: 1.45; }
+.bdg-custom { margin-top: 14px; }
+@media (max-width: 700px) {
+  .bdg-root { padding: 22px 18px; }
+  .bdg-summary-cards { grid-template-columns: 1fr 1fr; gap: 12px; margin: 16px 0 22px; }
+  .bdg-summary-cards > div { padding: 14px 14px; }
+  .bdg-summary-cards strong { font-size: 22px; }
+  .bdg-tabs { display: flex; gap: 4px; margin-bottom: 22px; }
+  .bdg-tabs button { flex: none; white-space: nowrap; padding: 10px 14px; }
+  .bdg-toolbar { gap: 12px; margin-bottom: 20px; }
+  .bdg-list { gap: 16px; }
+  .bdg-row { grid-template-columns: 1fr 24px; gap: 16px 12px; padding: 18px; }
+  .bdg-who { grid-column: 1; }
+  .bdg-row .bdg-mini { grid-column: 1 / -1; padding-top: 14px; border-top: 1px solid var(--line); }
+  .bdg-row .bdg-mini + .bdg-mini { padding-top: 14px; }
+  .bdg-patrols { grid-template-columns: 1fr; }
+  .bdg-patrol { padding: 20px; }
+  .bdg-step { padding: 20px 18px; }
+  .bdg-step .page-actions .button { flex: 1 1 100%; }
+  .bdg-sheet { padding: 22px 18px 28px; }
+  .bdg-total { grid-template-columns: 1fr auto; row-gap: 10px; }
+  .bdg-total .photo-badge, .bdg-total .muted { grid-column: 1 / -1; }
+  .bdg-action { gap: 12px; }
+  .bdg-action label { padding: 14px 0; }
+  .bdg-deg { width: 64px; }
+  .bdg-custom input[name=label] { flex: 1 1 100%; }
+  .bdg-custom .button { flex: 1 1 100%; }
+  .bdg-table th, .bdg-table td { padding: 12px 8px; }
+}
