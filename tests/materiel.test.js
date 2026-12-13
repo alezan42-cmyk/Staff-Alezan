@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { missingCount, isComplete, trunkProgress, missingByTrunk, parseBulkItems, toggledFound, clampFound, tentsByKind, buildExportModel, buildWorkbookSheets, printHtml, exportFileName } from '../src/lib/materiel.js';
 
 const kinds = [['canadienne', 'Canadienne'], ['t-event', 'T event']];
-const trunks = [{ id: 't1', name: 'Malle cuisine', position: 1 }, { id: 't2', name: 'Malle 10', position: 0 }];
+const trunks = [{ id: 't1', name: 'Malle cuisine', position: 1, location: 'Local scout', notes: 'Pour les camps' }, { id: 't2', name: 'Malle 10', position: 0 }];
 const items = [
   { id: 'a', trunk_id: 't1', label: 'Casserole', quantity: 3, found: 1, position: 0 },
   { id: 'b', trunk_id: 't1', label: 'Louche', quantity: 1, found: 1, position: 1 },
@@ -42,10 +42,13 @@ test('export daté : feuilles, À racheter, nom de fichier, échappement HTML', 
   assert.equal(model.toBuy.length, 3);
   assert.deepEqual(model.toBuy.map(r => r.missing), [2, 2, 1]);
   const sheets = buildWorkbookSheets(model, 'Alezan');
-  assert.deepEqual(sheets.map(s => s.title), ['À racheter', 'Inventaire', 'Tentes']);
+  assert.deepEqual(sheets.map(s => s.title), ['À racheter', 'Inventaire', 'Malles', 'Tentes']);
   assert.match(sheets[0].aoa[0][0], /13\/12\/2026/);
-  assert.equal(sheets[2].aoa[3][1], 'T event');
+  assert.equal(sheets[3].aoa[3][1], 'T event');
   assert.equal(exportFileName('Staff Alézan', date, 'xlsx'), 'Materiel-Staff-Alezan-2026-12-13.xlsx');
+  assert.deepEqual(sheets[2].aoa[3], ['Malle 10', '', '', 0, 2, 2]);
+  assert.deepEqual(sheets[2].aoa[4].slice(0, 3), ['Malle cuisine', 'Local scout', 'Pour les camps']);
   const html = printHtml(model, 'Alezan');
+  assert.ok(html.includes('Lieu : Local scout'));
   assert.ok(html.includes('Bâche &lt;b&gt;') && !html.includes('<b>'));
 });
