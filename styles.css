@@ -577,3 +577,29 @@ button, a, summary, [role="tab"], input, select, textarea { touch-action: manipu
 .plan-suggestions { margin: 14px 0; padding: 12px 14px; border-radius: 14px; background: color-mix(in srgb, var(--lime) 10%, #fff); border: 1px solid color-mix(in srgb, var(--lime) 35%, #fff); }
 .plan-suggestions h4 { margin: 0; font-size: 15px; }
 .plan-suggestions .camp-plan-row { background: #fff; border-radius: 10px; padding: 8px 10px; margin-top: 8px; }
+
+/* Intendance : recettes repliables, recherche et filtres */
+.recipe-toolbar { display: grid; gap: 10px; margin: 14px 0; }
+.recipe-filters { display: flex; flex-wrap: nowrap; overflow-x: auto; max-width: 100%; scrollbar-width: none; }
+.recipe-filters::-webkit-scrollbar { display: none; }
+.recipe-filters button { white-space: nowrap; text-transform: capitalize; }
+.recipe-list { display: grid; gap: 10px; }
+.recipe-group { border: 1px solid var(--tint-line); border-radius: 14px; background: #fff; overflow: hidden; }
+.recipe-group > summary { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 14px; cursor: pointer; list-style: none; text-transform: capitalize; background: var(--tint); }
+.recipe-group > summary::-webkit-details-marker, .recipe-item > summary::-webkit-details-marker { display: none; }
+.recipe-group > summary::after, .recipe-item > summary::after { content: '▾'; margin-left: auto; color: var(--ink-soft); transition: transform .2s; }
+.recipe-item > summary::after { margin-left: 4px; }
+.recipe-group[open] > summary::after, .recipe-item[open] > summary::after { transform: rotate(180deg); }
+.recipe-count { font-size: 12px; font-weight: 600; color: var(--ink-soft); background: #fff; border-radius: 999px; padding: 2px 9px; white-space: nowrap; }
+.recipe-item { border-top: 1px solid var(--tint-line); }
+.recipe-item > summary { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 8px 0 14px; cursor: pointer; list-style: none; }
+.recipe-item > summary:hover { background: var(--tint); }
+.recipe-name { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.recipe-body { padding: 4px 14px 14px; display: grid; gap: 8px; }
+.recipe-servings-label { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.recipe-servings-label .recipe-servings { width: 84px; min-height: 40px; text-align: center; }
+.recipe-body .recipe-scaled { margin: 0; padding-left: 20px; font-weight: 500; }
+.recipe-body .recipe-scaled li { padding: 2px 0; }
+.recipe-tools { margin-top: 18px; border-top: 1px solid var(--tint-line); padding-top: 4px; }
+.recipe-tools > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; color: var(--ink-soft); }
+.recipe-tools .page-actions { margin: 6px 0; }
