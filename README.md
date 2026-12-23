@@ -133,6 +133,17 @@ Jeu de bourse (`#/outils/bourse`) : les épreuves donnent ou retirent des liquid
 - Logique pure et testée : `src/lib/bourse.js`.
 - Aucune donnée personnelle : la partie est sauvegardée dans le navigateur uniquement (localStorage), rien n'est envoyé à Supabase. L'écran des cours demande tout de même d'être connecté.
 
+### Simulateur de pilotis
+
+Outil `#/outils/pilotis` : des carrés de 2 × 2 m avec un plancher à 2,20 m, des perches, bâches, planchers, tissages, échelles et tables posés en 3D.
+
+- **Noms des perches** : `V01` verticale, `H01` horizontale gauche-droite, `T01` transversale avant-arrière ou en biais. La numérotation est recalculée à chaque changement : imprime les plans quand le pilotis est terminé.
+- **Découpe** : entre les perches reçues (longueur et nombre, plusieurs longueurs possibles), l'outil dit quel morceau couper dans quelle perche. Sans nombre, il dit combien en commander.
+- **Exports** : dossier PDF (vues 3D, plans 2D, perches, découpe), Excel, et **Télécharger le projet** : un fichier `.json` à garder dans le Drive et à rouvrir une autre année avec « Ouvrir un projet ».
+- Réglages et modèles de départ : `src/config/pilotis.config.js`. Calculs testés : `src/lib/pilotis.js`, `pilotis-cuts.js`, `pilotis-plans.js`, `pilotis-export.js`. La 3D (`src/tools/pilotis-3d.js`, three.js) n'est chargée qu'à l'ouverture de l'outil.
+- Aucune donnée personnelle, rien n'est envoyé à Supabase : la sauvegarde automatique reste dans le navigateur.
+- L'outil calcule des longueurs, pas la résistance : un chef vérifie la structure sur place.
+
 ## Changer de saison
 
 Chaque été, un chef ouvre **Paramètres → Passer à la saison suivante** et suit les quatre étapes : préparer l'équipe (membres qui continuent et leurs rôles), faire avancer les scouts (Patrouilles, annulable), vérifier les fiches expirées (Vie privée), puis basculer. La saison active est enregistrée dans `app_settings` (clé `current_season`) : aucun redéploiement n'est nécessaire et un sélecteur permet de revenir en arrière. Les nouveaux chefs créent simplement leur compte ; un chef existant approuve la demande dans Équipe, puis les ajoute à la saison dans Paramètres.

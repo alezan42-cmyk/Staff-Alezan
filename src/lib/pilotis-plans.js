@@ -1,0 +1,158 @@
+// Plans 2D du pilotis en SVG : implantation au sol, un plan par plancher, vues de face et de côté.
+// Même dessin à l'écran et dans le PDF. Entrée : le modèle calculé par buildModel().
+import { PILOTIS } from '../config/pilotis.config.js';
+import { metres } from './pilotis.js';
+
+const S = 80; // pixels par mètre
+const n1 = v => Math.round(v * S * 10) / 10;
+const INK = '#24302a', SOFT = '#7a8780';
+
+const text = (x, y, value, { size = 13, anchor = 'middle', color = INK, weight = 700, rotate = 0 } = {}) => `<text x="${n1(x)}" y="${n1(y)}" font-size="${size}" text-anchor="${anchor}" fill="${color}" font-weight="${weight}" dominant-baseline="central" stroke="#fff" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke"${rotate ? ` transform="rotate(${rotate} ${n1(x)} ${n1(y)})"` : ''}>${value}</text>`;
+const line = (x1, y1, x2, y2, color, width, extra = '') => `<line x1="${n1(x1)}" y1="${n1(y1)}" x2="${n1(x2)}" y2="${n1(y2)}" stroke="${color}" stroke-width="${width}" ${extra}/>`;
+const svg = (box, body, title) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${n1(box.x0)} ${n1(box.y0)} ${n1(box.x1 - box.x0)} ${n1(box.y1 - box.y0)}" role="img" aria-label="${title}" font-family="'DM Sans',Arial,sans-serif">${body}</svg>`;
+
+// Cotes : un trait par intervalle et le total, le long de x (vertical = false) ou de y.
+function dimensions(values, at, vertical, outward = 1) {
+  const v = [...new Set(values.map(n => Math.round(n * 100) / 100))].sort((a, b) => a - b);
+  if (v.length < 2) return '';
+  const row = (points, offset) => points.slice(1).map((p, i) => {
+    const q = points[i], o = at + offset * outward, tick = 0.06;
+    const seg = vertical ? line(o, q, o, p, SOFT, 1.2) + line(o - tick, q, o + tick, q, SOFT, 1.2) + line(o - tick, p, o + tick, p, SOFT, 1.2) : line(q, o, p, o, SOFT, 1.2) + line(q, o - tick, q, o + tick, SOFT, 1.2) + line(p, o - tick, p, o + tick, SOFT, 1.2);
+    return seg + (vertical ? text(o, (p + q) / 2, metres(p - q), { size: 12, color: '#4c5a52', rotate: -90 }) : text((p + q) / 2, o, metres(p - q), { size: 12, color: '#4c5a52' }));
+  }).join('');
+  return row(v, 0) + (v.length > 2 ? row([v[0], v[v.length - 1]], 0.35) : '');
+}
+
+function bounds(poles, surfaces, ax, ay, margin) {
+  const xs = [...poles.flatMap(p => [p.a[ax], p.b[ax]]), ...surfaces.flatMap(f => (ax === 0 ? [f.x0, f.x1] : [f.y0, f.y1]))], ys = [...poles.flatMap(p => [p.a[ay], p.b[ay]]), ...surfaces.flatMap(f => (ay === 1 ? [f.y0, f.y1] : [f.z, f.z2]))];
+  if (!xs.length) { xs.push(0, 4); ys.push(0, 4); }
+  return { x0: Math.min(...xs) - margin, x1: Math.max(...xs) + margin, y0: Math.min(...ys) - margin, y1: Math.max(...ys) + margin };
+}
+
+const isPost = p => p.direction === 'vertical' && !p.object && p.a[2] <= 0.05;
+const front = box => text((box.x0 + box.x1) / 2, box.y1 - 0.15, 'AVANT', { size: 12, color: SOFT });
+
+// Implantation : où creuser, quelle perche dans quel trou, et les diagonales pour vérifier l'équerre.
+export function groundPlan(model, project, cfg = PILOTIS) {
+  const posts = model.poles.filter(isPost), xs = posts.map(p => p.a[0]), ys = posts.map(p => p.a[1]);
+  const box = bounds(posts, [], 0, 1, 1.1);
+  const cells = [...new Map(project.squares.map(q => [`${q.i},${q.j}`, q])).values()].map(q => { const m = project.settings.module; return `<rect x="${n1(q.i * m)}" y="${n1(q.j * m)}" width="${n1(m)}" height="${n1(m)}" fill="#f1f5ee" stroke="#c9d4cb" stroke-width="1" stroke-dasharray="5 4"/>`; }).join('');
+  const dots = posts.map(p => `<circle cx="${n1(p.a[0])}" cy="${n1(p.a[1])}" r="${n1(0.07)}" fill="${cfg.colors.V}" stroke="${INK}" stroke-width="1"/>` + text(p.a[0] + 0.12, p.a[1] - 0.17, p.label, { anchor: 'start' }) + text(p.a[0] + 0.12, p.a[1] + 0.17, metres(p.length), { anchor: 'start', size: 11, color: '#5b6860', weight: 500 })).join('');
+  const dims = posts.length ? dimensions(xs, Math.min(...ys) - 0.5, false, -1) + dimensions(ys, Math.min(...xs) - 0.5, true, -1) : '';
+  return svg(box, cells + dims + dots + front(box), 'Plan d’implantation des poteaux');
+}
+
+// Diagonales de contrôle : un carré et l'ensemble des poteaux.
+export function squareCheck(model, project) {
+  const posts = model.poles.filter(isPost), m = project.settings.module;
+  if (posts.length < 4) return [];
+  const span = i => Math.max(...posts.map(p => p.a[i])) - Math.min(...posts.map(p => p.a[i])), w = span(0), l = span(1);
+  return [{ w: m, l: m, d: m * Math.SQRT2 }, { w, l, d: Math.hypot(w, l) }].filter((x, i) => i === 0 || Math.abs(x.d - m * Math.SQRT2) > 0.01);
+}
+
+const levelOf = (p, floors) => {
+  if (p.object) return 'objects';
+  const top = Math.max(p.a[2], p.b[2]);
+  const z = p.level ?? floors.find(f => Math.abs(top - f) <= 0.3 && Math.abs(p.a[2] - p.b[2]) < 0.05);
+  return z === undefined ? 'other' : z;
+};
+
+// Une perche vue de dessus, avec son nom écrit dans son sens.
+function topPole(p, d, cfg, faded) {
+  const [ax, ay] = p.a, [bx, by] = p.b, len = Math.hypot(bx - ax, by - ay);
+  if (p.direction === 'vertical') return `<circle cx="${n1(ax)}" cy="${n1(ay)}" r="${n1(d / 2)}" fill="${faded ? '#d5dbd6' : cfg.colors.V}" stroke="${INK}" stroke-width=".8"/>`;
+  return line(ax, ay, bx, by, INK, d * S + 1.6) + line(ax, ay, bx, by, cfg.colors[p.prefix], d * S - 0.4);
+}
+function topLabel(p) {
+  if (p.direction === 'vertical') return text(p.a[0] + 0.09, p.a[1] - 0.12, p.label, { size: 11, anchor: 'start' });
+  const [ax, ay] = p.a, [bx, by] = p.b, len = Math.hypot(bx - ax, by - ay);
+  // Écrit là où les perches ne se croisent pas : entre deux transversales, ou entre deux horizontales.
+  const t = p.direction === 'x' ? Math.min(0.5, 0.75 / len) : p.direction === 'y' ? Math.min(0.5, 1.15 / len) : 0.5;
+  let angle = Math.atan2(by - ay, bx - ax) * 180 / Math.PI; if (angle > 89 || angle < -90) angle -= 180;
+  return text(ax + (bx - ax) * t, ay + (by - ay) * t, p.label, { size: 12, rotate: Math.round(angle) });
+}
+
+// Échelle : une seule étiquette à côté, les échelons étant trop serrés pour être nommés un par un.
+function ladderLabels(poles) {
+  const ladders = new Map();
+  for (const p of poles) if (p.object === 'ladder') ladders.set(p.objectId, [...(ladders.get(p.objectId) || []), p]);
+  return [...ladders.values()].map(list => { const xs = list.flatMap(p => [p.a[0], p.b[0]]), ys = list.flatMap(p => [p.a[1], p.b[1]]); return text(Math.max(...xs) + 0.12, (Math.min(...ys) + Math.max(...ys)) / 2, compactLabels(list.map(p => p.label)), { size: 11, anchor: 'start' }); }).join('');
+}
+
+function flatSurfaces(surfaces) {
+  return surfaces.map(f => {
+    const x = Math.min(f.x0, f.x1), y = Math.min(f.y0, f.y1), w = Math.abs(f.x1 - f.x0), h = Math.abs(f.y1 - f.y0);
+    const shape = f.type === 'wall' ? line(f.x0, f.y0, f.x1, f.y1, f.color, 5, 'stroke-dasharray="9 5"') : `<rect x="${n1(x)}" y="${n1(y)}" width="${n1(w)}" height="${n1(h)}" fill="${f.color}" fill-opacity=".28" stroke="${f.color}" stroke-width="1.5"/>`;
+    const ridge = f.type !== 'roof' ? '' : f.axis === 'x' ? line(x, y + h / 2, x + w, y + h / 2, f.color, 1.5, 'stroke-dasharray="6 4"') : line(x + w / 2, y, x + w / 2, y + h, f.color, 1.5, 'stroke-dasharray="6 4"');
+    return shape + ridge + text(x + w / 2 + 0.25, y + h / 2 + 0.3, f.label, { size: 14, color: f.color });
+  }).join('');
+}
+
+// Un plan par plancher, puis les perches à d'autres hauteurs, les aménagements et les bâches.
+export function levelPlans(model, project, cfg = PILOTIS) {
+  const d = project.settings.diameter, posts = model.poles.filter(isPost), floors = [...new Set(project.squares.map(q => q.z))].sort((a, b) => a - b);
+  const groups = new Map();
+  for (const p of model.poles) { if (isPost(p)) continue; const k = levelOf(p, floors); groups.set(k, [...(groups.get(k) || []), p]); }
+  const flats = model.surfaces.filter(f => f.type === 'floor' || f.type === 'weave'), tarps = model.surfaces.filter(f => !flats.includes(f));
+  const draw = (title, poles, surfaces) => {
+    const sorted = [...poles].sort((p, q) => Math.max(p.a[2], p.b[2]) - Math.max(q.a[2], q.b[2])), all = [...posts, ...poles], box = bounds(all, surfaces, 0, 1, 1.15);
+    const xs = posts.map(p => p.a[0]), ys = posts.map(p => p.a[1]);
+    const inner = { x: Math.min(...all.flatMap(p => [p.a[0], p.b[0]]), ...surfaces.flatMap(f => [f.x0, f.x1])), y: Math.min(...all.flatMap(p => [p.a[1], p.b[1]]), ...surfaces.flatMap(f => [f.y0, f.y1])) };
+    const dims = posts.length ? dimensions(xs, inner.y - 0.4, false, -1) + dimensions(ys, inner.x - 0.4, true, -1) : '';
+    return { title, svg: svg(box, dims + sorted.map(p => topPole(p, d, cfg)).join('') + flatSurfaces(surfaces) + posts.map(p => topPole(p, d, cfg, true)).join('') + poles.filter(p => p.object !== 'ladder').map(topLabel).join('') + ladderLabels(poles) + front(box), title) };
+  };
+  const out = [];
+  for (const z of floors) out.push(draw(`Plancher à ${metres(z)}`, groups.get(z) || [], flats.filter(f => Math.abs(f.z - z) < 0.3)));
+  if (groups.get('other')) out.push(draw('Perches à d’autres hauteurs', groups.get('other'), []));
+  if (groups.get('objects')) out.push(draw('Échelles et tables', groups.get('objects'), []));
+  const lost = flats.filter(f => !floors.some(z => Math.abs(f.z - z) < 0.3));
+  if (tarps.length || lost.length) out.push(draw('Bâches (vue de dessus)', [], [...lost, ...tarps]));
+  return out;
+}
+
+// Regroupe « V01, V02, V03, V07 » en « V01–V03, V07 ».
+export function compactLabels(labels) {
+  const runs = [];
+  for (const label of [...labels].sort()) { const run = runs[runs.length - 1], n = Number(label.slice(1)); if (run && run.prefix === label[0] && run.last === n - 1) { run.last = n; run.to = label; } else runs.push({ prefix: label[0], from: label, to: label, last: n }); }
+  return runs.map(r => (r.from === r.to ? r.from : `${r.from}–${r.to}`)).join(', ');
+}
+
+// Vue de face (depuis l'avant) ou de côté (depuis la droite, avant à gauche).
+export function elevation(model, project, side, cfg = PILOTIS) {
+  const d = project.settings.diameter, X = side === 'front' ? p => p[0] : p => -p[1], Y = p => -p[2], depth = side === 'front' ? p => p[1] : p => p[0];
+  const poles = model.poles.map(p => ({ ...p, a: [X(p.a), Y(p.a), 0], b: [X(p.b), Y(p.b), 0], far: (depth(p.a) + depth(p.b)) / 2, top: Math.max(p.a[2], p.b[2]), low: Math.min(p.a[2], p.b[2]) })).sort((p, q) => p.far - q.far);
+  const shapes = model.surfaces.map(f => {
+    const [h0, h1] = side === 'front' ? [f.x0, f.x1] : [-f.y0, -f.y1], along = side === 'front' ? 'x' : 'y', flat = f.type === 'floor' || f.type === 'weave';
+    let pts;
+    if (flat) pts = [[h0, -f.z], [h1, -f.z]];
+    else if (f.type === 'wall' || f.axis === along) pts = [[h0, -f.z], [h1, -f.z], [h1, -f.z2], [h0, -f.z2]];
+    else if (f.type === 'roof') pts = [[h0, -f.z], [(h0 + h1) / 2, -f.z2], [h1, -f.z]];
+    else pts = [[h0, -f.z], [h1, -f.z2]];
+    const closed = pts.length > 2;
+    return { pts, body: `<${closed ? 'polygon' : 'polyline'} points="${pts.map(([x, y]) => `${n1(x)},${n1(y)}`).join(' ')}" fill="${closed ? f.color : 'none'}" fill-opacity=".25" stroke="${f.color}" stroke-width="${closed ? 1.5 : 4}"/>` + text(pts.reduce((n, p) => n + p[0], 0) / pts.length, pts.reduce((n, p) => n + p[1], 0) / pts.length, f.label, { color: f.color, size: 12 }) };
+  });
+  const xs = [...poles.flatMap(p => [p.a[0], p.b[0]]), ...shapes.flatMap(s => s.pts.map(p => p[0]))], ys = [...poles.flatMap(p => [p.a[1], p.b[1]]), ...shapes.flatMap(s => s.pts.map(p => p[1])), 0];
+  if (!xs.length) { xs.push(0, 4); ys.push(-3); }
+  // Les perches cachées l'une derrière l'autre partagent une étiquette ; les noms des poteaux s'empilent au-dessus.
+  const same = new Map();
+  for (const p of poles) { if (p.object || (p.direction !== 'vertical' && p.direction !== (side === 'front' ? 'x' : 'y'))) continue; const k = p.direction === 'vertical' ? `V${p.a[0].toFixed(1)}` : `${p.prefix}${p.top.toFixed(1)}:${p.a[0].toFixed(1)}:${p.b[0].toFixed(1)}`; same.set(k, [...(same.get(k) || []), p]); }
+  const stacks = [...same.values()].map(list => {
+    const p = list[0];
+    if (p.direction !== 'vertical') return { left: true, y: p.a[1], label: compactLabels(list.map(q => q.label)) };
+    return { x: p.a[0], y: Math.min(...list.map(q => Math.min(q.a[1], q.b[1]))), lines: compactLabels(list.map(q => q.label)).split(', ') };
+  });
+  const tall = Math.max(0, ...stacks.map(s => s.lines?.length || 0));
+  const box = { x0: Math.min(...xs) - 1.5, x1: Math.max(...xs) + 1.6, y0: Math.min(...ys) - 0.35 - tall * 0.19, y1: Math.max(...ys) + 0.35 };
+  const heights = [...new Set(project.squares.map(q => q.z))].sort((a, b) => a - b), right = Math.max(...xs) + 0.35;
+  const cote = (z, i) => line(right + i * 0.45, 0, right + i * 0.45, -z, SOFT, 1.2) + line(right + i * 0.45 - 0.07, -z, right + i * 0.45 + 0.07, -z, SOFT, 1.2) + line(right + i * 0.45 - 0.07, 0, right + i * 0.45 + 0.07, 0, SOFT, 1.2) + text(right + i * 0.45, -z / 2, metres(z), { size: 12, color: '#4c5a52', rotate: -90 });
+  const top = Math.max(0, ...model.poles.map(p => Math.max(p.a[2], p.b[2])));
+  const marks = [...new Set([...heights, Math.round(top * 100) / 100])].filter(Boolean).map(cote).join('');
+  const body = `<rect x="${n1(box.x0)}" y="0" width="${n1(box.x1 - box.x0)}" height="${n1(box.y1)}" fill="#ece5d6"/>` + line(box.x0, 0, box.x1, 0, '#8c7a58', 2)
+    + poles.map(p => (Math.hypot(p.b[0] - p.a[0], p.b[1] - p.a[1]) < 0.02 ? `<circle cx="${n1(p.a[0])}" cy="${n1(p.a[1])}" r="${n1(d / 2)}" fill="${cfg.colors[p.prefix]}" stroke="${INK}" stroke-width=".8"/>` : line(p.a[0], p.a[1], p.b[0], p.b[1], INK, d * S + 1.6) + line(p.a[0], p.a[1], p.b[0], p.b[1], cfg.colors[p.prefix], d * S - 0.4))).join('')
+    + shapes.map(s => s.body).join('') + marks;
+  // Étiquettes de gauche : écartées pour ne pas se chevaucher.
+  let last = -Infinity;
+  const labels = stacks.filter(s => s.left).sort((a, b) => a.y - b.y).map(s => { const y = Math.max(s.y, last + 0.2); last = y; return text(Math.min(...xs) - 0.15, y, s.label, { size: 12, anchor: 'end' }); }).join('')
+    + stacks.filter(s => s.lines).map(s => s.lines.map((l, i) => text(s.x, s.y - 0.18 - (s.lines.length - 1 - i) * 0.19, l, { size: 11 })).join('')).join('');
+  return svg({ ...box, x0: box.x0 - 0.4 }, body + labels, side === 'front' ? 'Vue de face' : 'Vue de côté');
+}
