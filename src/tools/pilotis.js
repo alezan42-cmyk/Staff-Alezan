@@ -1,0 +1,289 @@
+// Outil « Simulateur de pilotis » : construire en 3D, lire les plans 2D, compter les perches et préparer la découpe.
+// Réglages : src/config/pilotis.config.js. Calculs testés : src/lib/pilotis*.js. Rien n'est envoyé : sauvegarde locale + fichier de projet.
+import './pilotis.css';
+import { PILOTIS as CFG } from '../config/pilotis.config.js';
+import { config } from '../config/staff.config.js';
+import { esc } from '../lib/escape-html.js';
+import { cleanFilePart, downloadText } from '../lib/files.js';
+import { downloadXlsx } from '../lib/xlsx-writer.js';
+import { printCamp } from '../lib/camp-export.js';
+import { buildModel, freshProject, fromTemplate, normalizeProject, parseProject, serializeProject, toggleSquare, setPoleEnds, removePole, stretched, distance, nextId, metres, OBJECT_NAMES, SURFACE_NAMES } from '../lib/pilotis.js';
+import { optimizeCuts, orderOptions } from '../lib/pilotis-cuts.js';
+import { groundPlan, levelPlans, elevation, squareCheck, compactLabels } from '../lib/pilotis-plans.js';
+import { pilotisPrintHtml, pilotisSheets, groupByLength, cutBar, cutSummary, cutProblems, surfaceText, usageOf } from '../lib/pilotis-export.js';
+
+const TABS = [['build', 'Construire'], ['plans', 'Plans 2D'], ['poles', 'Perches'], ['cuts', 'Découpe'], ['settings', 'Réglages']];
+const TOOLS = [
+  ['select', 'Choisir'], ['square', `Carré ${CFG.defaults.module} × ${CFG.defaults.module}`], ['post', 'Poteau'], ['pole', 'Perche'],
+  ['roof', 'Bâche à deux pans'], ['slope', 'Bâche plate'], ['wall', 'Bâche verticale'], ['floor', 'Plancher'], ['weave', 'Tissage'],
+  ['ladder', 'Échelle'], ['table', 'Table'], ['fire', 'Table à feu']
+];
+const HELP = {
+  select: 'Clique sur une perche ou une bâche pour la modifier. Maj + clic pour en choisir plusieurs. Glisse pour tourner la vue.',
+  square: 'Clique dans une case pour ajouter un carré avec ses poteaux et ses perches. Clique à nouveau pour le retirer.',
+  post: 'Clique à l’endroit du poteau.',
+  pole: 'Clique au début, puis à la fin de la perche. Change la hauteur entre les deux clics pour une perche en biais.',
+  roof: 'Clique sur deux coins opposés.', slope: 'Clique sur deux coins opposés.', wall: 'Clique au début, puis à la fin du mur.',
+  floor: 'Clique sur deux coins opposés.', weave: 'Clique sur deux coins opposés.',
+  ladder: 'Clique à l’endroit où le haut de l’échelle s’appuie.', table: 'Clique au centre de la table.', fire: 'Clique au centre de la table à feu.'
+};
+const SETTINGS = [
+  ['height', 'Hauteur du plancher (m)', 0.05], ['module', 'Côté d’un carré (m)', 0.1], ['burial', 'Profondeur en terre (m)', 0.05], ['above', 'Poteau au-dessus du plancher (m)', 0.05],
+  ['overhang', 'Dépassement à chaque bout (m)', 0.05], ['spacing', 'Écart entre transversales (m)', 0.1], ['diameter', 'Diamètre des perches (m)', 0.01], ['tensionReach', 'Avancée de la structure de tendeurs (m)', 0.1]
+];
+const field = (label, attrs, value, step = 0.05) => `<label>${label}<input class="field" type="number" inputmode="decimal" step="${step}" value="${value}" ${attrs}></label>`;
+const r2 = n => Math.round(n * 100) / 100;
+
+export function renderPilotis() {
+  return `<section class="card pil" id="pil-root">
+  <div class="pil-head"><label class="pil-name">Nom du projet<input class="field" data-p="name" maxlength="80" placeholder="Camp 2027"></label><label>Année<input class="field" data-p="season" maxlength="20" placeholder="2026-2027"></label>
+    <div class="pil-actions"><button class="button secondary small" type="button" data-do="undo">Annuler</button><button class="button secondary small" type="button" data-do="redo">Rétablir</button><button class="button secondary small" type="button" data-do="open">Ouvrir un projet</button><button class="button small" type="button" data-do="save">Télécharger le projet</button><button class="button secondary small" type="button" data-do="pdf">Dossier PDF</button><button class="button secondary small" type="button" data-do="xlsx">Excel</button></div>
+    <input type="file" data-p="file" accept=".json,application/json" hidden></div>
+  <div class="pil-tabs" role="tablist">${TABS.map(([id, name]) => `<button type="button" role="tab" id="pil-tab-${id}" aria-controls="pil-panel-${id}" data-tab="${id}">${name}</button>`).join('')}</div>
+  <div class="pil-warnings" data-p="warnings" role="status"></div>
+  ${TABS.map(([id]) => (id === 'build' ? `<div role="tabpanel" id="pil-panel-build" aria-labelledby="pil-tab-build" class="pil-build">
+    <div class="pil-tools" role="toolbar" aria-label="Outils">${TOOLS.map(([t, name]) => `<button type="button" data-tool="${t}">${name}</button>`).join('')}</div>
+    <div class="pil-stage"><div class="pil-canvas" data-p="canvas" tabindex="0" aria-label="Vue 3D du pilotis"><p class="pil-loading">Chargement de la 3D…</p></div>
+      <div class="pil-views">${[['iso', '3D'], ['top', 'Dessus'], ['front', 'Face'], ['side', 'Côté'], ['back', 'Arrière']].map(([v, name]) => `<button type="button" data-look="${v}">${name}</button>`).join('')}</div></div>
+    <aside class="pil-side"><p class="pil-help" data-p="help" aria-live="polite"></p><div data-p="options"></div><div data-p="selection"></div></aside></div>` : `<div role="tabpanel" id="pil-panel-${id}" aria-labelledby="pil-tab-${id}" data-panel="${id}" hidden></div>`)).join('')}
+  <div class="notice" data-p="notice" role="status" aria-live="polite"></div></section>`;
+}
+
+export function mountPilotis(root) {
+  const q = name => root.querySelector(`[data-p="${name}"]`), section = root.querySelector('#pil-root');
+  let project = load(), model, cuts = null, undo = [], redo = [], tab = 'build', tool = 'select', first = null, selected = new Set(), viewer = null, closed = false;
+  let work = project.settings.height, snap = CFG.snaps[1], showLabels = true, showSurfaces = true, noticeTimer;
+
+  function load() { try { const saved = localStorage.getItem(CFG.storageKey); if (saved) return normalizeProject(JSON.parse(saved)); } catch { /* sauvegarde absente ou illisible */ } return freshProject(); }
+  const store = () => { try { localStorage.setItem(CFG.storageKey, JSON.stringify(project)); } catch { say('Ce navigateur ne peut pas garder le projet : télécharge-le avant de quitter.'); } };
+  function say(message) { const el = q('notice'); el.textContent = message; clearTimeout(noticeTimer); noticeTimer = setTimeout(() => { el.textContent = ''; }, 6000); }
+  const getCuts = () => (cuts ||= optimizeCuts(model.poles, project.stock, { kerf: project.kerf }));
+
+  // Toute modification passe par ici : historique, recalcul, sauvegarde, affichage.
+  function change(fn) {
+    const before = JSON.stringify(project);
+    if (fn(project) === false) return;
+    if (JSON.stringify(project) === before) { refresh(); return; }
+    undo.push(before); if (undo.length > CFG.undoMax) undo.shift(); redo = [];
+    refresh(); store();
+  }
+  function travel(from, to) { if (!from.length) return; to.push(JSON.stringify(project)); project = JSON.parse(from.pop()); first = null; work = floors().includes(work) || work === 0 ? work : project.settings.height; refresh(); store(); }
+  const replace = next => { change(p => { Object.keys(p).forEach(k => delete p[k]); Object.assign(p, next); }); work = project.settings.height; selected.clear(); first = null; refresh(); viewer?.look('iso'); };
+
+  function refresh() {
+    model = buildModel(project); cuts = null;
+    const keys = new Set([...model.poles.map(p => p.key), ...model.surfaces.map(f => `s:${f.id}`)]);
+    selected = new Set([...selected].filter(k => keys.has(k)));
+    for (const k of ['name', 'season']) if (document.activeElement !== q(k)) q(k).value = project[k];
+    root.querySelector('[data-do="undo"]').disabled = !undo.length; root.querySelector('[data-do="redo"]').disabled = !redo.length;
+    q('warnings').innerHTML = model.warnings.map(w => `<p>${esc(w)}</p>`).join('');
+    scene(); panel();
+  }
+  const planeOf = () => (['table', 'fire'].includes(tool) ? 0 : ['square', 'post', 'ladder'].includes(tool) ? work || project.settings.height : work);
+  function scene() {
+    if (!viewer) return;
+    viewer.setPlacing(tool !== 'select');
+    viewer.setGround({ cols: project.cols, rows: project.rows, module: project.settings.module, height: planeOf() });
+    viewer.setModel(model, { diameter: project.settings.diameter, selected, showLabels, showSurfaces }); viewer.setGhost(null);
+  }
+
+  // ── Panneaux ──
+  const floors = () => [...new Set([project.settings.height, ...project.squares.map(s => s.z)])].sort((a, b) => a - b);
+  function panel() {
+    root.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === tab));
+    root.querySelector('#pil-panel-build').hidden = tab !== 'build';
+    root.querySelectorAll('[data-panel]').forEach(el => { el.hidden = el.dataset.panel !== tab; if (!el.hidden) el.innerHTML = PANELS[tab](); });
+    if (tab !== 'build') return;
+    root.querySelectorAll('[data-tool]').forEach(b => b.setAttribute('aria-pressed', b.dataset.tool === tool));
+    q('help').textContent = first ? (tool === 'pole' ? 'Clique maintenant à la fin de la perche. Échap pour abandonner.' : 'Clique maintenant sur l’autre coin. Échap pour abandonner.') : HELP[tool];
+    q('options').innerHTML = optionsHtml(); q('selection').innerHTML = selectionHtml();
+  }
+  function optionsHtml() {
+    const start = model.poles.length || model.surfaces.length ? '' : `<div class="pil-start"><strong>Commencer</strong><p>Pars d’un modèle, ou choisis « Carré » et clique dans la grille.</p>${CFG.templates.map(t => `<button class="button secondary small" type="button" data-template="${t.id}">${esc(t.name)}</button>`).join('')}</div>`;
+    const place = tool === 'select' ? '' : `<div class="pil-fields">${['table', 'fire'].includes(tool) ? '' : `<label>Hauteur de travail (m)<input class="field" type="number" step="0.05" min="0" max="8" list="pil-floors" data-opt="work" value="${r2(work)}"><datalist id="pil-floors">${[0, ...floors()].map(z => `<option value="${z}">`).join('')}</datalist></label>`}${tool === 'square' ? '' : `<label>Accrochage<select class="field" data-opt="snap">${CFG.snaps.map(s => `<option value="${s}"${s === snap ? ' selected' : ''}>tous les ${metres(s, s < 1 ? 1 : 0)}</option>`).join('')}</select></label>`}</div>`;
+    return `${start}${place}<div class="pil-checks"><label><input type="checkbox" data-opt="labels"${showLabels ? ' checked' : ''}> Noms des perches</label><label><input type="checkbox" data-opt="surfaces"${showSurfaces ? ' checked' : ''}> Bâches et planchers</label><label><input type="checkbox" data-set="tension"${project.settings.tension ? ' checked' : ''}> Structure de tendeurs</label><label><input type="checkbox" data-set="infill"${project.settings.infill ? ' checked' : ''}> Transversales intermédiaires</label></div>
+      <p class="pil-count">${model.poles.length ? Object.entries(model.totals).map(([k, n]) => `<span><i style="background:${CFG.colors[k]}"></i>${n} ${k}</span>`).join('') + `<span>${metres(model.wood, 1)} de bois</span>` : ''}</p>`;
+  }
+  const move = '<div class="pil-move" role="group" aria-label="Déplacer"><button type="button" data-move="-1,0,0">← Gauche</button><button type="button" data-move="1,0,0">Droite →</button><button type="button" data-move="0,-1,0">Arrière</button><button type="button" data-move="0,1,0">Avant</button><button type="button" data-move="0,0,1">Monter</button><button type="button" data-move="0,0,-1">Descendre</button></div>';
+  function selectionHtml() {
+    const poles = model.poles.filter(p => selected.has(p.key)), surfaces = model.surfaces.filter(f => selected.has(`s:${f.id}`)), n = poles.length + surfaces.length;
+    if (!n) return '';
+    const remove = `<button class="button secondary small pil-remove" type="button" data-do="remove">Supprimer</button>`, step = `<label>Pas (m)<input class="field" type="number" min="0.01" step="0.05" value="${moveStep}" data-opt="step"></label>`;
+    if (n > 1) return `<div class="pil-sel"><strong>${n} éléments : ${compactLabels([...poles, ...surfaces].map(p => p.label))}</strong>${step}${move}${poles.length ? stretch : ''}${remove}</div>`;
+    if (surfaces.length) {
+      const f = surfaces[0], tall = ['roof', 'slope', 'wall'].includes(f.type);
+      return `<div class="pil-sel"><strong>${f.label} · ${SURFACE_NAMES[f.type]}</strong><p>${surfaceText(f)}, ${f.area.toFixed(1).replace('.', ',')} m²</p><div class="pil-fields">${field('Gauche', 'data-surface="x0"', f.x0)}${field('Droite', 'data-surface="x1"', f.x1)}${field('Arrière', 'data-surface="y0"', f.y0)}${field('Avant', 'data-surface="y1"', f.y1)}${field(tall ? 'Hauteur basse' : 'Hauteur', 'data-surface="z"', f.z)}${tall ? field(f.type === 'roof' ? 'Hauteur du faîte' : 'Hauteur haute', 'data-surface="z2"', f.z2) : ''}</div>
+        ${f.type === 'roof' || f.type === 'slope' ? `<label>${f.type === 'roof' ? 'Sens du faîte' : 'Pente'}<select class="field" data-surface="axis"><option value="x"${f.axis === 'x' ? ' selected' : ''}>${f.type === 'roof' ? 'Gauche-droite' : 'Vers l’avant'}</option><option value="y"${f.axis === 'y' ? ' selected' : ''}>${f.type === 'roof' ? 'Arrière-avant' : 'Vers la droite'}</option></select></label>` : ''}
+        <div class="pil-colors" role="group" aria-label="Couleur">${CFG.tarpColors.map(c => `<button type="button" style="background:${c}" data-color="${c}" aria-label="Couleur ${c}" aria-pressed="${c === f.color}"></button>`).join('')}</div>${step}${move}${remove}</div>`;
+    }
+    const p = poles[0], object = p.object && project.objects.find(o => o.id === p.objectId);
+    return `<div class="pil-sel"><strong>${p.label} · ${usageOf(p)}</strong>${field('Longueur (m)', 'data-length min="0.05"', p.length)}${stretch}
+      <details><summary>Position exacte</summary><div class="pil-fields three">${['x', 'y', 'hauteur'].map((name, i) => field(`Début ${name}`, `data-end="a${i}"`, r2(p.a[i]))).join('')}${['x', 'y', 'hauteur'].map((name, i) => field(`Fin ${name}`, `data-end="b${i}"`, r2(p.b[i]))).join('')}</div></details>
+      ${step}${move}${remove}${object ? `<div class="pil-object"><strong>${OBJECT_NAMES[object.type]}</strong><button class="button secondary small" type="button" data-do="turn">Tourner</button><button class="button secondary small" type="button" data-do="remove-object">Tout supprimer</button><p>Les flèches déplacent tout l’ensemble.</p></div>` : ''}</div>`;
+  }
+  let moveStep = 0.1;
+  const stretch = '<div class="pil-move" role="group" aria-label="Allonger"><button type="button" data-stretch="0,1">Fin +</button><button type="button" data-stretch="0,-1">Fin −</button><button type="button" data-stretch="1,0">Début +</button><button type="button" data-stretch="-1,0">Début −</button></div>';
+
+  const empty = '<p class="pil-empty">Rien à afficher : construis d’abord un pilotis dans l’onglet « Construire ».</p>';
+  const PANELS = {
+    plans: () => {
+      if (!model.poles.length && !model.surfaces.length) return empty;
+      const checks = squareCheck(model, project).map(c => `${metres(c.w)} × ${metres(c.l)} : diagonale ${metres(c.d)}`).join(' ; ');
+      const fig = (title, svg, note = '') => `<figure><figcaption>${esc(title)}${note ? `<small>${esc(note)}</small>` : ''}</figcaption>${svg}</figure>`;
+      return `<div class="pil-plans">${fig('Implantation des poteaux', groundPlan(model, project), checks)}${levelPlans(model, project).map(l => fig(l.title, l.svg)).join('')}${fig('Vue de face', elevation(model, project, 'front'))}${fig('Vue de côté', elevation(model, project, 'side'), 'L’avant est à gauche')}</div>`;
+    },
+    poles: () => (!model.poles.length ? empty : `<h3>${model.poles.length} perches, ${metres(model.wood, 1)} de bois</h3><div class="table-wrap"><table class="pil-table"><thead><tr><th>Type</th><th>Nombre</th><th>Longueur</th><th>Noms</th></tr></thead><tbody>${groupByLength(model.poles).map(g => `<tr><td><i style="background:${CFG.colors[g.prefix]}"></i>${esc(CFG.prefixLabels[g.prefix] || g.prefix)}</td><td>${g.labels.length}</td><td>${metres(g.length)}</td><td>${compactLabels(g.labels)}</td></tr>`).join('')}</tbody></table></div>
+      ${model.surfaces.length ? `<h3>Bâches, planchers et tissages</h3><div class="table-wrap"><table class="pil-table"><thead><tr><th>Nom</th><th>Type</th><th>Dimensions</th><th>Surface</th></tr></thead><tbody>${model.surfaces.map(f => `<tr><td>${f.label}</td><td>${SURFACE_NAMES[f.type]}</td><td>${surfaceText(f)}</td><td>${f.area.toFixed(1).replace('.', ',')} m²</td></tr>`).join('')}</tbody></table></div>` : ''}
+      <details class="pil-all"><summary>Liste complète, perche par perche</summary><div class="table-wrap"><table class="pil-table"><thead><tr><th>Nom</th><th>Longueur</th><th>Usage</th></tr></thead><tbody>${model.poles.map(p => `<tr><td>${p.label}</td><td>${metres(p.length)}</td><td>${usageOf(p)}</td></tr>`).join('')}</tbody></table></div></details>`),
+    cuts: () => {
+      const stock = `<div class="pil-stock"><h3>Perches reçues</h3>${project.stock.map((s, i) => `<div class="pil-stock-row">${field('Longueur (m)', `data-stock="${i}" data-k="length" min="0.5" max="20"`, s.length, 0.1)}<label>Nombre<input class="field" type="number" min="0" step="1" inputmode="numeric" placeholder="à calculer" value="${s.qty ?? ''}" data-stock="${i}" data-k="qty"></label><button class="button secondary small" type="button" data-stock-remove="${i}"${project.stock.length < 2 ? ' disabled' : ''}>Retirer</button></div>`).join('')}
+        <button class="button secondary small" type="button" data-do="stock-add">Ajouter une longueur</button>${field('Trait de scie (mm)', 'data-kerf min="0" max="50"', Math.round(project.kerf * 1000), 10)}<p class="pil-help">Laisse « Nombre » vide pour savoir combien en commander. Les longues horizontales sont coupées sur un poteau pour tenir dans ta plus grande perche.</p></div>`;
+      if (!model.poles.length) return `<div class="pil-cuts">${stock}<div>${empty}</div></div>`;
+      const c = getCuts(), longest = Math.max(0.1, ...c.bars.map(b => b.stock));
+      const options = orderOptions(model.poles, CFG.orderLengths, { kerf: project.kerf });
+      return `<div class="pil-cuts">${stock}<div><h3>Plan de découpe</h3>${cutProblems(c).map(p => `<p class="pil-problem">${esc(p)}</p>`).join('')}<ul class="pil-summary">${cutSummary(c).map(x => `<li>${esc(x)}</li>`).join('')}${c.optimal && c.bars.length ? '<li>Impossible d’utiliser moins de bois avec ces longueurs.</li>' : ''}</ul>
+        ${c.bars.map(b => `<div class="pil-bar"><span>n° ${b.number}<small>${metres(b.stock)}</small></span>${cutBar(b, longest)}</div>`).join('')}
+        <h3>Que commander ?</h3><p class="pil-help">Pour ce plan, si toutes les perches avaient la même longueur.</p><div class="table-wrap"><table class="pil-table"><thead><tr><th>Longueur</th><th>Nombre</th><th>Bois commandé</th><th>Chutes</th><th></th></tr></thead><tbody>${options.map(o => `<tr><td>${metres(o.length, 0)}</td><td>${o.tooLong.length ? '—' : o.count}</td><td>${o.tooLong.length ? '—' : metres(o.total, 0)}</td><td>${o.tooLong.length ? '—' : metres(o.offcuts, 1)}</td><td>${o.tooLong.length ? `trop court pour ${o.tooLong.length} perche${o.tooLong.length > 1 ? 's' : ''}` : ''}</td></tr>`).join('')}</tbody></table></div></div></div>`;
+    },
+    settings: () => `<div class="pil-settings"><h3>Structure</h3><div class="pil-fields">${SETTINGS.map(([k, name, step]) => field(name, `data-set="${k}"`, project.settings[k], step)).join('')}</div><h3>Terrain</h3><div class="pil-fields">${field('Cases en largeur', 'data-grid="cols" min="1" max="30"', project.cols, 1)}${field('Cases en profondeur', 'data-grid="rows" min="1" max="30"', project.rows, 1)}</div>
+      <h3>Remarques pour le dossier</h3><textarea class="field" rows="4" maxlength="2000" data-notes>${esc(project.notes)}</textarea><h3>Repartir d’un modèle</h3><p class="pil-help">Remplace le pilotis en cours. « Annuler » permet de revenir en arrière.</p><div class="pil-actions">${CFG.templates.map(t => `<button class="button secondary small" type="button" data-template="${t.id}">${esc(t.name)}</button>`).join('')}<button class="button secondary small" type="button" data-template="">Terrain vide</button></div></div>`
+  };
+
+  // ── Pose ──
+  const snapped = ([x, y, z]) => [r2(Math.round(x / snap) * snap), r2(Math.round(y / snap) * snap), z];
+  function shapeAt(point) {
+    const s = project.settings, m = s.module, z = planeOf();
+    if (tool === 'square') { const i = Math.floor(point[0] / m), j = Math.floor(point[1] / m); return i < 0 || j < 0 || i >= project.cols || j >= project.rows ? null : { square: [i, j, z], surfaces: [{ type: 'floor', x0: i * m, y0: j * m, x1: (i + 1) * m, y1: (j + 1) * m, z, z2: z }] }; }
+    const p = snapped(point);
+    if (tool === 'post') return { add: 'pole', poles: [[[p[0], p[1], -s.burial], [p[0], p[1], z + s.above]]], point: p };
+    if (tool === 'ladder' || tool === 'table' || tool === 'fire') return { add: 'object', object: { type: tool, x: p[0], y: p[1], dir: 0, h: z || s.height }, point: p };
+    if (!first) return { point: p };
+    if (tool === 'pole') return distance(first, p) < 0.05 ? { point: p } : { add: 'pole', poles: [[first, p]], point: p };
+    const [x0, x1] = [first[0], p[0]], [y0, y1] = [first[1], p[1]], wall = tool === 'wall';
+    if (wall ? x0 === x1 && y0 === y1 : x0 === x1 || y0 === y1) return { point: p };
+    const w = Math.abs(x1 - x0), l = Math.abs(y1 - y0), low = tool === 'roof' ? z + s.above : wall ? 0 : z;
+    const f = { type: tool, x0: wall ? x0 : Math.min(x0, x1), x1: wall ? x1 : Math.max(x0, x1), y0: wall ? y0 : Math.min(y0, y1), y1: wall ? y1 : Math.max(y0, y1), z: r2(low), z2: r2(tool === 'roof' ? low + CFG.roofRise : wall ? z || s.height : low), axis: w >= l ? 'x' : 'y', color: CFG.colors[tool] };
+    return { add: 'surface', surfaces: [f], point: p };
+  }
+  function onClick({ point, key, shift }) {
+    if (tool === 'select') { if (!shift) { const only = selected.has(key) && selected.size === 1; selected.clear(); if (key && !only) selected.add(key); } else if (key) { if (!selected.delete(key)) selected.add(key); } scene(); panel(); return; }
+    const shape = point && shapeAt(point); if (!shape) return;
+    if (shape.square) { change(p => toggleSquare(p, ...shape.square)); return; }
+    if (!shape.add) { if (!first) first = shape.point; panel(); return; }
+    let key2;
+    change(p => {
+      const id = nextId(p);
+      if (shape.add === 'pole') { p.poles.push({ id, a: shape.poles[0][0], b: shape.poles[0][1] }); key2 = `m:${id}`; }
+      else if (shape.add === 'object') { p.objects.push({ id, ...shape.object }); key2 = `o:${id}:0`; }
+      else { p.surfaces.push({ id, ...shape.surfaces[0] }); key2 = `s:${id}`; }
+      first = null; selected = new Set([key2]);
+    });
+  }
+  const onHover = point => { if (!viewer) return; const shape = point && shapeAt(point); if (shape && first && !shape.add) shape.poles = []; viewer.setGhost(shape); };
+
+  // ── Modifications de la sélection ──
+  function editSelected(fn) { change(p => { for (const pole of model.poles.filter(x => selected.has(x.key))) { const e = fn(pole); if (e) setPoleEnds(p, pole.key, e.a, e.b); } }); }
+  function moveSelected(d) {
+    const v = d.map(n => n * moveStep), plus = (n, k) => r2(n + k);
+    change(p => {
+      const moved = new Set();
+      for (const pole of model.poles.filter(x => selected.has(x.key))) {
+        if (pole.object && !v[2]) { if (!moved.has(pole.objectId)) { moved.add(pole.objectId); const o = p.objects.find(x => x.id === pole.objectId); o.x = plus(o.x, v[0]); o.y = plus(o.y, v[1]); } }
+        else setPoleEnds(p, pole.key, pole.a.map((n, i) => n + v[i]), pole.b.map((n, i) => n + v[i]));
+      }
+      for (const f of p.surfaces) if (selected.has(`s:${f.id}`)) { f.x0 = plus(f.x0, v[0]); f.x1 = plus(f.x1, v[0]); f.y0 = plus(f.y0, v[1]); f.y1 = plus(f.y1, v[1]); f.z = Math.max(0, plus(f.z, v[2])); f.z2 = Math.max(0, plus(f.z2, v[2])); }
+    });
+  }
+  function removeSelected() { if (!selected.size) return; change(p => { for (const key of selected) { if (key.startsWith('s:')) p.surfaces = p.surfaces.filter(f => `s:${f.id}` !== key); else removePole(p, key); } dropEmptyObjects(p); }); }
+  function dropEmptyObjects(p) { const keep = new Set(buildModel(p).poles.map(x => x.objectId)); p.objects = p.objects.filter(o => keep.has(o.id)); for (const k of Object.keys(p.overrides)) if (k.startsWith('o:') && !p.objects.some(o => k.startsWith(`o:${o.id}:`))) delete p.overrides[k]; }
+  function setSetting(key, value) {
+    change(p => {
+      const before = p.settings.height, next = normalizeProject({ ...p, settings: { ...p.settings, [key]: value } });
+      p.settings = next.settings;
+      if (key !== 'height' || p.settings.height === before) return;
+      // Le plancher change de hauteur : carrés, retouches, planchers et échelles suivent.
+      const z = p.settings.height, from = `:${before.toFixed(2)}:`, to = `:${z.toFixed(2)}:`;
+      p.squares.forEach(s => { if (s.z === before) s.z = z; }); p.objects.forEach(o => { if (o.h === before) o.h = z; });
+      p.surfaces.forEach(f => { if (['floor', 'weave'].includes(f.type) && Math.abs(f.z - before) < 0.01) f.z = f.z2 = z; });
+      p.overrides = Object.fromEntries(Object.entries(p.overrides).map(([k, o]) => [k.replace(from, to), o]));
+      if (work === before) work = z;
+    });
+  }
+
+  // ── Exports ──
+  const fileName = ext => `${cleanFilePart(['pilotis', project.name, project.season].filter(Boolean).join(' '))}.${ext}`;
+  function exportPdf() {
+    if (!model.poles.length) { say('Construis d’abord un pilotis.'); return; }
+    const shots = {};
+    if (viewer) {
+      const options = { diameter: project.settings.diameter, selected: new Set() };
+      viewer.setModel(model, { ...options, showLabels: false, showSurfaces: true }); for (const v of ['iso', 'front', 'side', 'back']) shots[v] = viewer.snapshot(v);
+      viewer.setModel(model, { ...options, showLabels: false, showSurfaces: false }); shots.frame = viewer.snapshot('iso');
+      viewer.setModel(model, { ...options, showLabels: true, showSurfaces: false }); shots.labels = viewer.snapshot('iso', 2200, 1400);
+      scene();
+    }
+    printCamp(pilotisPrintHtml({ project, model, cuts: getCuts(), shots, staffName: config.staffName }));
+  }
+  const ACTIONS = {
+    undo: () => travel(undo, redo), redo: () => travel(redo, undo), open: () => q('file').click(), pdf: exportPdf, remove: removeSelected,
+    save: () => { downloadText(serializeProject(project), fileName('json'), 'application/json'); say('Projet téléchargé. Garde ce fichier dans le Drive : « Ouvrir un projet » le recharge n’importe quelle année.'); },
+    xlsx: () => { if (model.poles.length) downloadXlsx(pilotisSheets({ project, model, cuts: getCuts(), staffName: config.staffName }), fileName('xlsx'), { creator: config.staffName }); else say('Construis d’abord un pilotis.'); },
+    'stock-add': () => change(p => { const length = CFG.orderLengths.find(l => !p.stock.some(s => s.length === l)) || 5; p.stock.push({ length, qty: null }); }),
+    turn: () => objectAction(o => { o.dir = (o.dir + 1) % 4; }), 'remove-object': () => objectAction((o, p) => { p.objects = p.objects.filter(x => x !== o); dropEmptyObjects(p); })
+  };
+  function objectAction(fn) { const pole = model.poles.find(p => selected.has(p.key)); if (pole?.object) change(p => fn(p.objects.find(o => o.id === pole.objectId), p)); }
+
+  section.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b || b.disabled) return;
+    const d = b.dataset;
+    if (d.do) ACTIONS[d.do]();
+    else if (d.tab) { tab = d.tab; first = null; panel(); scene(); }
+    else if (d.tool) { tool = d.tool; first = null; if (tool !== 'select') selected.clear(); panel(); scene(); }
+    else if (d.look) viewer?.look(d.look);
+    else if (d.template !== undefined) { replace({ ...(d.template ? fromTemplate(d.template) : freshProject()), season: project.season, stock: project.stock }); tab = 'build'; panel(); scene(); viewer?.look('iso'); }
+    else if (d.move) moveSelected(d.move.split(',').map(Number));
+    else if (d.stretch) { const [s, n] = d.stretch.split(',').map(v => Number(v) * moveStep); editSelected(p => (p.length + s + n > 0.05 ? stretched(p, s, n) : null)); }
+    else if (d.color) change(p => p.surfaces.forEach(f => { if (selected.has(`s:${f.id}`)) f.color = d.color; }));
+    else if (d.stockRemove) change(p => { p.stock.splice(Number(d.stockRemove), 1); });
+  });
+  section.addEventListener('change', e => {
+    const el = e.target, d = el.dataset, value = Number(el.value), valid = el.value !== '' && Number.isFinite(value);
+    if (d.p === 'name' || d.p === 'season') change(p => { p[d.p] = el.value.trim(); });
+    else if (d.p === 'file') openFile(el);
+    else if (d.notes !== undefined) change(p => { p.notes = el.value; });
+    else if (d.opt === 'work') { if (valid) work = Math.min(8, Math.max(0, r2(value))); panel(); scene(); }
+    else if (d.opt === 'snap') { snap = value; }
+    else if (d.opt === 'step') { if (value > 0) moveStep = value; }
+    else if (d.opt === 'labels') { showLabels = el.checked; scene(); }
+    else if (d.opt === 'surfaces') { showSurfaces = el.checked; scene(); }
+    else if (d.set) setSetting(d.set, el.type === 'checkbox' ? el.checked : valid ? value : project.settings[d.set]);
+    else if (d.grid) change(p => { if (valid) { const next = normalizeProject({ ...p, [d.grid]: value }); p.cols = next.cols; p.rows = next.rows; p.squares = next.squares; } });
+    else if (d.stock) change(p => { const s = p.stock[Number(d.stock)]; if (d.k === 'qty') s.qty = valid ? Math.max(0, Math.round(value)) : null; else if (valid) s.length = Math.min(20, Math.max(0.5, r2(value))); });
+    else if (d.kerf !== undefined) change(p => { if (valid) p.kerf = Math.min(50, Math.max(0, Math.round(value / 10) * 10)) / 1000; });
+    else if (d.length !== undefined) editSelected(p => (value >= 0.05 ? stretched(p, 0, value - distance(p.a, p.b)) : null));
+    else if (d.end) editSelected(p => { if (!valid) return null; const out = { a: [...p.a], b: [...p.b] }; out[d.end[0]][Number(d.end[1])] = value; return out; });
+    else if (d.surface) change(p => { const f = p.surfaces.find(x => selected.has(`s:${x.id}`)); if (d.surface === 'axis') f.axis = el.value; else if (valid) f[d.surface] = ['z', 'z2'].includes(d.surface) ? Math.max(0, value) : value; if (['floor', 'weave'].includes(f.type)) f.z2 = f.z; });
+  });
+  async function openFile(input) {
+    const file = input.files[0]; input.value = ''; if (!file) return;
+    try { if (file.size > 5e6) throw new Error('Ce fichier est trop gros pour un projet de pilotis.'); replace(parseProject(await file.text())); tab = 'build'; panel(); scene(); viewer?.look('iso'); say(`« ${project.name || file.name} » est ouvert.`); } catch (error) { say(error.message); }
+  }
+  const onKey = e => {
+    if (e.target.matches?.('input,select,textarea') || document.querySelector('.modal-backdrop')) return;
+    const key = e.key.toLowerCase(), command = e.ctrlKey || e.metaKey;
+    if (command && key === 'z') { e.preventDefault(); if (e.shiftKey) travel(redo, undo); else travel(undo, redo); return; }
+    if (command && key === 'y') { e.preventDefault(); travel(redo, undo); return; }
+    if (tab !== 'build' || command) return;
+    if (e.key === 'Escape') { if (first) first = null; else if (tool !== 'select') tool = 'select'; else selected.clear(); panel(); scene(); }
+    else if ((e.key === 'Delete' || e.key === 'Backspace') && selected.size) { e.preventDefault(); removeSelected(); }
+    else if (selected.size && e.key.startsWith('Arrow')) { e.preventDefault(); moveSelected({ ArrowLeft: [-1, 0, 0], ArrowRight: [1, 0, 0], ArrowUp: [0, -1, 0], ArrowDown: [0, 1, 0] }[e.key]); }
+  };
+  document.addEventListener('keydown', onKey);
+  refresh();
+  import('./pilotis-3d.js').then(({ createViewer }) => {
+    if (closed) return;
+    const host = q('canvas'); host.textContent = '';
+    viewer = createViewer(host, { colors: CFG.colors, onClick, onHover }); scene(); viewer.look('iso');
+  }).catch(() => { if (!closed) q('canvas').innerHTML = '<p class="pil-loading">La 3D ne peut pas s’afficher sur cet appareil. Les plans, les perches et la découpe restent disponibles.</p>'; });
+  return () => { closed = true; document.removeEventListener('keydown', onKey); clearTimeout(noticeTimer); viewer?.dispose(); };
+}
