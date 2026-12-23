@@ -7,7 +7,7 @@ import { surfaceQuads } from '../lib/pilotis.js';
 const V = p => new THREE.Vector3(p[0], p[2], p[1]);
 const UP = new THREE.Vector3(0, 1, 0);
 
-export function createViewer(host, { colors, onClick, onHover }) {
+export function createViewer(host, { colors, nodeColor = '#1f4fa3', onClick, onHover }) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: false });
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
   host.append(renderer.domElement);
@@ -21,7 +21,7 @@ export function createViewer(host, { colors, onClick, onHover }) {
   const material = color => { if (!materials.has(color)) materials.set(color, new THREE.MeshLambertMaterial({ color })); return materials.get(color); };
   const world = new THREE.Group(), base = new THREE.Group(), labels = new THREE.Group(), ghost = new THREE.Group();
   scene.add(base, world, labels, ghost);
-  let owned = [], ghostOwned = [], baseOwned = [], area = { w: 16, l: 12 }, plane = 0, frame = 0, placing = false;
+  let owned = [], ghostOwned = [], baseOwned = [], area = { w: 16, l: 12 }, plane = 0, frame = 0, placing = false, workGrid = null;
 
   const draw = () => { frame = 0; renderer.render(scene, camera); };
   const invalidate = () => { if (!frame) frame = requestAnimationFrame(draw); };
@@ -40,11 +40,11 @@ export function createViewer(host, { colors, onClick, onHover }) {
     bin.push(geo, mat);
     return new THREE.Mesh(geo, mat);
   }
-  function labelSprite(value) {
+  function labelSprite(value, node = false) {
     if (!textures.has(value)) {
       const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = 128; c.height = 56;
       x.font = '700 38px "DM Sans",Arial,sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
-      x.fillStyle = 'rgba(255,255,255,.9)'; const w = x.measureText(value).width + 16; x.fillRect(64 - w / 2, 4, w, 48); x.fillStyle = '#1d2a23'; x.fillText(value, 64, 30);
+      x.fillStyle = node ? nodeColor : 'rgba(255,255,255,.9)'; const w = x.measureText(value).width + 16; x.fillRect(64 - w / 2, 4, w, 48); x.fillStyle = node ? '#fff' : '#1d2a23'; x.fillText(value, 64, 30);
       const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace;
       textures.set(value, new THREE.SpriteMaterial({ map, depthTest: false, transparent: true }));
     }
@@ -65,17 +65,19 @@ export function createViewer(host, { colors, onClick, onHover }) {
       const geo = new THREE.BufferGeometry().setFromPoints(pts), mat = new THREE.LineBasicMaterial({ color, transparent: true, opacity }); add(geo, mat); return new THREE.LineSegments(geo, mat);
     };
     base.add(grid(0.005, '#6f8263', 0.7));
-    if (height > 0.01 && placing) base.add(grid(height, '#2f62c9', 0.45));
+    workGrid = null;
+    if (height > 0.01 && placing) { workGrid = grid(height, '#2f62c9', 0.45); base.add(workGrid); }
     invalidate();
   }
   const setPlacing = on => { placing = on; renderer.domElement.style.cursor = on ? 'crosshair' : 'grab'; };
 
-  function setModel(model, { diameter, selected, showLabels, showSurfaces }) {
+  function setModel(model, { diameter, selected, showLabels, showSurfaces, showNodes }) {
     owned = clear(world, owned); labels.clear();
     for (const p of model.poles) {
       const mesh = poleMesh(p.a, p.b, diameter * (p.object ? 0.75 : 1), material(selected.has(p.key) ? colors.selected : colors[p.prefix])); mesh.userData.key = p.key; world.add(mesh);
       if (showLabels || selected.has(p.key)) { const s = labelSprite(p.label), t = p.direction === 'vertical' ? 1 : p.direction === 'x' ? Math.min(0.5, 0.75 / p.length) : p.direction === 'y' ? Math.min(0.5, 1.15 / p.length) : 0.5; s.position.copy(V(p.a.map((v, i) => v + (p.b[i] - v) * t))); s.position.y += 0.16; labels.add(s); }
     }
+    if (showNodes) for (const n of model.nodes) { const s = labelSprite(n.label, true); s.position.copy(V(n.point)); labels.add(s); }
     if (showSurfaces) for (const f of model.surfaces) {
       const key = `s:${f.id}`, hot = selected.has(key), mesh = surfaceMesh(f, hot ? colors.selected : f.color, f.type === 'floor' ? 1 : f.type === 'weave' ? 0.75 : 0.62, owned); mesh.userData.key = key; world.add(mesh);
       if (showLabels || hot) { const s = labelSprite(f.label), pts = surfaceQuads(f).flat(); s.position.copy(V([0, 1, 2].map(i => pts.reduce((n, q) => n + q[i], 0) / pts.length))); s.position.y += 0.2; labels.add(s); }
@@ -130,10 +132,10 @@ export function createViewer(host, { colors, onClick, onHover }) {
   // Image de la scène pour le PDF, sans toucher à la vue en cours.
   function snapshot(name, width = 1500, height = 950) {
     const cam = new THREE.PerspectiveCamera(36, width / height, 0.1, 300), background = scene.background, ratio = renderer.getPixelRatio();
-    aim(cam, name); scene.background = new THREE.Color('#ffffff'); ghost.visible = false;
+    aim(cam, name); scene.background = new THREE.Color('#ffffff'); ghost.visible = false; if (workGrid) workGrid.visible = false;
     renderer.setPixelRatio(1); renderer.setSize(width, height, false); renderer.render(scene, cam);
     const url = renderer.domElement.toDataURL('image/jpeg', 0.9);
-    scene.background = background; ghost.visible = true; renderer.setPixelRatio(ratio); renderer.setSize(host.clientWidth || width, host.clientHeight || height); invalidate();
+    scene.background = background; ghost.visible = true; if (workGrid) workGrid.visible = true; renderer.setPixelRatio(ratio); renderer.setSize(host.clientWidth || width, host.clientHeight || height); invalidate();
     return url;
   }
 

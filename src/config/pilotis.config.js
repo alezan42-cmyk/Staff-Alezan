@@ -11,7 +11,8 @@ export const PILOTIS = {
     height: 2.2,        // hauteur du plancher
     burial: 0.45,       // profondeur du poteau en terre
     above: 0.3,         // dépassement du poteau au-dessus du plancher (poteau de 2,95 m : deux tiennent dans une perche de 6 m)
-    overhang: 0.15,     // dépassement d'une perche à chaque bout, pour le brelage
+    overhang: 0.1,      // dépassement à chaque bout pour le brelage : une perche fait 2,20 m pour un carré de 2 m
+    span: 'square',     // 'square' = une perche par carré ; 'long' = la plus longue perche possible
     spacing: 1,         // écart entre deux transversales
     infill: true,       // transversales intermédiaires (lits, plancher)
     tension: false,     // structure pour les tendeurs de la tente
@@ -29,6 +30,10 @@ export const PILOTIS = {
   table: { length: 2.5, width: 0.9, height: 0.8, bench: 0.45, benchGap: 0.45, burial: 0.4 },
   fireTable: { length: 1.2, width: 0.8, height: 0.5 },
   roofRise: 1.4,        // hauteur du faîte au-dessus du bas de la bâche
+  lashReach: 1.3,       // deux perches à moins de X diamètres d'axe à axe se touchent : elles sont brêlées
+  nodeMerge: 0.25,      // brelages à moins de X m, avec une perche commune = un seul nœud
+  nodeColor: '#1f4fa3',
+  offlinePage: 'pilotis-hors-ligne', // page autonome, utilisable sans connexion (vite.offline.config.js)
   colors: { V: '#d9622b', H: '#c9a36a', T: '#7f9d5f', roof: '#2f5d3a', slope: '#4f7fc4', wall: '#7fb0ea', floor: '#9b6a3c', weave: '#d8c38a', selected: '#e11d74' },
   tarpColors: ['#2f5d3a', '#4f7fc4', '#7fb0ea', '#e3c22b', '#b8493d', '#8a8f94'],
   // Modèles de départ : carrés [colonne, rangée]. La rangée la plus grande est l'avant du pilotis.

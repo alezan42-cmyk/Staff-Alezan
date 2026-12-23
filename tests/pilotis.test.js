@@ -8,13 +8,40 @@ import { groundPlan, levelPlans, elevation } from '../src/lib/pilotis-plans.js';
 const near = (a, b) => assert.ok(Math.abs(a - b) < 0.011, `${a} ≠ ${b}`);
 const wide = p => { p.stock = [{ length: 7, qty: null }]; return p; };
 
-test('4 × 4 m : 9 poteaux, 3 longueurs et 5 largeurs de 4,30 m, comme dans le carnet', () => {
+const long = p => { p.settings.span = 'long'; p.settings.overhang = 0.15; return p; };
+
+test('4 × 4 m : 9 poteaux et des perches de 2,20 m (2 m + 10 cm à chaque bout)', () => {
   const { poles, totals } = buildModel(fromTemplate('base'));
+  assert.deepEqual(totals, { V: 9, H: 6, T: 10 });
+  assert.ok(poles.filter(p => p.prefix !== 'V').every(p => p.length === 2.2));
+  assert.ok(poles.filter(p => p.prefix === 'V').every(p => p.length === 2.95));
+  assert.deepEqual(poles.filter(p => p.prefix === 'H').map(p => Math.round(p.a[1])), [2, 2, 4, 4, 6, 6], 'numérotées file par file');
+});
+
+test('perches longues : 3 longueurs et 5 largeurs de 4,30 m, comme dans le carnet', () => {
+  const { poles, totals } = buildModel(long(fromTemplate('base')));
   assert.deepEqual(totals, { V: 9, H: 3, T: 5 });
   assert.ok(poles.filter(p => p.prefix !== 'V').every(p => p.length === 4.3));
-  assert.ok(poles.filter(p => p.prefix === 'V').every(p => p.length === 2.95));
-  assert.equal(poles.find(p => p.key === 'g:V:1,1').label, 'V01');
-  assert.equal(new Set(poles.map(p => p.label)).size, poles.length);
+});
+
+test('nœuds : un par poteau et un par croisement, chaque perche tenue aux deux bouts', () => {
+  for (const make of [p => p, long]) for (const id of ['base', 'staff']) for (const tension of [false, true]) {
+    const p = make(fromTemplate(id)); p.settings.tension = tension; if (tension) p.stock = [{ length: 7, qty: null }];
+    const m = buildModel(p), ties = new Map();
+    assert.deepEqual(m.warnings, []);
+    assert.equal(m.nodes.filter(n => n.post).length, m.totals.V);
+    for (const n of m.nodes) for (const l of n.poles) ties.set(l, (ties.get(l) || 0) + 1);
+    for (const x of m.poles) if (x.prefix !== 'V') assert.ok(ties.get(x.label) >= 2, `${id} ${tension} ${x.label} ${x.key}`);
+    assert.equal(new Set(m.nodes.map(n => n.label)).size, m.nodes.length);
+  }
+  const base = buildModel(fromTemplate('base'));
+  assert.equal(base.nodes.length, 9 + 6); assert.equal(base.nodes[0].label, 'N01');
+});
+
+test('nœuds : échelle et table comptées, perche en l’air signalée', () => {
+  const p = freshProject(); p.objects.push({ id: 1, type: 'ladder', x: 4, y: 4, dir: 0, h: 2.2 }); assert.equal(buildModel(p).nodes.length, 22);
+  p.objects = [{ id: 1, type: 'table', x: 4, y: 4, dir: 0, h: 2.2 }]; const m = buildModel(p), tied = new Set(m.nodes.flatMap(n => n.poles)); assert.ok(m.poles.every(x => tied.has(x.label)));
+  p.poles.push({ id: 2, a: [0, 0, 5], b: [2, 0, 5] }); assert.match(buildModel(p).warnings[0], /Attachée à rien/);
 });
 
 test('modèle staff : 29 poteaux comme sur le plan 2016', () => assert.equal(buildModel(fromTemplate('staff')).totals.V, 29));
@@ -25,7 +52,7 @@ test('les carrés voisins partagent poteaux et perches ; le plancher est à 2,20
   assert.deepEqual(buildModel(p).totals, { V: 4, H: 2, T: 3 });
   toggleSquare(p, 1, 0, 2.2);
   const m = buildModel(p);
-  assert.deepEqual(m.totals, { V: 6, H: 2, T: 5 });
+  assert.deepEqual(m.totals, { V: 6, H: 4, T: 5 });
   near(Math.max(...m.poles.filter(x => x.prefix === 'T').map(x => x.a[2])) + p.settings.diameter / 2, 2.2);
   toggleSquare(p, 0, 0, 2.2); toggleSquare(p, 1, 0, 2.2);
   assert.equal(buildModel(p).poles.length, 0);
@@ -35,21 +62,26 @@ test('les carrés voisins partagent poteaux et perches ; le plancher est à 2,20
 test('une ligne trop longue est coupée sur un poteau', () => {
   assert.deepEqual(splitRun([0, 2, 4, 6], 0.15, 0.15, 0.15, 5).map(s => +(s.to - s.from).toFixed(2)), [4.3, 2.3]);
   assert.equal(splitRun([0, 2, 4, 6], 0.15, 0.15, 0.15, 7).length, 1);
-  for (const id of ['base', 'staff']) { const p = fromTemplate(id); p.settings.tension = true; assert.ok(buildModel(p).poles.every(x => x.length <= 5)); assert.equal(buildModel(p).warnings.length, 0); }
+  assert.equal(splitRun([0, 2, 4, 6], 0.1, 0.1, 0.1, 7, 1).length, 3);
 });
 
 test('structure de tendeurs : 3 largeurs de 6,30 m et une perche devant et derrière', () => {
-  const p = wide(fromTemplate('base')); p.settings.tension = true;
+  const p = long(wide(fromTemplate('base'))); p.settings.tension = true;
   const { poles, totals } = buildModel(p);
   assert.equal(poles.filter(x => x.prefix === 'T' && x.length === 6.3).length, 3);
   assert.equal(totals.H, 5);
+});
+
+test('un projet enregistré avant les perches de 2,20 m passe à la nouvelle règle', () => {
+  const old = fromTemplate('base'); delete old.settings.span; old.settings.overhang = 0.15;
+  assert.equal(buildModel(normalizeProject(old)).poles.find(p => p.prefix === 'H').length, 2.2);
 });
 
 test('retouches : allonger, supprimer, et oubli quand le carré disparaît', () => {
   const p = fromTemplate('base'), post = buildModel(p).poles.find(x => x.key === 'g:V:2,2'), s = stretched(post, 0, 1);
   setPoleEnds(p, post.key, s.a, s.b);
   near(buildModel(p).poles.find(x => x.key === post.key).length, 3.95);
-  p.settings.height = 2.2; p.settings.burial = 0.5;
+  p.settings.burial = 0.5;
   near(buildModel(p).poles.find(x => x.key === post.key).length, 4);
   removePole(p, 'g:V:1,1');
   assert.equal(buildModel(p).totals.V, 8);
@@ -133,7 +165,7 @@ test('découpe du pilotis staff dans 100 perches de 5 m', () => {
 test('plans 2D : chaque perche apparaît et le nom du projet est échappé', () => {
   const p = fromTemplate('base'), m = buildModel(p), ground = groundPlan(m, p), levels = levelPlans(m, p);
   assert.ok(m.poles.filter(x => x.prefix === 'V').every(x => ground.includes(x.label)));
-  assert.equal(levels.length, 1);
+  assert.equal(levels.length, 2); assert.ok(m.nodes.every(n => levels[1].svg.includes(n.label)));
   assert.ok(m.poles.filter(x => x.prefix !== 'V').every(x => levels[0].svg.includes(x.label)));
   assert.ok(elevation(m, p, 'front').includes('2,20 m')); assert.ok(!/NaN|undefined/.test(ground + levels[0].svg + elevation(m, p, 'side')));
   const empty = buildModel(freshProject()); assert.ok(!/NaN|Infinity/.test(groundPlan(empty, freshProject()) + elevation(empty, freshProject(), 'side')));

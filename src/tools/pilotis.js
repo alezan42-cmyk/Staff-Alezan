@@ -22,7 +22,7 @@ const HELP = {
   select: 'Clique sur une perche ou une bâche pour la modifier. Maj + clic pour en choisir plusieurs. Glisse pour tourner la vue.',
   square: 'Clique dans une case pour ajouter un carré avec ses poteaux et ses perches. Clique à nouveau pour le retirer.',
   post: 'Clique à l’endroit du poteau.',
-  pole: 'Clique au début, puis à la fin de la perche. Change la hauteur entre les deux clics pour une perche en biais.',
+  pole: 'Clique au début, puis à la fin. Le dépassement pour le brelage est ajouté à chaque bout. Change la hauteur entre les deux clics pour une perche en biais.',
   roof: 'Clique sur deux coins opposés.', slope: 'Clique sur deux coins opposés.', wall: 'Clique au début, puis à la fin du mur.',
   floor: 'Clique sur deux coins opposés.', weave: 'Clique sur deux coins opposés.',
   ladder: 'Clique à l’endroit où le haut de l’échelle s’appuie.', table: 'Clique au centre de la table.', fire: 'Clique au centre de la table à feu.'
@@ -34,10 +34,14 @@ const SETTINGS = [
 const field = (label, attrs, value, step = 0.05) => `<label>${label}<input class="field" type="number" inputmode="decimal" step="${step}" value="${value}" ${attrs}></label>`;
 const r2 = n => Math.round(n * 100) / 100;
 
-export function renderPilotis() {
+// offline = true dans la page autonome (src/offline/pilotis.js), qui n'a pas besoin de proposer sa propre copie.
+export function renderPilotis({ offline = false } = {}) {
   return `<section class="card pil" id="pil-root">
   <div class="pil-head"><label class="pil-name">Nom du projet<input class="field" data-p="name" maxlength="80" placeholder="Camp 2027"></label><label>Année<input class="field" data-p="season" maxlength="20" placeholder="2026-2027"></label>
     <div class="pil-actions"><button class="button secondary small" type="button" data-do="undo">Annuler</button><button class="button secondary small" type="button" data-do="redo">Rétablir</button><button class="button secondary small" type="button" data-do="open">Ouvrir un projet</button><button class="button small" type="button" data-do="save">Télécharger le projet</button><button class="button secondary small" type="button" data-do="pdf">Dossier PDF</button><button class="button secondary small" type="button" data-do="xlsx">Excel</button></div>
+    ${offline ? '' : `<details class="pil-offline"><summary>Utiliser sans wifi</summary><div><p><strong>Sur un ordinateur</strong> : télécharge l’outil, puis ouvre le fichier d’un double-clic. Rien à installer.</p><a class="button secondary small" href="${CFG.offlinePage}" download="${CFG.offlinePage}.html">Télécharger l’outil</a>
+      <p><strong>Sur un téléphone ou une tablette</strong> : ouvre la page une fois avec du réseau, puis choisis « Ajouter à l’écran d’accueil » dans le menu du navigateur.</p><a class="button secondary small" href="${CFG.offlinePage}" target="_blank" rel="noopener">Ouvrir la page hors ligne</a>
+      <p>Tes projets restent sur chaque appareil : passe de l’un à l’autre avec « Télécharger le projet » et « Ouvrir un projet ».</p></div></details>`}
     <input type="file" data-p="file" accept=".json,application/json" hidden></div>
   <div class="pil-tabs" role="tablist">${TABS.map(([id, name]) => `<button type="button" role="tab" id="pil-tab-${id}" aria-controls="pil-panel-${id}" data-tab="${id}">${name}</button>`).join('')}</div>
   <div class="pil-warnings" data-p="warnings" role="status"></div>
@@ -52,7 +56,7 @@ export function renderPilotis() {
 export function mountPilotis(root) {
   const q = name => root.querySelector(`[data-p="${name}"]`), section = root.querySelector('#pil-root');
   let project = load(), model, cuts = null, undo = [], redo = [], tab = 'build', tool = 'select', first = null, selected = new Set(), viewer = null, closed = false;
-  let work = project.settings.height, snap = CFG.snaps[1], showLabels = true, showSurfaces = true, noticeTimer;
+  let work = project.settings.height, snap = CFG.snaps[1], showLabels = true, showSurfaces = true, showNodes = false, noticeTimer;
 
   function load() { try { const saved = localStorage.getItem(CFG.storageKey); if (saved) return normalizeProject(JSON.parse(saved)); } catch { /* sauvegarde absente ou illisible */ } return freshProject(); }
   const store = () => { try { localStorage.setItem(CFG.storageKey, JSON.stringify(project)); } catch { say('Ce navigateur ne peut pas garder le projet : télécharge-le avant de quitter.'); } };
@@ -84,7 +88,7 @@ export function mountPilotis(root) {
     if (!viewer) return;
     viewer.setPlacing(tool !== 'select');
     viewer.setGround({ cols: project.cols, rows: project.rows, module: project.settings.module, height: planeOf() });
-    viewer.setModel(model, { diameter: project.settings.diameter, selected, showLabels, showSurfaces }); viewer.setGhost(null);
+    viewer.setModel(model, { diameter: project.settings.diameter, selected, showLabels, showSurfaces, showNodes }); viewer.setGhost(null);
   }
 
   // ── Panneaux ──
@@ -101,8 +105,8 @@ export function mountPilotis(root) {
   function optionsHtml() {
     const start = model.poles.length || model.surfaces.length ? '' : `<div class="pil-start"><strong>Commencer</strong><p>Pars d’un modèle, ou choisis « Carré » et clique dans la grille.</p>${CFG.templates.map(t => `<button class="button secondary small" type="button" data-template="${t.id}">${esc(t.name)}</button>`).join('')}</div>`;
     const place = tool === 'select' ? '' : `<div class="pil-fields">${['table', 'fire'].includes(tool) ? '' : `<label>Hauteur de travail (m)<input class="field" type="number" step="0.05" min="0" max="8" list="pil-floors" data-opt="work" value="${r2(work)}"><datalist id="pil-floors">${[0, ...floors()].map(z => `<option value="${z}">`).join('')}</datalist></label>`}${tool === 'square' ? '' : `<label>Accrochage<select class="field" data-opt="snap">${CFG.snaps.map(s => `<option value="${s}"${s === snap ? ' selected' : ''}>tous les ${metres(s, s < 1 ? 1 : 0)}</option>`).join('')}</select></label>`}</div>`;
-    return `${start}${place}<div class="pil-checks"><label><input type="checkbox" data-opt="labels"${showLabels ? ' checked' : ''}> Noms des perches</label><label><input type="checkbox" data-opt="surfaces"${showSurfaces ? ' checked' : ''}> Bâches et planchers</label><label><input type="checkbox" data-set="tension"${project.settings.tension ? ' checked' : ''}> Structure de tendeurs</label><label><input type="checkbox" data-set="infill"${project.settings.infill ? ' checked' : ''}> Transversales intermédiaires</label></div>
-      <p class="pil-count">${model.poles.length ? Object.entries(model.totals).map(([k, n]) => `<span><i style="background:${CFG.colors[k]}"></i>${n} ${k}</span>`).join('') + `<span>${metres(model.wood, 1)} de bois</span>` : ''}</p>`;
+    return `${start}${place}<div class="pil-checks"><label><input type="checkbox" data-opt="labels"${showLabels ? ' checked' : ''}> Noms des perches</label><label><input type="checkbox" data-opt="nodes"${showNodes ? ' checked' : ''}> Numéros des nœuds</label><label><input type="checkbox" data-opt="surfaces"${showSurfaces ? ' checked' : ''}> Bâches et planchers</label><label><input type="checkbox" data-set="tension"${project.settings.tension ? ' checked' : ''}> Structure de tendeurs</label><label><input type="checkbox" data-set="infill"${project.settings.infill ? ' checked' : ''}> Transversales intermédiaires</label></div>
+      <p class="pil-count">${model.poles.length ? Object.entries(model.totals).map(([k, n]) => `<span><i style="background:${CFG.colors[k]}"></i>${n} ${k}</span>`).join('') + `<span>${metres(model.wood, 1)} de bois</span><span>${model.nodes.length} nœuds</span>` : ''}</p>`;
   }
   const move = '<div class="pil-move" role="group" aria-label="Déplacer"><button type="button" data-move="-1,0,0">← Gauche</button><button type="button" data-move="1,0,0">Droite →</button><button type="button" data-move="0,-1,0">Arrière</button><button type="button" data-move="0,1,0">Avant</button><button type="button" data-move="0,0,1">Monter</button><button type="button" data-move="0,0,-1">Descendre</button></div>';
   function selectionHtml() {
@@ -130,14 +134,15 @@ export function mountPilotis(root) {
       if (!model.poles.length && !model.surfaces.length) return empty;
       const checks = squareCheck(model, project).map(c => `${metres(c.w)} × ${metres(c.l)} : diagonale ${metres(c.d)}`).join(' ; ');
       const fig = (title, svg, note = '') => `<figure><figcaption>${esc(title)}${note ? `<small>${esc(note)}</small>` : ''}</figcaption>${svg}</figure>`;
-      return `<div class="pil-plans">${fig('Implantation des poteaux', groundPlan(model, project), checks)}${levelPlans(model, project).map(l => fig(l.title, l.svg)).join('')}${fig('Vue de face', elevation(model, project, 'front'))}${fig('Vue de côté', elevation(model, project, 'side'), 'L’avant est à gauche')}</div>`;
+      return `<div class="pil-plans">${fig('Implantation des poteaux', groundPlan(model, project), checks)}${levelPlans(model, project).map(l => fig(l.title, l.svg, l.note)).join('')}${fig('Vue de face', elevation(model, project, 'front'))}${fig('Vue de côté', elevation(model, project, 'side'), 'L’avant est à gauche')}</div>`;
     },
     poles: () => (!model.poles.length ? empty : `<h3>${model.poles.length} perches, ${metres(model.wood, 1)} de bois</h3><div class="table-wrap"><table class="pil-table"><thead><tr><th>Type</th><th>Nombre</th><th>Longueur</th><th>Noms</th></tr></thead><tbody>${groupByLength(model.poles).map(g => `<tr><td><i style="background:${CFG.colors[g.prefix]}"></i>${esc(CFG.prefixLabels[g.prefix] || g.prefix)}</td><td>${g.labels.length}</td><td>${metres(g.length)}</td><td>${compactLabels(g.labels)}</td></tr>`).join('')}</tbody></table></div>
       ${model.surfaces.length ? `<h3>Bâches, planchers et tissages</h3><div class="table-wrap"><table class="pil-table"><thead><tr><th>Nom</th><th>Type</th><th>Dimensions</th><th>Surface</th></tr></thead><tbody>${model.surfaces.map(f => `<tr><td>${f.label}</td><td>${SURFACE_NAMES[f.type]}</td><td>${surfaceText(f)}</td><td>${f.area.toFixed(1).replace('.', ',')} m²</td></tr>`).join('')}</tbody></table></div>` : ''}
+      ${model.nodes.length ? `<h3>${model.nodes.length} nœuds, ${model.lashings} brelages</h3><div class="table-wrap"><table class="pil-table"><thead><tr><th>Nœud</th><th>Perches à brêler</th><th>Où</th><th>Hauteur</th><th>Brelages</th></tr></thead><tbody>${model.nodes.map(n => `<tr><td>${n.label}</td><td>${n.poles.join(', ')}</td><td>${n.object ? OBJECT_NAMES[n.object] : n.post ? 'Sur un poteau' : 'Entre perches'}</td><td>${metres(n.point[2])}</td><td>${n.lashings}</td></tr>`).join('')}</tbody></table></div>` : ''}
       <details class="pil-all"><summary>Liste complète, perche par perche</summary><div class="table-wrap"><table class="pil-table"><thead><tr><th>Nom</th><th>Longueur</th><th>Usage</th></tr></thead><tbody>${model.poles.map(p => `<tr><td>${p.label}</td><td>${metres(p.length)}</td><td>${usageOf(p)}</td></tr>`).join('')}</tbody></table></div></details>`),
     cuts: () => {
       const stock = `<div class="pil-stock"><h3>Perches reçues</h3>${project.stock.map((s, i) => `<div class="pil-stock-row">${field('Longueur (m)', `data-stock="${i}" data-k="length" min="0.5" max="20"`, s.length, 0.1)}<label>Nombre<input class="field" type="number" min="0" step="1" inputmode="numeric" placeholder="à calculer" value="${s.qty ?? ''}" data-stock="${i}" data-k="qty"></label><button class="button secondary small" type="button" data-stock-remove="${i}"${project.stock.length < 2 ? ' disabled' : ''}>Retirer</button></div>`).join('')}
-        <button class="button secondary small" type="button" data-do="stock-add">Ajouter une longueur</button>${field('Trait de scie (mm)', 'data-kerf min="0" max="50"', Math.round(project.kerf * 1000), 10)}<p class="pil-help">Laisse « Nombre » vide pour savoir combien en commander. Les longues horizontales sont coupées sur un poteau pour tenir dans ta plus grande perche.</p></div>`;
+        <button class="button secondary small" type="button" data-do="stock-add">Ajouter une longueur</button>${field('Trait de scie (mm)', 'data-kerf min="0" max="50"', Math.round(project.kerf * 1000), 10)}<p class="pil-help">Laisse « Nombre » vide pour savoir combien en commander. Une perche fait 2 m plus le dépassement pour le brelage ; ça se règle dans « Réglages ».</p></div>`;
       if (!model.poles.length) return `<div class="pil-cuts">${stock}<div>${empty}</div></div>`;
       const c = getCuts(), longest = Math.max(0.1, ...c.bars.map(b => b.stock));
       const options = orderOptions(model.poles, CFG.orderLengths, { kerf: project.kerf });
@@ -145,12 +150,14 @@ export function mountPilotis(root) {
         ${c.bars.map(b => `<div class="pil-bar"><span>n° ${b.number}<small>${metres(b.stock)}</small></span>${cutBar(b, longest)}</div>`).join('')}
         <h3>Que commander ?</h3><p class="pil-help">Pour ce plan, si toutes les perches avaient la même longueur.</p><div class="table-wrap"><table class="pil-table"><thead><tr><th>Longueur</th><th>Nombre</th><th>Bois commandé</th><th>Chutes</th><th></th></tr></thead><tbody>${options.map(o => `<tr><td>${metres(o.length, 0)}</td><td>${o.tooLong.length ? '—' : o.count}</td><td>${o.tooLong.length ? '—' : metres(o.total, 0)}</td><td>${o.tooLong.length ? '—' : metres(o.offcuts, 1)}</td><td>${o.tooLong.length ? `trop court pour ${o.tooLong.length} perche${o.tooLong.length > 1 ? 's' : ''}` : ''}</td></tr>`).join('')}</tbody></table></div></div></div>`;
     },
-    settings: () => `<div class="pil-settings"><h3>Structure</h3><div class="pil-fields">${SETTINGS.map(([k, name, step]) => field(name, `data-set="${k}"`, project.settings[k], step)).join('')}</div><h3>Terrain</h3><div class="pil-fields">${field('Cases en largeur', 'data-grid="cols" min="1" max="30"', project.cols, 1)}${field('Cases en profondeur', 'data-grid="rows" min="1" max="30"', project.rows, 1)}</div>
+    settings: () => `<div class="pil-settings"><h3>Structure</h3><div class="pil-fields">${SETTINGS.map(([k, name, step]) => field(name, `data-set="${k}"`, project.settings[k], step)).join('')}</div><label class="pil-wide">Perches horizontales<select class="field" data-set="span"><option value="square"${project.settings.span === 'square' ? ' selected' : ''}>Une perche par carré (${metres(project.settings.module + 2 * project.settings.overhang)})</option><option value="long"${project.settings.span === 'long' ? ' selected' : ''}>Les plus longues possible</option></select></label><h3>Terrain</h3><div class="pil-fields">${field('Cases en largeur', 'data-grid="cols" min="1" max="30"', project.cols, 1)}${field('Cases en profondeur', 'data-grid="rows" min="1" max="30"', project.rows, 1)}</div>
       <h3>Remarques pour le dossier</h3><textarea class="field" rows="4" maxlength="2000" data-notes>${esc(project.notes)}</textarea><h3>Repartir d’un modèle</h3><p class="pil-help">Remplace le pilotis en cours. « Annuler » permet de revenir en arrière.</p><div class="pil-actions">${CFG.templates.map(t => `<button class="button secondary small" type="button" data-template="${t.id}">${esc(t.name)}</button>`).join('')}<button class="button secondary small" type="button" data-template="">Terrain vide</button></div></div>`
   };
 
   // ── Pose ──
   const snapped = ([x, y, z]) => [r2(Math.round(x / snap) * snap), r2(Math.round(y / snap) * snap), z];
+  // Une perche posée entre deux points dépasse à chaque bout, pour pouvoir être brêlée.
+  const withOverhang = (a, b) => { const o = project.settings.overhang, s = stretched({ a, b }, o, o); return [s.a.map(r2), s.b.map(r2)]; };
   function shapeAt(point) {
     const s = project.settings, m = s.module, z = planeOf();
     if (tool === 'square') { const i = Math.floor(point[0] / m), j = Math.floor(point[1] / m); return i < 0 || j < 0 || i >= project.cols || j >= project.rows ? null : { square: [i, j, z], surfaces: [{ type: 'floor', x0: i * m, y0: j * m, x1: (i + 1) * m, y1: (j + 1) * m, z, z2: z }] }; }
@@ -158,7 +165,7 @@ export function mountPilotis(root) {
     if (tool === 'post') return { add: 'pole', poles: [[[p[0], p[1], -s.burial], [p[0], p[1], z + s.above]]], point: p };
     if (tool === 'ladder' || tool === 'table' || tool === 'fire') return { add: 'object', object: { type: tool, x: p[0], y: p[1], dir: 0, h: z || s.height }, point: p };
     if (!first) return { point: p };
-    if (tool === 'pole') return distance(first, p) < 0.05 ? { point: p } : { add: 'pole', poles: [[first, p]], point: p };
+    if (tool === 'pole') return distance(first, p) < 0.05 ? { point: p } : { add: 'pole', poles: [withOverhang(first, p)], point: p };
     const [x0, x1] = [first[0], p[0]], [y0, y1] = [first[1], p[1]], wall = tool === 'wall';
     if (wall ? x0 === x1 && y0 === y1 : x0 === x1 || y0 === y1) return { point: p };
     const w = Math.abs(x1 - x0), l = Math.abs(y1 - y0), low = tool === 'roof' ? z + s.above : wall ? 0 : z;
@@ -220,6 +227,7 @@ export function mountPilotis(root) {
       viewer.setModel(model, { ...options, showLabels: false, showSurfaces: true }); for (const v of ['iso', 'front', 'side', 'back']) shots[v] = viewer.snapshot(v);
       viewer.setModel(model, { ...options, showLabels: false, showSurfaces: false }); shots.frame = viewer.snapshot('iso');
       viewer.setModel(model, { ...options, showLabels: true, showSurfaces: false }); shots.labels = viewer.snapshot('iso', 2200, 1400);
+      viewer.setModel(model, { ...options, showLabels: false, showSurfaces: false, showNodes: true }); shots.nodes = viewer.snapshot('iso', 2200, 1400);
       scene();
     }
     printCamp(pilotisPrintHtml({ project, model, cuts: getCuts(), shots, staffName: config.staffName }));
@@ -254,9 +262,10 @@ export function mountPilotis(root) {
     else if (d.opt === 'work') { if (valid) work = Math.min(8, Math.max(0, r2(value))); panel(); scene(); }
     else if (d.opt === 'snap') { snap = value; }
     else if (d.opt === 'step') { if (value > 0) moveStep = value; }
-    else if (d.opt === 'labels') { showLabels = el.checked; scene(); }
+    else if (d.opt === 'labels') { showLabels = el.checked; if (showLabels) showNodes = false; panel(); scene(); }
+    else if (d.opt === 'nodes') { showNodes = el.checked; if (showNodes) showLabels = false; panel(); scene(); }
     else if (d.opt === 'surfaces') { showSurfaces = el.checked; scene(); }
-    else if (d.set) setSetting(d.set, el.type === 'checkbox' ? el.checked : valid ? value : project.settings[d.set]);
+    else if (d.set) setSetting(d.set, el.type === 'checkbox' ? el.checked : d.set === 'span' ? el.value : valid ? value : project.settings[d.set]);
     else if (d.grid) change(p => { if (valid) { const next = normalizeProject({ ...p, [d.grid]: value }); p.cols = next.cols; p.rows = next.rows; p.squares = next.squares; } });
     else if (d.stock) change(p => { const s = p.stock[Number(d.stock)]; if (d.k === 'qty') s.qty = valid ? Math.max(0, Math.round(value)) : null; else if (valid) s.length = Math.min(20, Math.max(0.5, r2(value))); });
     else if (d.kerf !== undefined) change(p => { if (valid) p.kerf = Math.min(50, Math.max(0, Math.round(value / 10) * 10)) / 1000; });
@@ -283,7 +292,7 @@ export function mountPilotis(root) {
   import('./pilotis-3d.js').then(({ createViewer }) => {
     if (closed) return;
     const host = q('canvas'); host.textContent = '';
-    viewer = createViewer(host, { colors: CFG.colors, onClick, onHover }); scene(); viewer.look('iso');
+    viewer = createViewer(host, { colors: CFG.colors, nodeColor: CFG.nodeColor, onClick, onHover }); scene(); viewer.look('iso');
   }).catch(() => { if (!closed) q('canvas').innerHTML = '<p class="pil-loading">La 3D ne peut pas s’afficher sur cet appareil. Les plans, les perches et la découpe restent disponibles.</p>'; });
   return () => { closed = true; document.removeEventListener('keydown', onKey); clearTimeout(noticeTimer); viewer?.dispose(); };
 }
