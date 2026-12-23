@@ -1,0 +1,7 @@
+body{margin:0}
+.off-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px;padding:14px 24px;padding-top:max(14px,env(safe-area-inset-top))}
+.off-head h1{font:700 20px 'DM Sans',sans-serif;margin:0;color:var(--green)}
+.off-head span{font-size:13px;color:var(--ink-soft)}
+.off-head a{margin-left:auto;font-size:13px;font-weight:600;color:var(--green)}
+#tool{padding:0 24px 32px;max-width:1500px;margin:auto}
+@media(max-width:700px){.off-head{padding-inline:14px}#tool{padding:0 8px 24px}}

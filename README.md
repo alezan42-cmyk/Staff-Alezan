@@ -138,6 +138,9 @@ Jeu de bourse (`#/outils/bourse`) : les épreuves donnent ou retirent des liquid
 Outil `#/outils/pilotis` : des carrés de 2 × 2 m avec un plancher à 2,20 m, des perches, bâches, planchers, tissages, échelles et tables posés en 3D.
 
 - **Noms des perches** : `V01` verticale, `H01` horizontale gauche-droite, `T01` transversale avant-arrière ou en biais. La numérotation est recalculée à chaque changement : imprime les plans quand le pilotis est terminé.
+- **Longueurs** : une perche horizontale fait 2,20 m pour un carré de 2 m, soit 10 cm à chaque bout pour le brelage. L'onglet « Réglages » permet de changer ce dépassement ou de préférer de longues perches qui traversent plusieurs carrés.
+- **Nœuds** : chaque endroit où des perches sont brêlées porte un numéro (`N01`, `N02`…), avec la liste des perches à attacher.
+- **Sans wifi** : `npm run build` produit aussi `pilotis-hors-ligne.html`, l'outil complet dans un seul fichier. On le télécharge depuis « Utiliser sans wifi » (ordinateur, double-clic) ou on ouvre `/pilotis-hors-ligne` une fois avec du réseau puis « Ajouter à l'écran d'accueil » (téléphone). Cette page est accessible sans compte : elle ne contient que l'outil, aucune donnée du staff.
 - **Découpe** : entre les perches reçues (longueur et nombre, plusieurs longueurs possibles), l'outil dit quel morceau couper dans quelle perche. Sans nombre, il dit combien en commander.
 - **Exports** : dossier PDF (vues 3D, plans 2D, perches, découpe), Excel, et **Télécharger le projet** : un fichier `.json` à garder dans le Drive et à rouvrir une autre année avec « Ouvrir un projet ».
 - Réglages et modèles de départ : `src/config/pilotis.config.js`. Calculs testés : `src/lib/pilotis.js`, `pilotis-cuts.js`, `pilotis-plans.js`, `pilotis-export.js`. La 3D (`src/tools/pilotis-3d.js`, three.js) n'est chargée qu'à l'ouverture de l'outil.

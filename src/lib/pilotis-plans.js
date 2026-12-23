@@ -88,6 +88,14 @@ function flatSurfaces(surfaces) {
   }).join('');
 }
 
+// Numéros des nœuds d'un plancher, sur la structure en gris.
+function nodePlan(model, project, z, poles, posts, cfg) {
+  const nodes = model.nodes.filter(n => !n.object && Math.abs(n.point[2] - z) < 0.35), box = bounds([...posts, ...poles], [], 0, 1, 0.8), w = project.settings.diameter * S;
+  const frame = poles.map(p => line(p.a[0], p.a[1], p.b[0], p.b[1], '#d3dad5', w)).join('') + posts.map(p => `<circle cx="${n1(p.a[0])}" cy="${n1(p.a[1])}" r="${n1(0.05)}" fill="#a9b3ad"/>`).join('');
+  const marks = nodes.map(n => `<rect x="${n1(n.point[0] - 0.24)}" y="${n1(n.point[1] - 0.13)}" width="${n1(0.48)}" height="${n1(0.26)}" rx="8" fill="${n.post ? cfg.nodeColor : '#fff'}" stroke="${cfg.nodeColor}" stroke-width="1.5"/><text x="${n1(n.point[0])}" y="${n1(n.point[1])}" font-size="13" font-weight="700" text-anchor="middle" dominant-baseline="central" fill="${n.post ? '#fff' : cfg.nodeColor}">${n.label}</text>`).join('');
+  return { title: `Nœuds du plancher à ${metres(z)}`, note: 'Fond bleu : nœud sur un poteau. Fond blanc : perches brêlées entre elles.', svg: svg(box, frame + marks + front(box), 'Numéros des nœuds') };
+}
+
 // Un plan par plancher, puis les perches à d'autres hauteurs, les aménagements et les bâches.
 export function levelPlans(model, project, cfg = PILOTIS) {
   const d = project.settings.diameter, posts = model.poles.filter(isPost), floors = [...new Set(project.squares.map(q => q.z))].sort((a, b) => a - b);
@@ -102,7 +110,10 @@ export function levelPlans(model, project, cfg = PILOTIS) {
     return { title, svg: svg(box, dims + sorted.map(p => topPole(p, d, cfg)).join('') + flatSurfaces(surfaces) + posts.map(p => topPole(p, d, cfg, true)).join('') + poles.filter(p => p.object !== 'ladder').map(topLabel).join('') + ladderLabels(poles) + front(box), title) };
   };
   const out = [];
-  for (const z of floors) out.push(draw(`Plancher à ${metres(z)}`, groups.get(z) || [], flats.filter(f => Math.abs(f.z - z) < 0.3)));
+  for (const z of floors) {
+    out.push(draw(`Plancher à ${metres(z)}`, groups.get(z) || [], flats.filter(f => Math.abs(f.z - z) < 0.3)));
+    out.push(nodePlan(model, project, z, groups.get(z) || [], posts, cfg));
+  }
   if (groups.get('other')) out.push(draw('Perches à d’autres hauteurs', groups.get('other'), []));
   if (groups.get('objects')) out.push(draw('Échelles et tables', groups.get('objects'), []));
   const lost = flats.filter(f => !floors.some(z => Math.abs(f.z - z) < 0.3));
@@ -135,14 +146,14 @@ export function elevation(model, project, side, cfg = PILOTIS) {
   if (!xs.length) { xs.push(0, 4); ys.push(-3); }
   // Les perches cachées l'une derrière l'autre partagent une étiquette ; les noms des poteaux s'empilent au-dessus.
   const same = new Map();
-  for (const p of poles) { if (p.object || (p.direction !== 'vertical' && p.direction !== (side === 'front' ? 'x' : 'y'))) continue; const k = p.direction === 'vertical' ? `V${p.a[0].toFixed(1)}` : `${p.prefix}${p.top.toFixed(1)}:${p.a[0].toFixed(1)}:${p.b[0].toFixed(1)}`; same.set(k, [...(same.get(k) || []), p]); }
+  for (const p of poles) { if (p.object || (p.direction !== 'vertical' && p.direction !== (side === 'front' ? 'x' : 'y'))) continue; const k = p.direction === 'vertical' ? `V${p.a[0].toFixed(1)}` : `${p.prefix}${p.top.toFixed(1)}:${Math.round(p.a[0] + p.b[0])}:${Math.round(p.length)}`; same.set(k, [...(same.get(k) || []), p]); }
   const stacks = [...same.values()].map(list => {
     const p = list[0];
-    if (p.direction !== 'vertical') return { left: true, y: p.a[1], label: compactLabels(list.map(q => q.label)) };
+    if (p.direction !== 'vertical') { const names = compactLabels(list.map(q => q.label)).split(', '); return { x: (p.a[0] + p.b[0]) / 2, y: p.a[1], below: names.reduce((rows, l, i) => { if (i % 3) rows[rows.length - 1] += `, ${l}`; else rows.push(l); return rows; }, []) }; }
     return { x: p.a[0], y: Math.min(...list.map(q => Math.min(q.a[1], q.b[1]))), lines: compactLabels(list.map(q => q.label)).split(', ') };
   });
   const tall = Math.max(0, ...stacks.map(s => s.lines?.length || 0));
-  const box = { x0: Math.min(...xs) - 1.5, x1: Math.max(...xs) + 1.6, y0: Math.min(...ys) - 0.35 - tall * 0.19, y1: Math.max(...ys) + 0.35 };
+  const box = { x0: Math.min(...xs) - 0.5, x1: Math.max(...xs) + 1.6, y0: Math.min(...ys) - 0.35 - tall * 0.19, y1: Math.max(...ys) + 0.35 };
   const heights = [...new Set(project.squares.map(q => q.z))].sort((a, b) => a - b), right = Math.max(...xs) + 0.35;
   const cote = (z, i) => line(right + i * 0.45, 0, right + i * 0.45, -z, SOFT, 1.2) + line(right + i * 0.45 - 0.07, -z, right + i * 0.45 + 0.07, -z, SOFT, 1.2) + line(right + i * 0.45 - 0.07, 0, right + i * 0.45 + 0.07, 0, SOFT, 1.2) + text(right + i * 0.45, -z / 2, metres(z), { size: 12, color: '#4c5a52', rotate: -90 });
   const top = Math.max(0, ...model.poles.map(p => Math.max(p.a[2], p.b[2])));
@@ -150,9 +161,8 @@ export function elevation(model, project, side, cfg = PILOTIS) {
   const body = `<rect x="${n1(box.x0)}" y="0" width="${n1(box.x1 - box.x0)}" height="${n1(box.y1)}" fill="#ece5d6"/>` + line(box.x0, 0, box.x1, 0, '#8c7a58', 2)
     + poles.map(p => (Math.hypot(p.b[0] - p.a[0], p.b[1] - p.a[1]) < 0.02 ? `<circle cx="${n1(p.a[0])}" cy="${n1(p.a[1])}" r="${n1(d / 2)}" fill="${cfg.colors[p.prefix]}" stroke="${INK}" stroke-width=".8"/>` : line(p.a[0], p.a[1], p.b[0], p.b[1], INK, d * S + 1.6) + line(p.a[0], p.a[1], p.b[0], p.b[1], cfg.colors[p.prefix], d * S - 0.4))).join('')
     + shapes.map(s => s.body).join('') + marks;
-  // Étiquettes de gauche : écartées pour ne pas se chevaucher.
-  let last = -Infinity;
-  const labels = stacks.filter(s => s.left).sort((a, b) => a.y - b.y).map(s => { const y = Math.max(s.y, last + 0.2); last = y; return text(Math.min(...xs) - 0.15, y, s.label, { size: 12, anchor: 'end' }); }).join('')
+  // Noms des horizontales sous la perche, entre deux poteaux.
+  const labels = stacks.filter(s => s.below).map(s => s.below.map((l, i) => text(s.x, s.y + 0.24 + i * 0.19, l, { size: 11 })).join('')).join('')
     + stacks.filter(s => s.lines).map(s => s.lines.map((l, i) => text(s.x, s.y - 0.18 - (s.lines.length - 1 - i) * 0.19, l, { size: 11 })).join('')).join('');
-  return svg({ ...box, x0: box.x0 - 0.4 }, body + labels, side === 'front' ? 'Vue de face' : 'Vue de côté');
+  return svg(box, body + labels, side === 'front' ? 'Vue de face' : 'Vue de côté');
 }

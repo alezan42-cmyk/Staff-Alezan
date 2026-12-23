@@ -63,3 +63,9 @@
 .pil-empty{padding:30px 0;color:var(--soft)}
 @media(max-width:1050px){.pil-build{grid-template-columns:minmax(0,1fr) 250px}.pil-tools{grid-column:1/-1;flex-direction:row;flex-wrap:wrap}}
 @media(max-width:760px){.pil-build,.pil-cuts{grid-template-columns:minmax(0,1fr)}.pil-tools{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px}.pil-tools button{white-space:nowrap;min-height:44px}.pil-canvas{height:56vh}.pil-side{max-height:none}.pil-bar{overflow-x:auto}.pil-bar svg{min-width:560px}.pil-move button,.pil-views button{min-height:40px}}
+.pil-wide{margin-top:12px!important;max-width:420px}
+.pil-offline{flex-basis:100%;font-size:13px}
+.pil-offline summary{cursor:pointer;font-weight:600;color:var(--green);padding:4px 0}
+.pil-offline>div{display:grid;gap:8px;justify-items:start;padding:12px;border-radius:10px;background:var(--tint,#eef3f8);margin-top:6px}
+.pil-offline p{margin:0;line-height:1.45}
+.pil-offline .button{text-decoration:none}

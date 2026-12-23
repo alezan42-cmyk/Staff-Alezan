@@ -43,8 +43,8 @@ export function normalizeProject(raw, cfg = PILOTIS) {
   const s = src.settings || {}, d = cfg.defaults;
   const settings = {
     module: num(s.module, 0.5, 6, d.module), height: num(s.height, 0.3, 8, d.height), burial: num(s.burial, 0, 2, d.burial), above: num(s.above, 0, 4, d.above),
-    overhang: num(s.overhang, 0, 1, d.overhang), spacing: num(s.spacing, 0.2, 6, d.spacing), infill: typeof s.infill === 'boolean' ? s.infill : d.infill,
-    tension: typeof s.tension === 'boolean' ? s.tension : d.tension, tensionReach: num(s.tensionReach, 0.2, 3, d.tensionReach), diameter: num(s.diameter, 0.03, 0.4, d.diameter)
+    overhang: s.span ? num(s.overhang, 0, 1, d.overhang) : d.overhang, spacing: num(s.spacing, 0.2, 6, d.spacing), infill: typeof s.infill === 'boolean' ? s.infill : d.infill,
+    tension: typeof s.tension === 'boolean' ? s.tension : d.tension, span: s.span === 'long' ? 'long' : 'square', tensionReach: num(s.tensionReach, 0.2, 3, d.tensionReach), diameter: num(s.diameter, 0.03, 0.4, d.diameter)
   };
   const cols = Math.round(num(src.cols, 1, 30, base.cols)), rows = Math.round(num(src.rows, 1, 30, base.rows));
   const seen = new Set();
@@ -90,12 +90,12 @@ export function pruneOverrides(project) {
 // Plus longue perche reçue : les longues horizontales sont coupées sur un poteau pour ne pas la dépasser.
 export const longestStock = project => Math.max(0, ...project.stock.filter(s => s.qty !== 0).map(s => s.length)) || Infinity;
 
-// Découpe une ligne de poteaux en tronçons d'au plus `max` mètres, joints sur les poteaux.
-export function splitRun(nodes, before, after, overhang, max) {
+// Découpe une ligne de poteaux en tronçons d'au plus `max` mètres et `cells` carrés, joints sur les poteaux.
+export function splitRun(nodes, before, after, overhang, max, cells = Infinity) {
   const out = [], last = nodes.length - 1;
   for (let s = 0; s < last;) {
     const start = nodes[s] - (s === 0 ? before : overhang);
-    let e = last;
+    let e = Math.min(last, s + cells);
     while (e > s + 1 && nodes[e] + (e === last ? after : overhang) - start > max + 1e-6) e--;
     out.push({ from: start, to: nodes[e] + (e === last ? after : overhang) });
     s = e;
@@ -113,35 +113,34 @@ export function generatePoles(project) {
   for (const z of [...new Set(squares.map(q => q.z))].sort((a, b) => a - b)) {
     const at = new Set(squares.filter(q => q.z === z).map(q => `${q.i},${q.j}`)), has = (i, j) => at.has(`${i},${j}`);
     const range = n => Array.from({ length: n + 1 }, (_, k) => k);
-    const zH = z - 1.5 * d, zT = z - 0.5 * d, tag = z.toFixed(2);
+    const zH = z - 1.5 * d, zT = z - 0.5 * d, tag = z.toFixed(2), each = s.span === 'square', o = s.overhang;
     const nodesOf = run => [...run, run[run.length - 1] + 1].map(k => k * m);
-    // Au joint, le tronçon suivant passe de l'autre côté du poteau pour se superposer au précédent.
+    // Tronçons d'une file. Deux tronçons qui se suivent passent chacun d'un côté du poteau (side = ±1) pour se croiser au nœud.
+    const cut = (run, before, after, joint = o) => splitRun(nodesOf(run), before, after, joint, max, each ? 1 : Infinity).map((g, k) => ({ ...g, id: each ? `s${run[0] + k}` : `${run[0]}:${k}`, side: (each ? run[0] + k : k) % 2 ? -1 : 1 }));
+    // Perches longues : décalées d'un demi-diamètre pour couvrir le poteau et la perche posée à côté.
+    const nudge = each ? 0 : d / 2;
     for (const j of range(project.rows)) for (const run of runsOf(range(project.cols).filter(i => has(i, j) || has(i, j - 1)))) {
-      splitRun(nodesOf(run), s.overhang, s.overhang, s.overhang, max).forEach((g, k) => {
-        const y = j * m + (k % 2 ? -d : d);
-        out.push({ key: `g:H:${tag}:${j}:${run[0]}:${k}`, a: [g.from + d / 2, y, zH], b: [g.to + d / 2, y, zH], level: z });
-      });
+      for (const g of cut(run, o, o)) { const y = j * m + g.side * d; out.push({ key: `g:H:${tag}:${j}:${g.id}`, a: [g.from + nudge, y, zH], b: [g.to + nudge, y, zH], level: z }); }
     }
-    const ends = new Map();
-    const reach = s.tension ? s.tensionReach + s.overhang : s.overhang;
+    const ends = new Map(), reach = s.tension ? s.tensionReach + o : o;
     for (const i of range(project.cols)) for (const run of runsOf(range(project.rows).filter(j => has(i, j) || has(i - 1, j)))) {
-      splitRun(nodesOf(run), reach, reach, s.overhang, max).forEach((g, k) => {
-        const x = i * m + (k % 2 ? -d : d);
-        out.push({ key: `g:T:${tag}:${i}:${run[0]}:${k}`, a: [x, g.from + d / 2, zT], b: [x, g.to + d / 2, zT], level: z });
-      });
+      for (const g of cut(run, reach, reach)) { const x = i * m + g.side * d; out.push({ key: `g:T:${tag}:${i}:${g.id}`, a: [x, g.from + nudge, zT], b: [x, g.to + nudge, zT], level: z }); }
       if (s.tension) for (const [side, y] of [['r', run[0] * m - s.tensionReach], ['f', (run[run.length - 1] + 1) * m + s.tensionReach]]) { const k = `${side}:${round(y)}`; ends.set(k, [...(ends.get(k) || []), i]); }
     }
+    // Perches des tendeurs, posées sur le bout des transversales prolongées.
     for (const [k, cols] of ends) for (const run of runsOf(cols)) {
       if (run.length < 2) continue;
-      const y = Number(k.split(':')[1]);
-      splitRun(run.map(i => i * m), s.overhang, s.overhang, s.overhang, max).forEach((g, n) => out.push({ key: `g:R:${tag}:${k}:${run[0]}:${n}`, a: [g.from + d, y + (n % 2 ? d : 0), z + d / 2], b: [g.to + d, y + (n % 2 ? d : 0), z + d / 2], level: z }));
+      // Le tronçon décalé se rapproche du plancher, pour rester sur le bout des transversales.
+      const y = Number(k.split(':')[1]), inward = k[0] === 'r' ? d : -d, over = o + d;
+      for (const g of cut(run.slice(0, -1), over, over, over)) { const at = y + (g.side < 0 ? inward : 0); out.push({ key: `g:R:${tag}:${k}:${g.id}`, a: [g.from, at, z + d / 2], b: [g.to, at, z + d / 2], level: z }); }
     }
     const parts = s.infill ? Math.max(1, Math.round(m / s.spacing)) : 1;
     for (const i of range(project.cols - 1)) for (let k = 1; k < parts; k++) for (const run of runsOf(range(project.rows).filter(j => has(i, j)))) {
-      splitRun(nodesOf(run), s.overhang, s.overhang, s.overhang, max).forEach((g, n) => {
-        const x = (i + k / parts) * m + (n % 2 ? 0 : d);
-        out.push({ key: `g:I:${tag}:${i}:${k}:${run[0]}:${n}`, a: [x, g.from + d / 2, zT], b: [x, g.to + d / 2, zT], level: z });
-      });
+      for (const g of cut(run, o, o)) {
+        // Sans poteau pour la tenir, la perche se centre sur les horizontales de son carré.
+        const x = (i + k / parts) * m + (each ? g.side * d / 2 : g.side > 0 ? d : 0), shift = each ? (i % 2 ? -d : d) : nudge;
+        out.push({ key: `g:I:${tag}:${i}:${k}:${g.id}`, a: [x, g.from + shift, zT], b: [x, g.to + shift, zT], level: z });
+      }
     }
   }
   return out;
@@ -217,23 +216,70 @@ export function buildModel(project, cfg = PILOTIS) {
     const a = vec(p.a), b = vec(p.b), direction = directionOf({ a, b });
     return { ...p, a, b, direction, prefix: cfg.prefixes[direction], length: Math.ceil(distance(a, b) * 100 - 0.01) / 100 };
   });
-  const mid = (p, i) => (p.a[i] + p.b[i]) / 2, rank = p => (p.object ? 1 : 0);
-  // Arrondi à 20 cm : deux perches de la même file, décalées d'une épaisseur, restent voisines dans la numérotation.
-  const near = v => Math.round(v * 5);
-  poles.sort((p, q) => p.prefix.localeCompare(q.prefix) || rank(p) - rank(q) || (p.direction === 'vertical' ? 0 : near(mid(p, 2)) - near(mid(q, 2))) || near(mid(p, 1)) - near(mid(q, 1)) || near(mid(p, 0)) - near(mid(q, 0)) || mid(p, 2) - mid(q, 2) || p.key.localeCompare(q.key));
+  const mid = (p, i) => (p.a[i] + p.b[i]) / 2;
+  // Arrondi à 50 cm : deux perches de la même file, de part et d'autre des poteaux, restent voisines dans la numérotation.
+  const near = v => Math.round(v * 2), height = v => Math.round(v * 5);
+  poles.forEach((p, i) => { p.rank = i; });
+  poles.sort((p, q) => p.prefix.localeCompare(q.prefix) || (p.objectId || 0) - (q.objectId || 0) || (p.object ? p.rank - q.rank : 0) || (p.direction === 'vertical' ? 0 : height(mid(p, 2)) - height(mid(q, 2))) || near(mid(p, 1)) - near(mid(q, 1)) || near(mid(p, 0)) - near(mid(q, 0)) || mid(p, 2) - mid(q, 2) || p.key.localeCompare(q.key));
+  for (const p of poles) delete p.rank;
   const count = {}, total = {};
   for (const p of poles) total[p.prefix] = (total[p.prefix] || 0) + 1;
   for (const p of poles) { count[p.prefix] = (count[p.prefix] || 0) + 1; p.label = p.prefix + String(count[p.prefix]).padStart(Math.max(2, String(total[p.prefix]).length), '0'); }
   const nth = {};
   const surfaces = project.surfaces.map(f => { const prefix = cfg.surfacePrefixes[f.type]; nth[prefix] = (nth[prefix] || 0) + 1; return { ...f, label: prefix + String(nth[prefix]).padStart(2, '0'), ...surfaceSize(f) }; });
-  return { poles, surfaces, totals: total, wood: poles.reduce((n, p) => n + p.length, 0), warnings: warningsFor(project, poles, cfg) };
+  const nodes = findNodes(poles, project.settings.diameter, cfg);
+  return { poles, surfaces, nodes, lashings: nodes.reduce((n, x) => n + x.lashings, 0), totals: total, wood: poles.reduce((n, p) => n + p.length, 0), warnings: warningsFor(project, poles, nodes, cfg) };
 }
 
-function warningsFor(project, poles, cfg) {
+// Points les plus proches de deux perches : [distance, point au milieu, position 0-1 sur p, position 0-1 sur q].
+function closest(p, q) {
+  const sub = (a, b) => a.map((v, i) => v - b[i]), dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], clamp = v => Math.min(1, Math.max(0, v));
+  const u = sub(p.b, p.a), v = sub(q.b, q.a), w = sub(p.a, q.a), a = dot(u, u), b = dot(u, v), c = dot(v, v), d = dot(u, w), e = dot(v, w), det = a * c - b * b;
+  if (det < 0.03 * a * c) return null; // presque parallèles : tenues par le poteau, pas l'une par l'autre
+  let s = clamp((b * e - c * d) / det); const t = clamp((b * s + e) / c); s = clamp((b * t - d) / a);
+  const P = p.a.map((n, i) => n + u[i] * s), Q = q.a.map((n, i) => n + v[i] * t);
+  return [distance(P, Q), P.map((n, i) => (n + Q[i]) / 2), s, t];
+}
+
+// Nœuds : endroits où des perches se croisent et sont brêlées, numérotés N01, N02… du bas vers le haut.
+export function findNodes(poles, diameter, cfg = PILOTIS) {
+  const contacts = [], reach = diameter * cfg.lashReach + 1e-6, low = poles.map(p => p.a.map((v, i) => Math.min(v, p.b[i]) - reach)), high = poles.map(p => p.a.map((v, i) => Math.max(v, p.b[i]) + reach));
+  // Un brelage demande quelques centimètres de perche de chaque côté, sauf en haut d'un poteau.
+  const holds = (p, at) => p.direction === 'vertical' || Math.min(at, 1 - at) * p.length >= 0.04;
+  for (let i = 0; i < poles.length; i++) for (let j = i + 1; j < poles.length; j++) {
+    if ([0, 1, 2].some(k => low[i][k] > high[j][k] || low[j][k] > high[i][k])) continue;
+    const c = closest(poles[i], poles[j]);
+    if (c && c[0] <= reach && holds(poles[i], c[2]) && holds(poles[j], c[3])) contacts.push({ i, j, point: c[1], group: contacts.length });
+  }
+  const root = n => { while (contacts[n].group !== n) n = contacts[n].group; return n; };
+  for (let a = 0; a < contacts.length; a++) for (let b = a + 1; b < contacts.length; b++) {
+    const A = contacts[a], B = contacts[b];
+    if (poles[A.i].object === 'ladder' || (A.i !== B.i && A.i !== B.j && A.j !== B.i && A.j !== B.j) || distance(A.point, B.point) > cfg.nodeMerge) continue;
+    contacts[root(b)].group = root(a);
+  }
+  const groups = new Map();
+  contacts.forEach((c, n) => { const k = root(n); groups.set(k, [...(groups.get(k) || []), c]); });
+  const nodes = [...groups.values()].map(list => {
+    const members = [...new Set(list.flatMap(c => [c.i, c.j]))].map(n => poles[n]), post = members.find(p => p.direction === 'vertical');
+    const point = [0, 1, 2].map(k => list.reduce((n, c) => n + c.point[k], 0) / list.length);
+    if (post) { point[0] = post.a[0]; point[1] = post.a[1]; }
+    // Autour d'un poteau, chaque perche est brêlée au poteau ; ailleurs, chaque croisement compte.
+    return { point: vec(point), poles: members.map(p => p.label), lashings: post ? members.filter(p => p.direction !== 'vertical').length : list.length, post: Boolean(post), object: members.find(p => p.object)?.object, level: members.find(p => p.level)?.level };
+  });
+  const near = v => Math.round(v * 2);
+  nodes.sort((p, q) => (p.object ? 1 : 0) - (q.object ? 1 : 0) || near(p.point[2]) - near(q.point[2]) || near(p.point[1]) - near(q.point[1]) || p.point[0] - q.point[0] || p.point[1] - q.point[1] || p.point[2] - q.point[2]);
+  const width = Math.max(2, String(nodes.length).length);
+  nodes.forEach((n, i) => { n.label = `N${String(i + 1).padStart(width, '0')}`; n.poles.sort(); });
+  return nodes;
+}
+
+function warningsFor(project, poles, nodes, cfg) {
   const out = [], max = longestStock(project), high = [...new Set(project.squares.map(q => q.z))].filter(z => z > cfg.maxHeight + 1e-6);
   if (high.length) out.push(`Plancher à ${high.map(z => metres(z)).join(' et ')} : la hauteur maximale prévue est ${metres(cfg.maxHeight)}.`);
   const long = poles.filter(p => p.length > max + 1e-6);
   if (long.length) out.push(`Plus long que ta plus grande perche (${metres(max)}) : ${long.map(p => `${p.label} (${metres(p.length)})`).join(', ')}. Raccourcis-les ou prévois une perche plus longue.`);
+  const tied = new Set(nodes.flatMap(n => n.poles)), loose = poles.filter(p => p.direction !== 'vertical' && !p.object && !tied.has(p.label));
+  if (loose.length) out.push(`Attachée à rien : ${loose.map(p => p.label).join(', ')}. Une perche doit croiser un poteau ou une autre perche pour être brêlée.`);
   return out;
 }
 
