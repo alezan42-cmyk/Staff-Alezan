@@ -10,7 +10,7 @@ export function modelSize(project) {
   return { i, j, cols: Math.max(...is) - i + 1, rows: Math.max(...js) - j + 1 };
 }
 // Le nom interne d'une perche contient sa case : il suit le déplacement, pour garder les retouches faites à la main.
-function moveKey(key, di, dj, m, ids) {
+export function moveKey(key, di, dj, m, ids) {
   const p = key.split(':'), pair = (s, d, sep) => s.split(sep).map(Number).map((n, k) => n + (Array.isArray(d) ? d[k] : d)).join(sep), add = (s, d) => String(round(Number(s) + d));
   if (p[0] === 'o') { p[1] = ids.get(Number(p[1])); return p[1] === undefined ? null : p.join(':'); }
   if (p[1] === 'V' || p[1] === 'S') p[2] = pair(p[2], [di, dj], ',');
@@ -23,7 +23,7 @@ export function mergeModel(target, source, i, j, cfg = PILOTIS) {
   const size = modelSize(source), m = target.settings.module;
   if (!size) return 'Ce modèle ne contient aucun carré.';
   if (Math.abs(source.settings.module - m) > 0.001) return 'Ce modèle utilise des carrés d’une autre taille.';
-  if (i < 0 || j < 0 || i + size.cols > cfg.maxGrid || j + size.rows > cfg.maxGrid) return 'Pas assez de place ici : agrandis le terrain ou pose le modèle ailleurs.';
+  if (i < 0 || j < 0 || i + size.cols > cfg.maxGrid || j + size.rows > cfg.maxGrid) return 'Pas assez de place ici : la grille est au maximum, pose le modèle ailleurs.';
   const di = i - size.i, dj = j - size.j, dx = di * m, dy = dj * m, taken = new Set(target.squares.map(squareKey)), squares = source.squares.map(q => ({ ...q, i: q.i + di, j: q.j + dj }));
   if (squares.some(q => taken.has(squareKey(q)))) return 'Il y a déjà un pilotis à cet endroit.';
   target.cols = Math.max(target.cols, i + size.cols); target.rows = Math.max(target.rows, j + size.rows);

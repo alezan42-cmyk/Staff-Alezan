@@ -10,6 +10,7 @@ import { printCamp } from '../lib/camp-export.js';
 import { buildModel, freshProject, fromTemplate, normalizeProject, parseProject, parseImage, serializeProject, toggleSquare, setPoleEnds, removePole, stretched, distance, nextId, metres, previewObject, ladderAt, guyText, floorBelow, moveFloor, removeFloor, copyFloor, addFloor, nextFloor, bedAt, turnSquare, turnFloor, tentTurn, setTentTurn, toggleBed, fillBeds, addTerrace, tentAt, OBJECT_NAMES } from '../lib/pilotis.js';
 import { frameText, isBig, vehicleAt, vehicleBox, vehicleName, vehicleShape } from '../lib/pilotis-camp.js';
 import { mergeModel, modelSize } from '../lib/pilotis-merge.js';
+import { SIDES, gridCenter, gridRoom, growTo, hasCamp, keepCamp, nearGrid, resizeGrid, slideCamp, trimGrid, turnTerrain } from '../lib/pilotis-grid.js';
 import { zoneAt, zoneName } from '../lib/pilotis-zones.js';
 import { areaText, borderOf, groundOf, parseCoordinates, slopeOf, surfaceOf, terrainCenter } from '../lib/pilotis-terrain.js';
 import { downloadTerrain, forgetImages, imageOf, keepImage, readPicture, restoreImage } from './pilotis-terrain.js';
@@ -30,7 +31,8 @@ const TOOL_GROUPS = [
 ];
 const HELP = {
   select: 'Clique sur un élément pour le modifier. Reclique pour prendre ce qui est derrière, par exemple un lit sous la tente. Maj + clic pour en choisir plusieurs. Glisse pour tourner la vue.',
-  square: 'Clique dans une case pour ajouter un carré avec ses poteaux et ses perches. Clique à nouveau pour le retirer.',
+  square: 'Clique dans une case pour ajouter un carré avec ses poteaux et ses perches. Clique à nouveau pour le retirer. Un clic à côté de la grille l’agrandit.',
+  grid: 'Tire un bord avec les poignées bleues pour agrandir ou réduire. Ce que tu as construit ne change pas.',
   turn: 'Clique dans un carré pour tourner sa perche de séparation. Ses lits tournent avec elle.',
   dish: 'Clique près du bord d’un carré, du côté où la tablette doit dépasser. Elle s’accroche aux deux poteaux, qui servent de mur.',
   post: 'Clique à l’endroit du poteau.',
@@ -71,7 +73,7 @@ export function renderPilotis({ offline = false } = {}) {
   <div class="pil-tabs" role="tablist">${TABS.map(([id, name]) => `<button type="button" role="tab" id="pil-tab-${id}" aria-controls="pil-panel-${id}" data-tab="${id}">${name}</button>`).join('')}</div>
   <div class="pil-warnings" data-p="warnings" role="status"></div>
   ${TABS.map(([id]) => (id === 'build' ? `<div role="tabpanel" id="pil-panel-build" aria-labelledby="pil-tab-build" class="pil-build">
-    <div class="pil-tools" role="toolbar" aria-label="Outils"><button type="button" data-tool="select">Choisir</button>${TOOL_GROUPS.map(([group, tools], i) => `<details name="pil-tools"${group === 'Structure' ? ' open' : ''}><summary>${group}</summary>${tools.map(([t, name]) => `<button type="button" data-tool="${t}">${esc(name)}</button>`).join('')}</details>`).join('')}<details name="pil-tools" data-p="others" hidden></details></div>
+    <div class="pil-tools" role="toolbar" aria-label="Outils"><button type="button" data-tool="select">Choisir</button><button type="button" data-tool="grid">Agrandir ou déplacer la grille</button>${TOOL_GROUPS.map(([group, tools], i) => `<details name="pil-tools"${group === 'Structure' ? ' open' : ''}><summary>${group}</summary>${tools.map(([t, name]) => `<button type="button" data-tool="${t}">${esc(name)}</button>`).join('')}</details>`).join('')}<details name="pil-tools" data-p="others" hidden></details></div>
     <div class="pil-stage"><div class="pil-canvas" data-p="canvas" tabindex="0" aria-label="Vue 3D du pilotis"><p class="pil-loading">Chargement de la 3D…</p></div>
       <div class="pil-views">${[['iso', '3D'], ['top', 'Dessus'], ['front', 'Face'], ['side', 'Côté'], ['back', 'Arrière'], ['land', 'Terrain']].map(([v, name]) => `<button type="button" data-look="${v}"${v === 'land' ? ' hidden' : ''}>${name}</button>`).join('')}</div><div class="pil-views pil-render" role="group" aria-label="Rendu"><button type="button" data-render="plain" aria-pressed="true">Schéma</button><button type="button" data-render="real" aria-pressed="false">Réaliste</button></div></div>
     <aside class="pil-side"><p class="pil-help" data-p="help" aria-live="polite"></p><div data-p="options"></div><div data-p="selection"></div><details class="pil-land" data-p="landbox" open><summary>Terrain : photo aérienne et relief</summary><div data-p="land"></div><input type="file" data-p="picture" accept="image/jpeg,image/png,image/webp" hidden></details></aside></div>` : `<div role="tabpanel" id="pil-panel-${id}" aria-labelledby="pil-tab-${id}" data-panel="${id}" hidden></div>`)).join('')}
@@ -140,7 +142,7 @@ export function mountPilotis(root) {
   const TURNS = { square: [['0', 'Avant-arrière'], ['1', 'Gauche-droite']], ridge: [['0', 'Gauche-droite'], ['1', 'Avant-arrière']], fly: [['0', 'Gauche-droite, avancée à droite'], ['1', 'Avant-arrière, avancée devant'], ['2', 'Gauche-droite, avancée à gauche'], ['3', 'Avant-arrière, avancée derrière']], vehicle: [['0', 'Vers la droite'], ['1', 'Vers l’avant'], ['2', 'Vers la gauche'], ['3', 'Vers l’arrière']], object: [['0', 'Face à l’avant'], ['1', 'Face à droite'], ['2', 'Face à l’arrière'], ['3', 'Face à gauche']] };
   const choice = (label, attrs, options, value) => `<label class="pil-turn">${label}<select class="field" ${attrs}>${options.map(([v, name]) => `<option value="${v}"${Number(v) === value ? ' selected' : ''}>${name}</option>`).join('')}</select></label>`;
   const tentModel = () => [...CFG.tents, ...CFG.bigTents].find(t => `tent:${t.id}` === tool);
-  const onGround = () => ['vehicle', 'zone', 'shift', 'anchor'].includes(kind()) || Boolean(bigOf(tool));
+  const onGround = () => ['vehicle', 'zone', 'shift', 'anchor', 'grid'].includes(kind()) || Boolean(bigOf(tool));
   // Un palier se pose sur le niveau du dessous ; le reste à la hauteur choisie.
   const planeOf = () => (tool === 'landing' ? floorBelow(project, work) : onGround() ? 0 : work);
   function scene() {
@@ -151,7 +153,7 @@ export function mountPilotis(root) {
     root.querySelector('[data-look="land"]').hidden = !project.terrain;
     // Choisir une perche d'un préfabriqué colore tout l'objet.
     const ids = new Set(model.poles.filter(p => p.object && selected.has(p.key)).map(p => p.objectId)), hot = new Set([...selected, ...model.poles.filter(p => ids.has(p.objectId)).map(p => p.key)]);
-    viewer.setModel(onlyFloor ? slice(model) : model, { diameter: project.settings.diameter, selected, hot, showLabels, showSurfaces, showNodes }); viewer.setGhost(null);
+    viewer.setModel(onlyFloor ? slice(model) : model, { diameter: project.settings.diameter, selected, hot, showLabels: showLabels && tool !== 'grid', showSurfaces, showNodes: showNodes && tool !== 'grid' }); viewer.setGhost(null); viewer.setGrips(tool === 'grid' && tab === 'build' ? gripList() : null);
   }
   // Ce qui appartient à l'étage choisi : poteaux, et tout ce qui se trouve entre ce plancher et le suivant.
   function slice(m) {
@@ -159,9 +161,9 @@ export function mountPilotis(root) {
     return { ...m, poles: m.poles.filter(p => (p.direction === 'vertical' && !p.object) || inside(Math.min(p.a[2], p.b[2]))), surfaces: m.surfaces.filter(f => inside(f.z)), nodes: m.nodes.filter(n => inside(n.point[2])), vehicles: work ? [] : m.vehicles };
   }
 
-  function landView() {
-    const t = project.terrain; if (!t) return null;
-    const [x, y] = terrainCenter(project); return { href: imageOf(t.image), x, y, w: t.w, h: t.h, angle: t.angle, ground: groundOf(project), border: borderOf(project) };
+  function landView(at = project) {
+    const t = at.terrain; if (!t) return null;
+    const [x, y] = terrainCenter(at); return { href: imageOf(t.image), x, y, w: t.w, h: t.h, angle: t.angle, ground: groundOf(at), border: borderOf(at) };
   }
 
   // ── Terrain ──
@@ -171,8 +173,8 @@ export function mountPilotis(root) {
     const load = `<button class="button small" type="button" data-do="land-map"${loading ? ' disabled' : ''}>${loading ? 'Chargement du terrain…' : 'Choisir le terrain sur la carte'}</button><p class="pil-help">Clique les coins de ta prairie : la photo et le relief arrivent ici. Belgique et France.</p><details><summary>J’ai des coordonnées ou une image</summary><div class="pil-land-more"><label>Coordonnées ou lien Google Maps<input class="field" data-land="text" maxlength="600" placeholder="50.4072, 5.3978" value="${esc(landText)}"></label><div class="pil-fields"><label>Côté du terrain<select class="field" data-land="size">${CFG.terrain.sizes.map(s => `<option value="${s}"${s === landSize ? ' selected' : ''}>${s} m</option>`).join('')}</select></label><button class="button small" type="button" data-do="land-load"${loading ? ' disabled' : ''}>${loading ? 'Chargement…' : 'Charger'}</button></div>
       <button class="button secondary small" type="button" data-do="land-picture">Importer une image du terrain</button></div></details><p class="pil-help">Le réseau ne sert qu’à ce moment-là : seul l’endroit cherché part vers les services cartographiques publics.</p>`;
     const facts = slope ? `<p><strong>Pente de ${slope.percent} %</strong>, ${metres(slope.under)} de différence sous le pilotis, ${metres(slope.range, 1)} sur tout le terrain.${t.coarse ? ' Relief approximatif ici : vérifie sur place.' : ''}</p><label class="pil-check"><input type="checkbox" data-land="relief"${t.relief ? ' checked' : ''}> Suivre le relief : les poteaux du bas s’allongent</label>` : '';
-    q('land').innerHTML = !t ? (landNote ? `<p class="pil-problem">${esc(landNote)}</p>` : '') + load : `${landNote ? `<p class="pil-problem">${esc(landNote)}</p>` : ''}${t.border ? `<p><strong>${areaText(surfaceOf(t.border))}</strong> (${metres(t.w, 0)} × ${metres(t.h, 0)} chargés)</p>` : ''}${facts}<button class="button secondary small" type="button" data-do="land-anchor">Placer le pilotis sur le terrain</button><label>Tourner le terrain : <span data-p="angle">${Math.round(t.angle)}°</span><input type="range" min="-180" max="180" step="1" value="${t.angle}" data-land="angle"></label>
-      <div class="pil-fields">${field('Vers la droite (m)', 'data-land="x"', t.x, 1)}${field('Vers l’avant (m)', 'data-land="y"', t.y, 1)}${t.lat === undefined ? field('Largeur réelle (m)', 'data-land="w" min="5" max="1000"', t.w, 1) : ''}</div><p class="pil-help">${esc(t.credit)}</p>
+    q('land').innerHTML = !t ? (landNote ? `<p class="pil-problem">${esc(landNote)}</p>` : '') + load : `${landNote ? `<p class="pil-problem">${esc(landNote)}</p>` : ''}${t.border ? `<p><strong>${areaText(surfaceOf(t.border))}</strong> (${metres(t.w, 0)} × ${metres(t.h, 0)} chargés)</p>` : ''}${facts}<div class="pil-actions"><button class="button secondary small" type="button" data-do="land-hand">Déplacer le pilotis à la main</button><button class="button secondary small" type="button" data-do="land-anchor">Le placer d’un clic</button></div><label>Tourner le terrain : <span data-p="angle">${Math.round(t.angle)}°</span><input type="range" min="-180" max="180" step="1" value="${t.angle}" data-land="angle"></label>
+      ${t.lat === undefined ? `<div class="pil-fields">${field('Largeur réelle (m)', 'data-land="w" min="5" max="1000"', t.w, 1)}</div>` : ''}<p class="pil-help">${esc(t.credit)}</p>
       <div class="pil-actions"><button class="button secondary small" type="button" data-do="land-map">Changer de terrain</button><button class="button secondary small" type="button" data-do="land-remove">Retirer</button></div>`;
   }
   async function pickLand() {
@@ -195,7 +197,7 @@ export function mountPilotis(root) {
     const file = input.files[0]; input.value = ''; if (!file) return;
     try { const { url, ratio } = await readPicture(file); if (closed) return; const w = landSize; landNote = 'Indique la largeur réelle de l’image pour la mettre à l’échelle.'; change(p => { p.terrain = { image: keepImage(url), w, h: r2(w * ratio), x: 0, y: 0, angle: 0, heights: null, coarse: false, relief: false, credit: '' }; }); viewer?.look('land'); } catch (error) { landNote = error.message || 'Image illisible.'; land(); }
   }
-  function editLand(key, value) { change(p => { const t = p.terrain; if (!t) return; if (key === 'w') { t.h = r2(t.h * value / t.w); t.w = value; } else t[key] = value; }); }
+  function editLand(key, value) { change(p => { const t = p.terrain; if (!t) return; if (key === 'w') { t.h = r2(t.h * value / t.w); t.w = value; } else if (key === 'angle') turnTerrain(p, value); else t[key] = value; }); }
 
   // ── Panneaux ──
   function panel() {
@@ -204,10 +206,11 @@ export function mountPilotis(root) {
     root.querySelectorAll('[data-panel]').forEach(el => { el.hidden = el.dataset.panel !== tab; if (!el.hidden) el.innerHTML = PANELS[tab](); });
     if (tab !== 'build') return;
     root.querySelectorAll('[data-tool]').forEach(b => b.setAttribute('aria-pressed', b.dataset.tool === tool));
-    q('help').textContent = first ? (tool === 'pole' ? 'Clique maintenant à la fin de la perche. Échap pour abandonner.' : 'Clique maintenant sur l’autre coin. Échap pour abandonner.') : helpOf(tool);
+    q('help').textContent = first ? (tool === 'pole' ? 'Clique maintenant à la fin de la perche. Échap pour abandonner.' : 'Clique maintenant sur l’autre coin. Échap pour abandonner.') : helpOf(tool) + (tool === 'grid' && hasCamp(project) ? ' Tire la croix du milieu pour déplacer le pilotis sur le terrain ; pour aller loin, passe d’abord en vue « Terrain ».' : '');
     q('options').innerHTML = optionsHtml(); q('selection').innerHTML = selectionHtml();
   }
   function optionsHtml() {
+    if (tool === 'grid') return gridHtml();
     const start = model.poles.length || model.surfaces.length || model.vehicles.length || model.zones.length ? '' : `<div class="pil-start"><strong>Commencer</strong><p>Pars d’un modèle, ou choisis « Carré » et clique dans la grille.</p>${CFG.templates.map(t => `<button class="button secondary small" type="button" data-template="${t.id}">${esc(t.name)}</button>`).join('')}</div>`;
     const chip = (z, name) => `<button type="button" data-floor="${z}" aria-pressed="${Math.abs(z - work) < 0.005}">${name}</button>`, isFloor = project.floors.includes(work), up = nextFloor(project);
     const levels = `<div class="pil-floors"><strong>Étage de travail</strong><div class="pil-chips">${chip(0, 'Sol')}${project.floors.map((z, i) => chip(z, `${project.floors.length > 1 ? `${i + 1} · ` : ''}${metres(z)}`)).join('')}</div>
@@ -217,6 +220,12 @@ export function mountPilotis(root) {
     const place = `${levels}${options ? choice(`${family() === 'square' ? 'Sens de la séparation' : kind() === 'tent' ? 'Sens du faîte' : 'Sens'} (touche R)`, 'data-opt="turn"', options, turn() % options.length) : ''}${snaps || free ? `<div class="pil-fields">${free ? field('Autre hauteur (m)', `data-opt="work" min="0" max="${CFG.topFloor}"`, r2(work)) : ''}${snaps ? `<label>Accrochage<select class="field" data-opt="snap">${CFG.snaps.map(v => `<option value="${v}"${v === snap ? ' selected' : ''}>tous les ${metres(v, v < 1 ? 1 : 0)}</option>`).join('')}</select></label>` : ''}</div>` : ''}`;
     return `${start}${place}<div class="pil-checks"><label><input type="checkbox" data-opt="labels"${showLabels ? ' checked' : ''}> Noms des perches</label><label><input type="checkbox" data-opt="nodes"${showNodes ? ' checked' : ''}> Numéros des nœuds</label><label><input type="checkbox" data-opt="surfaces"${showSurfaces ? ' checked' : ''}> Tentes, bâches, lits, planchers</label><label><input type="checkbox" data-set="tension"${project.settings.tension ? ' checked' : ''}> Structure de tendeurs</label><label><input type="checkbox" data-set="infill"${project.settings.infill ? ' checked' : ''}> Transversales intermédiaires</label></div>
       <p class="pil-count">${model.poles.length ? Object.entries(model.totals).map(([k, n]) => `<span><i style="background:${CFG.colors[k]}"></i>${n} ${k}</span>`).join('') + `<span>${metres(model.wood, 1)} de bois</span><span>${model.nodes.length} nœuds</span>${model.beds ? `<span>${model.beds} lit${model.beds > 1 ? 's' : ''}</span>` : ''}` : ''}</p>${model.poles.length && model.coherent ? '<p class="pil-ok">✓ Rien ne flotte : tout est porté jusqu’au sol.</p>' : ''}`;
+  }
+  function gridHtml() {
+    const m = project.settings.module, step = (side, n, off) => `<button type="button" data-grid-step="${side},${n}" aria-label="${SIDES[side]} : ${n > 0 ? 'ajouter' : 'enlever'} une case"${off ? ' disabled' : ''}>${n > 0 ? '+' : '−'}</button>`;
+    return `<div class="pil-floors pil-grid"><strong>Grille de ${project.cols} × ${project.rows} cases (${metres(project.cols * m, 0)} × ${metres(project.rows * m, 0)})</strong>
+      <div class="pil-sides">${Object.keys(SIDES).map(side => { const room = gridRoom(project, side); return `<span>${SIDES[side]}</span>${step(side, -1, !room.less)}${step(side, 1, !room.more)}`; }).join('')}</div>
+      <div class="pil-actions">${project.squares.length ? '<button class="button secondary small" type="button" data-do="grid-trim">Ajuster au pilotis</button>' : ''}${project.terrain ? '<button class="button secondary small" type="button" data-do="land-anchor">Placer d’un clic sur le terrain</button>' : ''}<button class="button small" type="button" data-tool="select">Terminé</button></div></div>`;
   }
   const move = '<div class="pil-move" role="group" aria-label="Déplacer"><button type="button" data-move="-1,0,0">← Gauche</button><button type="button" data-move="1,0,0">Droite →</button><button type="button" data-move="0,-1,0">Arrière</button><button type="button" data-move="0,1,0">Avant</button><button type="button" data-move="0,0,1">Monter</button><button type="button" data-move="0,0,-1">Descendre</button></div>';
   const shiftButton = '<button class="button secondary small" type="button" data-do="shift">Déplacer d’un clic</button>';
@@ -270,8 +279,8 @@ export function mountPilotis(root) {
         <div class="pil-groups">${cutGroups(c).map(g => `<div class="pil-bar"><b>${g.count} ×<small>${metres(g.stock)}</small></b><div>${groupBar(g, longest)}<small>${groupNames(g)}</small></div></div>`).join('')}</div>
         <h3>Que commander ?</h3><p class="pil-help">Pour ce plan, si toutes les perches avaient la même longueur.</p><div class="table-wrap"><table class="pil-table"><thead><tr><th>Longueur</th><th>Nombre</th><th>Bois commandé</th><th>Chutes</th><th></th></tr></thead><tbody>${options.map(o => `<tr><td>${metres(o.length, 0)}</td><td>${o.tooLong.length ? '—' : o.count}</td><td>${o.tooLong.length ? '—' : metres(o.total, 0)}</td><td>${o.tooLong.length ? '—' : metres(o.offcuts, 1)}</td><td>${o.tooLong.length ? `trop court pour ${o.tooLong.length} perche${o.tooLong.length > 1 ? 's' : ''}` : ''}</td></tr>`).join('')}</tbody></table></div></div></div>`;
     },
-    settings: () => `<div class="pil-settings"><h3>Structure</h3><div class="pil-fields">${SETTINGS.map(([k, name, step]) => field(name, `data-set="${k}"`, project.settings[k], step)).join('')}</div><label class="pil-wide">Perches horizontales<select class="field" data-set="span"><option value="pair"${project.settings.span === 'pair' ? ' selected' : ''}>Une perche pour deux carrés (${metres(2 * project.settings.module + 2 * project.settings.overhang)})</option><option value="square"${project.settings.span === 'square' ? ' selected' : ''}>Une perche par carré (${metres(project.settings.module + 2 * project.settings.overhang)})</option><option value="long"${project.settings.span === 'long' ? ' selected' : ''}>Les plus longues possible</option></select></label><label class="pil-check"><input type="checkbox" data-set="splice"${project.settings.splice ? ' checked' : ''}> Accepter des poteaux en deux morceaux si mes perches sont trop courtes</label><h3>Terrain</h3><div class="pil-fields">${field('Cases en largeur', 'data-grid="cols" min="1" max="${CFG.maxGrid}"', project.cols, 1)}${field('Cases en profondeur', 'data-grid="rows" min="1" max="${CFG.maxGrid}"', project.rows, 1)}</div>
-      <h3>Remarques pour le dossier</h3><textarea class="field" rows="4" maxlength="2000" data-notes>${esc(project.notes)}</textarea><h3>Repartir d’un modèle</h3><p class="pil-help">Remplace le pilotis en cours. « Annuler » permet de revenir en arrière.</p><div class="pil-actions">${CFG.templates.map(t => `<button class="button secondary small" type="button" data-template="${t.id}">${esc(t.name)}</button>`).join('')}<button class="button secondary small" type="button" data-template="">Terrain vide</button></div></div>`
+    settings: () => `<div class="pil-settings"><h3>Structure</h3><div class="pil-fields">${SETTINGS.map(([k, name, step]) => field(name, `data-set="${k}"`, project.settings[k], step)).join('')}</div><label class="pil-wide">Perches horizontales<select class="field" data-set="span"><option value="pair"${project.settings.span === 'pair' ? ' selected' : ''}>Une perche pour deux carrés (${metres(2 * project.settings.module + 2 * project.settings.overhang)})</option><option value="square"${project.settings.span === 'square' ? ' selected' : ''}>Une perche par carré (${metres(project.settings.module + 2 * project.settings.overhang)})</option><option value="long"${project.settings.span === 'long' ? ' selected' : ''}>Les plus longues possible</option></select></label><label class="pil-check"><input type="checkbox" data-set="splice"${project.settings.splice ? ' checked' : ''}> Accepter des poteaux en deux morceaux si mes perches sont trop courtes</label><h3>Grille</h3><p class="pil-help">Réduire la grille n’efface rien : elle s’arrête aux carrés construits.</p><div class="pil-fields">${field('Cases en largeur', 'data-grid="cols" min="1" max="${CFG.maxGrid}"', project.cols, 1)}${field('Cases en profondeur', 'data-grid="rows" min="1" max="${CFG.maxGrid}"', project.rows, 1)}</div>
+      <h3>Remarques pour le dossier</h3><textarea class="field" rows="4" maxlength="2000" data-notes>${esc(project.notes)}</textarea><h3>Repartir d’un modèle</h3><p class="pil-help">Remplace le pilotis en cours, et garde le terrain, les zones et les véhicules. « Annuler » permet de revenir en arrière.</p><div class="pil-actions">${CFG.templates.map(t => `<button class="button secondary small" type="button" data-template="${t.id}">${esc(t.name)}</button>`).join('')}<button class="button secondary small" type="button" data-template="">Tout effacer</button></div></div>`
   };
 
   // ── Pose ──
@@ -292,9 +301,10 @@ export function mountPilotis(root) {
   function separations(i, j, z, across) { const { module: m, spacing, infill } = project.settings, n = infill ? Math.max(1, Math.round(m / spacing)) : 1; return Array.from({ length: n - 1 }, (_, k) => { const c = (k + 1) / n * m; return across ? [[i * m, j * m + c, z], [(i + 1) * m, j * m + c, z]] : [[i * m + c, j * m, z], [i * m + c, (j + 1) * m, z]]; }); }
   function shapeAt(point) {
     const s = project.settings, m = s.module, z = planeOf();
-    const i = Math.floor(point[0] / m), j = Math.floor(point[1] / m), inside = i >= 0 && j >= 0 && i < project.cols && j < project.rows;
+    if (tool === 'grid') return null;
+    const i = Math.floor(point[0] / m), j = Math.floor(point[1] / m), inside = nearGrid(project, i, j);
     if (tool === 'square' || tool === 'terrace') return inside ? { cell: [i, j, z, turn() % 2 ? 'x' : 'y'], surfaces: [cellAt(i, j, z)], poles: separations(i, j, z, turn() % 2 === 1) } : null;
-    if (kind() === 'model') { const s = shelf.list.find(x => x.id === Number(tool.split(':')[1]))?.project, size = s && modelSize(s); if (!size) return null; const a = Math.max(0, i - Math.floor((size.cols - 1) / 2)), b = Math.max(0, j - Math.floor((size.rows - 1) / 2)); return { model: [s, a, b], surfaces: s.squares.map(c => cellAt(c.i - size.i + a, c.j - size.j + b, c.z)) }; }
+    if (kind() === 'model') { const s = shelf.list.find(x => x.id === Number(tool.split(':')[1]))?.project, size = s && modelSize(s); if (!size) return null; const corner = (n, span) => (n < 0 ? n - Math.floor((span - 1) / 2) : Math.max(0, n - Math.floor((span - 1) / 2))), a = corner(i, size.cols), b = corner(j, size.rows); return { model: [s, a, b], surfaces: s.squares.map(c => cellAt(c.i - size.i + a, c.j - size.j + b, c.z)) }; }
     if (tool === 'turn') { const q = project.squares.find(c => c.i === i && c.j === j && c.z === z); return q ? { turned: [i, j, z], surfaces: [cellAt(i, j, z)], poles: separations(i, j, z, q.dir !== 'x') } : null; }
     if (tool === 'bed') { const bed = bedAt(project, point[0], point[1], z); return { bed, surfaces: [bed] }; }
     if (EDGE.includes(tool)) return placed(edgeObject(point, z), point);
@@ -321,11 +331,18 @@ export function mountPilotis(root) {
     // Recliquer au même endroit choisit l'élément suivant, derrière le premier (un lit sous une tente).
     const current = selected.size === 1 ? keys.indexOf([...selected][0]) : -1, key = keys[shift ? 0 : current + 1] ?? null;
     if (tool === 'select') { if (!shift) { selected.clear(); if (key) selected.add(key); } else if (key) { if (!selected.delete(key)) selected.add(key); } scene(); panel(); return; }
-    const shape = point && shapeAt(point); if (!shape) return;
-    if (shape.cell) { change(p => (tool === 'terrace' ? addTerrace : toggleSquare)(p, ...shape.cell)); return; }
+    if (tool === 'grid') return;
+    const shape = point && shapeAt(point); if (!shape) { if (['square', 'terrace'].includes(tool)) say('C’est trop loin de la grille. Déplace-la d’abord avec « Agrandir ou déplacer la grille ».'); return; }
+    if (shape.cell) {
+      const [i, j, ...rest] = shape.cell; let by = null;
+      change(p => { by = growTo(p, i, j); return by ? (tool === 'terrace' ? addTerrace : toggleSquare)(p, i + by[0], j + by[1], ...rest) : false; });
+      if (by) follow(by); else say(`La grille est au maximum : ${CFG.maxGrid} cases de côté.`); return;
+    }
     if (shape.turned) { change(p => turnSquare(p, ...shape.turned)); return; }
     if (shape.to) { moveTo(shape.to); return; }
-    if (shape.model) { let problem = null; change(p => { problem = mergeModel(p, ...shape.model); return !problem; }); if (problem) say(problem); else { tool = 'select'; panel(); scene(); } return; }
+    if (shape.model) { let problem = null, by = null; const [source, a, b] = shape.model, size = modelSize(source);
+      change(p => { const next = JSON.parse(JSON.stringify(p)); by = growTo(next, a, b, a + size.cols - 1, b + size.rows - 1); problem = by ? mergeModel(next, source, a + by[0], b + by[1]) : `La grille est au maximum : ${CFG.maxGrid} cases de côté.`; if (problem) return false; Object.assign(p, next); return true; });
+      if (problem) say(problem); else { follow(by); tool = 'select'; panel(); scene(); } return; }
     if (shape.bed) { change(p => toggleBed(p, shape.bed)); return; }
     if (!shape.add) { if (!first) first = shape.point; panel(); return; }
     let key2;
@@ -341,12 +358,32 @@ export function mountPilotis(root) {
   }
   function moveTo([x, y]) {
     if (tool === 'anchor') {
-      const spots = model.poles.filter(p => p.direction === 'vertical' && !p.object), mid = k => (spots.length ? (Math.min(...spots.map(p => p.a[k])) + Math.max(...spots.map(p => p.a[k]))) / 2 : [project.cols, project.rows][k] * project.settings.module / 2), dx = r2(mid(0) - x), dy = r2(mid(1) - y);
-      change(p => { p.terrain.x = r2(p.terrain.x + dx); p.terrain.y = r2(p.terrain.y + dy); for (const o of [...p.zones, ...p.vehicles, ...p.objects.filter(x => x.type === 'latrine')]) { o.x = r2(o.x + dx); o.y = r2(o.y + dy); } for (const f of p.surfaces) if (isBig(f)) { f.x0 = r2(f.x0 + dx); f.x1 = r2(f.x1 + dx); f.y0 = r2(f.y0 + dy); f.y1 = r2(f.y1 + dy); } });
+      const [cx, cy] = gridCenter(project), dx = r2(cx - x), dy = r2(cy - y);
+      change(p => slideCamp(p, dx, dy)); viewer?.pan(dx, dy);
     } else change(p => { for (const o of [...p.zones.filter(z => `z:${z.id}` === moving), ...p.vehicles.filter(v => `c:${v.id}` === moving)]) { o.x = r2(x); o.y = r2(y); } });
     tool = 'select'; if (moving) selected = new Set([moving]); moving = null; panel(); scene();
   }
-  const onHover = point => { if (!viewer) return; const shape = point && shapeAt(point);  viewer.setGhost(shape); };
+  // ── Grille ──
+  // Des cases ajoutées à gauche ou à l'arrière décalent tout : la caméra suit, pour que rien ne bouge à l'écran.
+  const follow = ([i, j]) => viewer?.pan(i * project.settings.module, j * project.settings.module);
+  function gripList() {
+    const m = project.settings.module, w = project.cols * m, l = project.rows * m;
+    return [{ id: 'left', x: 0, y: l / 2, axis: [-1, 0] }, { id: 'right', x: w, y: l / 2, axis: [1, 0] }, { id: 'back', x: w / 2, y: 0, axis: [0, -1] }, { id: 'front', x: w / 2, y: l, axis: [0, 1] }, ...(hasCamp(project) ? [{ id: 'move', x: w / 2, y: l / 2 }] : [])];
+  }
+  function resize(side, n) { let k = 0; change(p => { k = resizeGrid(p, side, n); return k !== 0; }); if (k && side === 'left') follow([k, 0]); if (k && side === 'back') follow([0, k]); return k; }
+  function onGrip(id, [dx, dy], done) {
+    const m = project.settings.module, w = project.cols * m, l = project.rows * m;
+    if (id === 'move') {
+      const x = Math.round(dx * 10) / 10, y = Math.round(dy * 10) / 10;
+      if (done) { viewer.setGhost(null); if (x || y) { change(p => slideCamp(p, -x, -y)); viewer.pan(-x, -y); } return; }
+      viewer.setGhost({ outline: { x0: x, y0: y, x1: w + x, y1: l + y, step: m }, surfaces: project.squares.map(s => cellAt(s.i, s.j, 0.15)).map(f => ({ ...f, x0: f.x0 + x, x1: f.x1 + x, y0: f.y0 + y, y1: f.y1 + y })) }); return;
+    }
+    const wish = Math.round({ left: -dx, right: dx, back: -dy, front: dy }[id] / m), room = gridRoom(project, id), n = Math.max(-room.less, Math.min(room.more, wish)), pick = side => (id === side ? n * m : 0);
+    if (done) { viewer.setGhost(null); if (n) resize(id, n); if (wish < n) say(project.squares.length ? 'La grille s’arrête aux carrés construits.' : 'Il faut garder au moins une case.'); return; }
+    const cols = project.cols + (id === 'left' || id === 'right' ? n : 0), rows = project.rows + (id === 'back' || id === 'front' ? n : 0);
+    viewer.setGhost({ outline: { x0: -pick('left'), y0: -pick('back'), x1: w + pick('right'), y1: l + pick('front'), step: m, text: `${cols} × ${rows} cases` } });
+  }
+  const onHover = point => { if (!viewer || tool === 'grid') return; const shape = point && shapeAt(point); viewer.setGhost(shape); };
 
   // ── Modifications de la sélection ──
   function editSelected(fn) { change(p => { for (const pole of model.poles.filter(x => selected.has(x.key))) { const e = fn(pole); if (e) setPoleEnds(p, pole.key, e.a, e.b); } }); }
@@ -406,8 +443,9 @@ export function mountPilotis(root) {
     save: () => { downloadText(serializeProject(project, CFG, new Date(), imageOf(project.terrain?.image)), fileName('json'), 'application/json'); say('Projet téléchargé. Garde ce fichier dans le Drive : « Ouvrir un projet » le recharge n’importe quelle année.'); },
     xlsx: () => { if (model.poles.length) downloadXlsx(pilotisSheets({ project, model, cuts: getCuts(), staffName: config.staffName }), fileName('xlsx'), { creator: config.staffName }); else say('Construis d’abord un pilotis.'); },
     'model-new': () => openModel(freshProject()), 'model-copy': () => openModel({ ...JSON.parse(JSON.stringify(project)), name: `${project.name || 'Modèle'} (copie)`.slice(0, 80) }), 'model-delete': deleteModel,
-    'land-map': pickLand, 'land-anchor': () => { pickTool('anchor'); viewer?.look('land'); }, shift: () => { const key = [...selected][0]; if (!key) return; moving = key; tool = 'shift'; first = null; panel(); scene(); },
+    'land-map': pickLand, 'land-hand': () => { pickTool('grid'); viewer?.look('land'); }, 'land-anchor': () => { pickTool('anchor'); viewer?.look('land'); }, shift: () => { const key = [...selected][0]; if (!key) return; moving = key; tool = 'shift'; first = null; panel(); scene(); },
     'land-load': loadLand, 'land-picture': () => q('picture').click(), 'land-remove': () => { landNote = ''; change(p => { p.terrain = null; }); viewer?.look('iso'); },
+    'grid-trim': () => { let by = [0, 0]; change(p => { by = trimGrid(p); }); follow(by); viewer?.look('grid'); },
     'stock-add': () => change(p => { const length = CFG.orderLengths.find(l => !p.stock.some(s => s.length === l)) || 5; p.stock.push({ length, qty: null }); }),
     'floor-add': () => { const z = nextFloor(project); if (z) { change(p => addFloor(p, z)); useFloor(z); } },
     'floor-copy': () => { const from = work, z = project.floors.find(f => f > from + 0.01) ?? nextFloor(project); if (z) { change(p => copyFloor(p, from, z)); useFloor(z); } },
@@ -427,18 +465,19 @@ export function mountPilotis(root) {
     tool = next; first = null; if (tool !== 'select') selected.clear();
     // Les meubles, les grandes tentes et les véhicules se posent au sol ; la structure, les tentes et les lits sur un plancher.
     if (['table', 'bench', 'fire', 'dish', 'shelf', 'gate', 'latrine'].includes(tool) || onGround()) work = 0; else if (tool !== 'select' && !work) work = project.settings.height;
-    panel(); scene();
+    panel(); scene(); if (tool === 'grid') viewer?.look('grid');
   }
   section.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b || b.disabled) return;
     const d = b.dataset;
     if (d.do) ACTIONS[d.do]();
     else if (d.tab) { tab = d.tab; first = null; panel(); scene(); }
+    else if (d.gridStep) { const [side, n] = d.gridStep.split(','); resize(side, Number(n)); root.querySelector(`[data-grid-step="${d.gridStep}"]`)?.focus(); }
     else if (d.tool) pickTool(d.tool);
     else if (d.floor !== undefined) useFloor(Number(d.floor));
     else if (d.look) viewer?.look(d.look);
     else if (d.render) { realistic = d.render === 'real'; root.querySelectorAll('[data-render]').forEach(x => x.setAttribute('aria-pressed', x === b)); scene(); }
-    else if (d.template !== undefined) { replace({ ...(d.template ? fromTemplate(d.template) : freshProject()), season: project.season, stock: project.stock }); tab = 'build'; panel(); scene(); viewer?.look('iso'); }
+    else if (d.template !== undefined) { replace({ ...(d.template ? keepCamp(project, fromTemplate(d.template)) : freshProject()), season: project.season, stock: project.stock }); tab = 'build'; panel(); scene(); viewer?.look('iso'); }
     else if (d.move) moveSelected(d.move.split(',').map(Number));
     else if (d.stretch) { const [s, n] = d.stretch.split(',').map(v => Number(v) * moveStep); editSelected(p => (p.length + s + n > 0.05 ? stretched(p, s, n) : null)); }
     else if (d.color) change(p => { for (const x of [...p.surfaces.filter(f => selected.has(`s:${f.id}`)), ...p.vehicles.filter(v => selected.has(`c:${v.id}`)), ...p.zones.filter(z => selected.has(`z:${z.id}`))]) x.color = d.color; });
@@ -469,7 +508,7 @@ export function mountPilotis(root) {
     else if (d.opt === 'nodes') { showNodes = el.checked; if (showNodes) showLabels = false; panel(); scene(); }
     else if (d.opt === 'surfaces') { showSurfaces = el.checked; scene(); }
     else if (d.set) setSetting(d.set, el.type === 'checkbox' ? el.checked : d.set === 'span' ? el.value : valid ? value : project.settings[d.set]);
-    else if (d.grid) change(p => { if (valid) { const next = normalizeProject({ ...p, [d.grid]: value }); p.cols = next.cols; p.rows = next.rows; p.squares = next.squares; } });
+    else if (d.grid) { if (valid && value !== project[d.grid]) { const n = Math.round(value) - project[d.grid]; if (resize(d.grid === 'cols' ? 'right' : 'front', n) !== n) say(n < 0 ? 'La grille s’arrête aux carrés construits.' : `La grille est au maximum : ${CFG.maxGrid} cases de côté.`); } panel(); }
     else if (d.stock) change(p => { const s = p.stock[Number(d.stock)]; if (d.k === 'qty') s.qty = valid ? Math.max(0, Math.round(value)) : null; else if (valid) s.length = Math.min(20, Math.max(0.5, r2(value))); });
     else if (d.kerf !== undefined) change(p => { if (valid) p.kerf = Math.min(50, Math.max(0, Math.round(value / 10) * 10)) / 1000; });
     else if (d.length !== undefined) editSelected(p => (value >= 0.05 ? stretched(p, 0, value - distance(p.a, p.b)) : null));
@@ -491,13 +530,13 @@ export function mountPilotis(root) {
     else if ((e.key === 'Delete' || e.key === 'Backspace') && selected.size) { e.preventDefault(); removeSelected(); }
     else if (selected.size && e.key.startsWith('Arrow')) { e.preventDefault(); moveSelected({ ArrowLeft: [-1, 0, 0], ArrowRight: [1, 0, 0], ArrowUp: [0, -1, 0], ArrowDown: [0, 1, 0] }[e.key]); }
   };
-  section.addEventListener('input', e => { if (e.target.dataset.land === 'text') landText = e.target.value; else if (e.target.dataset.land === 'angle' && viewer) { q('landbox').querySelector('[data-p="angle"]').textContent = `${e.target.value}°`; viewer.setLand({ ...landView(), angle: Number(e.target.value) }); } });
+  section.addEventListener('input', e => { if (e.target.dataset.land === 'text') landText = e.target.value; else if (e.target.dataset.land === 'angle' && viewer) { q('landbox').querySelector('[data-p="angle"]').textContent = `${e.target.value}°`; const copy = JSON.parse(JSON.stringify(project)); turnTerrain(copy, Number(e.target.value)); viewer.setLand(landView(copy)); } });
   document.addEventListener('keydown', onKey);
   refresh();
   import('./pilotis-3d.js').then(({ createViewer }) => {
     if (closed) return;
     const host = q('canvas'); host.textContent = '';
-    viewer = createViewer(host, { vehicleShape, colors: CFG.colors, nodeColor: CFG.nodeColor, onClick, onHover }); scene(); viewer.look('iso');
+    viewer = createViewer(host, { vehicleShape, colors: CFG.colors, nodeColor: CFG.nodeColor, onClick, onHover, onGrip }); scene(); viewer.look('iso');
   }).catch(() => { if (!closed) q('canvas').innerHTML = '<p class="pil-loading">La 3D ne peut pas s’afficher sur cet appareil. Les plans, les perches et la découpe restent disponibles.</p>'; });
   return () => { closed = true; closeMap?.(); document.removeEventListener('keydown', onKey); clearTimeout(noticeTimer); viewer?.dispose(); };
 }
