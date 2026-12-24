@@ -45,6 +45,12 @@ export function prefabPoles(o, { diameter: r, burial, overhang, module }, posts,
   } else if (o.type === 'bench') {
     for (const side of [-W + 0.3, W - 0.3]) add(at(side, 0, light), at(side, 0, o.h - r));
     add(at(-W, 0, o.h - r / 2), at(W, 0, o.h - r / 2));
+  } else if (o.type === 'latrine') {
+    // Quatre poteaux et un cadre pour les bâches ; assise portée par deux longueurs ; un dossier à l'arrière.
+    const seat = cfg.latrineSeat, s = o.w / 2 - 0.1, f = o.l / 2 - 0.1; frame(o.w, o.l, [o.h], light, o.h + 0.1);
+    for (const side of [-s + r, s - r]) add(at(side, -L, seat - 1.5 * r), at(side, L, seat - 1.5 * r));
+    for (const front of latrineBars(o)) add(at(-W, front, seat - 0.5 * r), at(W, front, seat - 0.5 * r));
+    add(at(-W, -f + r, seat + 0.45), at(W, -f + r, seat + 0.45));
   } else if (o.type === 'fire') frame(o.w, o.l, [o.h], 0, o.h);
   else if (o.type === 'landing') frame(o.w, o.l, [o.h], foot, o.h);
   else if (o.type === 'shelf') frame(o.w, o.l, shelvesOf(o, cfg), light, o.h + 0.1);
@@ -83,6 +89,8 @@ export function prefabPoles(o, { diameter: r, burial, overhang, module }, posts,
   return out;
 }
 
+// Les deux barres sous les planches, de part et d'autre du trou.
+const latrineBars = o => [-o.l / 2 + 0.38, -o.l / 2 + 0.82];
 const shelvesOf = (o, cfg) => { const n = cfg.prefabs[o.type].shelves; return Array.from({ length: n }, (_, i) => o.h * (n === 1 ? 1 : 0.25 + 0.75 * i / (n - 1))); };
 
 // Planchers et tissages compris dans un objet.
@@ -90,6 +98,10 @@ export function prefabSurfaces(o, cfg = PILOTIS) {
   const at = placer(o), rect = (type, s0, s1, f0, f1, h) => { const a = at(s0, f0, h), b = at(s1, f1, h); return { type, x0: Math.min(a[0], b[0]), x1: Math.max(a[0], b[0]), y0: Math.min(a[1], b[1]), y1: Math.max(a[1], b[1]), z: a[2], z2: a[2], axis: 'x', color: cfg.colors[type] }; };
   const W = o.w / 2, L = o.l / 2;
   if (['table', 'landing', 'fire'].includes(o.type)) return [rect('floor', -W, W, -L, L, o.h)];
+  if (o.type === 'latrine') {
+    const [a, b] = latrineBars(o), wall = (s0, f0, s1, f1) => ({ ...rect('wall', s0, s1, f0, f1, 0.05), x0: at(s0, f0, 0)[0], y0: at(s0, f0, 0)[1], x1: at(s1, f1, 0)[0], y1: at(s1, f1, 0)[1], z2: o.z + o.h, color: cfg.colors.roof }), s = W - 0.05, f = L - 0.05;
+    return [rect('floor', -W + 0.2, W - 0.2, a - 0.1, a + 0.1, cfg.latrineSeat), rect('floor', -W + 0.2, W - 0.2, b - 0.1, b + 0.1, cfg.latrineSeat), rect('pit', -W + 0.3, W - 0.3, a + 0.02, b - 0.02, 0.02), wall(-s, -f, s, -f), wall(-s, -f, -s, f), wall(s, -f, s, f)];
+  }
   if (o.type === 'dish') return [rect('weave', -W, W, 0, o.l, o.h)];
   if (o.type === 'shelf') return shelvesOf(o, cfg).map(h => rect('floor', -W, W, -L, L, h));
   if (o.type === 'bunk') return [rect('weave', -W, W, 0, o.l, o.h)];

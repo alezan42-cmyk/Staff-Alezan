@@ -93,3 +93,17 @@
 .pil-land>div{display:grid;gap:10px;margin-top:10px}
 .pil-land p{margin:0;font-size:13px;line-height:1.45}
 .pil-land input[type=range]{width:100%}
+.pil-land details summary{cursor:pointer;font-size:13px;font-weight:600}
+.pil-land-more{display:grid;gap:10px;margin-top:8px}
+.pil-land .pil-problem{margin:0}
+.pil-map{position:fixed;inset:0;z-index:2000;display:flex;flex-direction:column;background:#fff}
+.pil-map-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 12px;margin:0}
+.pil-map-bar .field{flex:1 1 220px;width:auto}
+.pil-map-bar p{flex:1 1 220px;margin:0;font-size:14px;font-weight:600}
+.pil-map-bar [aria-pressed=true]{background:var(--green);color:#fff}
+.pil-map-view{flex:1;min-height:0;cursor:crosshair}
+.pil-map-view .leaflet-grab{cursor:crosshair}
+.pil-map-found{display:grid;gap:4px;padding:0 12px;font-size:13px;max-height:34vh;overflow:auto}
+.pil-map-found:not(:empty){padding-bottom:10px}
+.pil-map-found button{border:1px solid var(--edge);border-radius:8px;background:#fff;color:var(--ink);font:500 13px 'DM Sans',sans-serif;padding:9px 11px;text-align:left;cursor:pointer}
+.pil-map .pil-corner{display:grid;place-items:center;border-radius:50%;background:#ffd400;border:2px solid #1d2622;color:#1d2622;font:700 12px 'DM Sans',sans-serif;touch-action:none}

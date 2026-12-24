@@ -119,7 +119,7 @@ export function createReality(renderer) {
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }` }));
-  const sky = new THREE.Mesh(keep(new THREE.SphereGeometry(700, 32, 20)), skyMat); sky.raycast = () => {}; world.add(sky);
+  const sky = new THREE.Mesh(keep(new THREE.SphereGeometry(1800, 32, 20)), skyMat); sky.raycast = () => {}; world.add(sky);
   const field = keep(new THREE.PlaneGeometry(420, 420, 140, 140)); field.rotateX(-Math.PI / 2);
   { const p = field.attributes.position, col = new Float32Array(p.count * 3), r = seeded(3); for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), far = Math.max(0, Math.hypot(x, z) - 48), k = wave(x, z) * 0.45 + 0.68 + r() * 0.05; p.setY(i, far * far * 0.0006 * (0.6 + 0.8 * wave(x * 0.12 + 9, z * 0.12))); col.set([k * 1.03, k, k * 0.86], i * 3); } field.setAttribute('color', new THREE.BufferAttribute(col, 3)); field.computeVertexNormals(); }
   const flat = field.attributes.position.array.slice(), moved = []; // moved : herbe et arbres, à replacer quand le terrain change

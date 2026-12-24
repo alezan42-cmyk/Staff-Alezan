@@ -6,7 +6,8 @@ import { optimizeCuts, orderOptions } from '../src/lib/pilotis-cuts.js';
 import { pilotisPrintHtml, pilotisSheets, cutGroups, whereOf, surfaceName } from '../src/lib/pilotis-export.js';
 import { bigTentFrame, bigTentGuys, bigTentQuads, frameText, roofAt, vehicleAt } from '../src/lib/pilotis-camp.js';
 import { mergeModel } from '../src/lib/pilotis-merge.js';
-import { boundsOf, imageSources, parseCoordinates, slopeOf } from '../src/lib/pilotis-terrain.js';
+import { zoneAt, zoneName } from '../src/lib/pilotis-zones.js';
+import { areaOf, areaText, borderOf, fromMercator, imageUrl, surfaceOf, tileUrl, toMercator, boundsOf, imageSources, parseCoordinates, placeWhere, rankPlaces, slopeOf } from '../src/lib/pilotis-terrain.js';
 import { readFileSync } from 'node:fs';
 import { groundPlan, levelPlans, elevation } from '../src/lib/pilotis-plans.js';
 
@@ -394,29 +395,61 @@ test('découpe résumée : toutes les perches y sont, en moins de lignes', () =>
 
 test('terrain : coordonnées sous toutes leurs formes', () => {
   const at = { lat: 50.407222, lng: 5.397778 };
-  for (const s of ['50.407222, 5.397778', '50.407222 5.397778', '50,407222; 5,397778', '50°24\'26.0"N 5°23\'52.0"E', '50°24′26.0″N, 5°23′52.0″E', 'https://www.google.com/maps/place/A/@50.4,5.3,17z/data=!3d50.407222!4d5.397778', 'https://www.google.com/maps/@50.407222,5.397778,18z', 'https://maps.google.com/?q=50.407222,5.397778']) assert.deepEqual(parseCoordinates(s), at, s);
+  for (const s of ['50.407222, 5.397778', '50.407222 5.397778', '50,407222; 5,397778', '50°24\'26.0"N 5°23\'52.0"E', '50°24′26.0″N, 5°23′52.0″E', '(50.407222, 5.397778)', '50.407222° N, 5.397778° E', 'https://www.google.com/maps/place/A/@50.4,5.3,17z/data=!3d50.407222!4d5.397778', 'https://www.google.com/maps/@50.407222,5.397778,18z', 'https://maps.google.com/?q=50.407222,5.397778']) assert.deepEqual(parseCoordinates(s), at, s);
   for (const s of ['', 'Ocquier', '91.5, 5.2', 'https://maps.app.goo.gl/abc123']) assert.equal(parseCoordinates(s), null, s);
   assert.deepEqual(imageSources(at).map(s => s.name)[0], 'Wallonie'); const b = boundsOf(at, 100); near((b[2] - b[0]) * Math.cos(at.lat * Math.PI / 180), 100);
 });
 
 test('terrain : la pente allonge les poteaux du bas, jamais le plancher', () => {
-  const n = PILOTIS.terrain.grid, slope = angle => ({ image: '', lat: 50.4, lng: 5.4, w: 80, h: 80, x: 0, y: 0, angle, heights: Array.from({ length: n * n }, (_, k) => 200 + (k % n) * 1), coarse: false, relief: true, credit: '' }); // 10 % : monte vers l'est
+  const n = 9, slope = angle => ({ image: '', lat: 50.4, lng: 5.4, w: 80, h: 80, x: 0, y: 0, angle, heights: Array.from({ length: n * n }, (_, k) => 200 + (k % n) * 1), coarse: false, relief: true, credit: '' }); // 10 % : monte vers l'est
   const p = fromTemplate('base'), flat = buildModel(fromTemplate('base')); p.terrain = slope(0); const m = buildModel(p), posts = m.poles.filter(x => x.prefix === 'V').sort((a, b) => a.a[0] - b.a[0]);
   assert.deepEqual(slopeOf(p), { percent: 10, under: 0.4, range: 8 }); near(posts[0].length, 3.35); near(posts[8].length, 2.95); assert.ok(m.coherent); near(Math.max(...m.poles.map(x => x.b[2])), Math.max(...flat.poles.map(x => x.b[2])));
   p.terrain = slope(180); near(buildModel(p).poles.filter(x => x.prefix === 'V').sort((a, b) => a.a[0] - b.a[0])[0].length, 2.95);
   p.terrain = slope(90); const front = buildModel(p).poles.filter(x => x.prefix === 'V').sort((a, b) => a.a[1] - b.a[1]); near(front[0].length, 3.35); near(front[8].length, 2.95);
+  p.objects.push(obj('latrine', { id: 5, x: 30, y: 4, l: 1.4, h: 2 })); p.terrain = slope(0); assert.deepEqual(buildModel(p).warnings, [], 'feuillées plus haut sur la pente'); p.objects = [];
   p.terrain.relief = false; near(buildModel(p).wood, flat.wood); assert.deepEqual(parseProject(serializeProject(p)), p);
   assert.equal(normalizeProject({ terrain: { heights: [1, 'x'], relief: true, image: '../x', angle: 1e9 } }).terrain.relief, false);
   const image = 'data:image/jpeg;base64,AAAA'; assert.equal(parseImage(serializeProject(p, PILOTIS, new Date(), image)), image); assert.equal(parseImage('{"image":"javascript:1"}'), '');
   p.terrain.image = 'a'; assert.ok(levelPlans(buildModel(p), p, PILOTIS, image).at(-1).svg.includes(image));
 });
 
+test('terrain choisi sur la carte : coins → rectangle, contour, image et relief', () => {
+  const at = { lat: 50.4072, lng: 5.3978 }, k = 111320, pt = (x, y) => ({ lat: at.lat + y / k, lng: at.lng + x / (k * Math.cos(at.lat * Math.PI / 180)) }), area = areaOf([pt(-100, 60), pt(100, 60), pt(100, -60), pt(-100, -60)]);
+  assert.ok(Math.abs(area.w - 224) <= 2 && Math.abs(area.h - 144) <= 2, `${area.w} × ${area.h}`); assert.ok(Math.abs(surfaceOf(area.border) - 24000) < 150); assert.equal(areaText(24000), '2,40 ha'); assert.equal(area.tooBig, false); assert.ok(areaOf([pt(-400, 0), pt(400, 0), pt(0, 50)]).tooBig);
+  assert.ok(area.border[0][0] < -99 && area.border[0][1] < -59, 'premier coin au nord-ouest'); near(fromMercator(toMercator(at)).lat, at.lat);
+  for (const s of PILOTIS.terrain.images) { const u = imageUrl(s, at, 224, 144); assert.ok(!/[{}]/.test(u) && u.includes('1244') && u.includes('800'), u); const tile = tileUrl(s, { x: 33747, y: 22124, z: 16 }); assert.ok(!/[{}]|jpe?g/.test(tile) && /transparent=true/i.test(tile), tile); }
+  const p = fromTemplate('base'); p.terrain = { image: '', ...area.at, w: area.w, h: area.h, x: 0, y: 0, angle: 90, heights: null, coarse: false, relief: false, credit: '', border: area.border }; assert.deepEqual(parseProject(serializeProject(p)), p);
+  const b = borderOf(p); near(b[0][0], 4 - area.border[0][1]); assert.match(levelPlans(buildModel(p), p).at(-1).note, /2,\d\d ha/);
+});
+
+test('zones : nommées, tournées, gardées, sans aucune perche', () => {
+  const p = fromTemplate('base'), wood = buildModel(p).wood;
+  for (const z of PILOTIS.zones) p.zones.push({ id: nextId(p), ...zoneAt(z.id, 20, 10), name: zoneName(p, z.name) }); assert.equal(zoneName(p, 'Cuisine'), 'Cuisine 2');
+  p.zones[0].angle = 90; p.zones[0].w = 8; p.zones[0].name = 'Bisons <3'; const m = buildModel(p); assert.equal(m.wood, wood); assert.deepEqual(m.warnings, []); near(m.zones[0].x1 - m.zones[0].x0, 6); near(m.zones[0].y1 - m.zones[0].y0, 8);
+  assert.deepEqual(parseProject(serializeProject(p)), p); const plan = levelPlans(m, p).at(-1).svg; assert.ok(plan.includes('Bisons &lt;3') && !plan.includes('Bisons <3')); assert.ok(!/NaN|undefined/.test(plan));
+  const n = normalizeProject({ zones: [{ w: 1e9, color: 'x', name: 42 }, null] }).zones; assert.deepEqual([n.length, n[0].w, n[0].name], [1, 300, '42']);
+});
+
+test('feuillées : assise à 48 cm, tenue par quatre poteaux, bâches sur trois côtés', () => {
+  for (const dir of [0, 1, 2, 3]) for (const w of [1.2, 2, 4]) {
+    const p = freshProject(); p.objects.push(obj('latrine', { id: 1, x: 6, y: 6, dir, w, l: 1.4, h: 2 })); const m = buildModel(p); assert.ok(m.coherent, `${dir} ${w} ${m.warnings}`);
+    assert.equal(m.surfaces.filter(f => f.type === 'wall').length, 3); assert.equal(m.surfaces.filter(f => f.type === 'floor').length, 2); assert.ok(m.surfaces.filter(f => f.type === 'floor').every(f => f.z === PILOTIS.latrineSeat)); assert.ok(m.surfaces.every(f => surfaceName(f)));
+  }
+});
+
 test('terrain : chaque serveur de la config est autorisé par les deux pages', () => {
-  for (const page of ['index.html', 'pilotis-hors-ligne.html']) { const rule = readFileSync(new URL(`../${page}`, import.meta.url), 'utf8').match(/connect-src[^;]*/)[0]; for (const s of [...PILOTIS.terrain.images, ...PILOTIS.terrain.reliefs]) assert.ok(rule.includes(new URL(s.url.replace(/[{}]/g, '')).origin), `${page} ${s.url}`); }
+  for (const page of ['index.html', 'pilotis-hors-ligne.html']) { const rule = readFileSync(new URL(`../${page}`, import.meta.url), 'utf8').match(/connect-src[^;]*/)[0]; for (const s of [...PILOTIS.terrain.images, ...PILOTIS.terrain.reliefs, ...PILOTIS.terrain.places]) assert.ok(rule.includes(new URL(s.url.replace(/[{}]/g, '')).origin), `${page} ${s.url}`); }
 });
 
 test('camp autour : un fichier abîmé est nettoyé', () => {
   const p = normalizeProject({ vehicles: [{ type: 'car', x: 1, y: 1, l: 999, color: 'url(x)', dir: 9 }, { type: 'tank' }], surfaces: [{ ...tentAt(chapi, 5, 5, 0), posts: 1e9, masts: -4, model: '<b>' }] });
   assert.equal(p.vehicles.length, 1); assert.deepEqual([p.vehicles[0].l, p.vehicles[0].dir, p.vehicles[0].color], [15, 1, PILOTIS.vehicles[0].color]);
   assert.deepEqual([p.surfaces[0].posts, p.surfaces[0].masts, p.surfaces[0].model], [80, 1, '']); assert.deepEqual(normalizeProject({}).vehicles, []);
+});
+test('terrain : un village se trouve sans accents, avec son code postal, et le nom exact passe en premier', () => {
+  assert.equal(placeWhere('4560 Ocquier', 'NAME'), "UPPER(NAME) LIKE '%__Q___R%'");
+  assert.equal(placeWhere("x' OR 1=1 --", 'NAME'), "UPPER(NAME) LIKE '%X__R%'");
+  const list = ['Liège', 'Angleur', 'Saint-Liège', 'Liégeois'].map(name => ({ name }));
+  assert.deepEqual(rankPlaces('liege', list).map(p => p.name), ['Liège', 'Liégeois', 'Saint-Liège']);
+  assert.deepEqual(rankPlaces('Macon, Momignies', [{ name: 'Macon' }, { name: 'Maçonnerie' }]).map(p => p.name), ['Macon', 'Maçonnerie']);
 });
