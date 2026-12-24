@@ -11,7 +11,8 @@ const lines = (size, m) => Array.from({ length: cells(size, m) + 1 }, (_, i) => 
 
 // Endroits où il faut un poteau : [side, front, hauteur à atteindre].
 export function netPosts(o, m, d) {
-  return lines(o.l, m).flatMap(f => lines(o.w, m).map(s => [s, f, round(topAt(o, f) - 1.4 * d)]));
+  // Un toit appuyé sur la poutre du pilotis n'a pas besoin de poteaux de ce côté-là.
+  return lines(o.l, m).slice(o.rest === undefined ? 0 : 1).flatMap(f => lines(o.w, m).map(s => [s, f, round(topAt(o, f) - 1.4 * d)]));
 }
 // Pannes d'un poteau à l'autre, puis chevrons (ou transversales) posés dessus tous les mètres.
 export function netPoles(o, { diameter: d, module: m, spacing, overhang, max = Infinity }, foot, hasPost) {
@@ -19,14 +20,27 @@ export function netPoles(o, { diameter: d, module: m, spacing, overhang, max = I
   for (const [s, f, z] of netPosts(o, m, d)) if (!hasPost(s, f)) out.push([[s, f, foot], [s, f, z]]);
   const beams = splitRun(cols, overhang, overhang, overhang, max, 2), spare = overhang + (beams.length > 1 ? d : 0);
   // Chaque panne passe à côté des poteaux ; deux pannes bout à bout passent chacune d'un côté.
-  rows.forEach((f, i) => beams.forEach((b, n) => { const at = f + (i === last ? -d : d) * (n % 2 ? -1 : 1), z = topAt(o, at) - (0.5 + 1) * d * lean; out.push([[b.from, at, z], [b.to, at, z]]); }));
-  const roof = o.type === 'pitch', count = Math.max(1, cells(o.w, m) * Math.max(1, Math.round(m / spacing)));
-  const rafters = splitRun(rows, spare + (roof ? 0.05 : 0), spare + (roof ? 0.2 : 0), overhang + d, max / lean);
+  rows.forEach((f, i) => (i === 0 && o.rest !== undefined ? [] : beams).forEach((b, n) => { const at = f + (i === last ? -d : d) * (n % 2 ? -1 : 1), z = topAt(o, at) - (0.5 + 1) * d * lean; out.push([[b.from, at, z], [b.to, at, z]]); }));
+  const roof = o.type === 'pitch', count = cells(o.w, m) * (roof ? Math.max(1, Math.round(m / spacing)) : 1); // coin coussins : un seul tissage par case, sans séparation
+  const rafters = splitRun(rows, o.rest === undefined ? spare + (roof ? 0.05 : 0) : -o.l / 2 - o.rest + 0.07, spare + (roof ? 0.2 : 0), overhang + d, max / lean);
   for (let k = 0; k <= count; k++) {
     const s = -o.w / 2 + k * o.w / count, post = cols.some(c => Math.abs(c - s) < 0.05);
     rafters.forEach((r, n) => { const odd = n % 2, x = s + (k === 0 ? 1 + odd : k === count ? -1 - odd : post ? (odd ? -1 : 1) : odd) * d; out.push([[x, r.from, topAt(o, r.from) - 0.5 * d * lean], [x, r.to, topAt(o, r.to) - 0.5 * d * lean]]); });
   }
   return out;
+}
+// Toit collé au pilotis : si une poutre passe déjà le long de son côté haut, il s'appuie dessus au lieu d'en ajouter une.
+export function leanOn(o, project, beams, local) {
+  if (o.type !== 'pitch') return o;
+  const { module: m, diameter: d } = project.settings, lean = Math.hypot(1, drop(o) / o.l), slope = drop(o) / o.l, high = o.z + o.h;
+  const covered = (x, y) => project.squares.some(q => q.z > high - 0.6 && x > q.i * m && x < (q.i + 1) * m && y > q.j * m && y < (q.j + 1) * m) || project.surfaces.some(f => (f.type === 'floor' || f.type === 'weave') && f.z > high - 0.6 && x > f.x0 && x < f.x1 && y > f.y0 && y < f.y1);
+  for (let i = 0; i < cells(o.w, m); i++) { const [x, y] = local.out(-o.w / 2 + (i + 0.5) * m, -o.l / 2 + m / 2); if (covered(x, y)) return o; }
+  const near = beams.map(p => [local.into(p.a), local.into(p.b)]).filter(([a, b]) => Math.abs(a[1] - b[1]) < 0.03 && Math.abs(a[2] - b[2]) < 0.03 && Math.abs(a[1] + o.l / 2) < 0.16 && Math.abs(a[2] - (o.h - 1.5 * d)) < 0.35);
+  if (!near.length) return o;
+  const at = near[0][0], spots = lines(o.w, m).map((s, i, l) => s + (i === 0 ? d : i === l.length - 1 ? -d : 0)), same = near.filter(([a]) => Math.abs(a[2] - at[2]) < 0.03);
+  if (!spots.every(s => same.some(([a, b]) => Math.min(a[0], b[0]) < s - 0.04 && Math.max(a[0], b[0]) > s + 0.04))) return o;
+  const front = Math.max(...same.map(([a]) => a[1]));
+  return { ...o, rest: front, h: round(at[2] + 1.5 * d * lean + slope * (front + o.l / 2)) };
 }
 // Centre qui fait tomber les bords sur la grille, en gardant le coin arrière gauche au plus près.
 export function onGrid(o, m) {
@@ -39,13 +53,13 @@ export function resizeNet(o, key, count, m) {
   o[key] = round(count * m); if (o.type === 'pitch' && key === 'l') o.fall = round(slope * o.l, 2);
   const [, , w, l] = corner(); o.x = round(x + w / 2); o.y = round(y + l / 2);
 }
-// Où se pose un toit ou un coin coussins visé à l'étage `work` : juste sous la terrasse s'il y en a une, sinon à cette hauteur ; à mi-étage pour les coussins.
+// Où se pose un toit ou un coin coussins visé à l'étage `work` : juste sous la terrasse s'il y en a une, sinon à cette hauteur ; au-dessus du plancher du dessous pour les coussins.
 export function netAt(project, type, point, work, below, { cols, rows, dir, slope }, cfg) {
   const { module: m, diameter: d } = project.settings, o = { type, x: point[0], y: point[1], dir, z: 0, h: work, w: cols * m, l: rows * m };
   const odd = (n, v) => (n % 2 ? (Math.floor(v / m) + 0.5) * m : Math.round(v / m) * m), [nx, ny] = dir % 2 ? [rows, cols] : [cols, rows]; o.x = odd(nx, o.x); o.y = odd(ny, o.y);
   const deck = z => project.squares.some(q => Math.abs(q.z - z) < 0.011 && inside(o, (q.i + 0.5) * m, (q.j + 0.5) * m)) || project.surfaces.some(f => (f.type === 'floor' || f.type === 'weave') && Math.abs(f.z - z) < 0.011 && inside(o, (f.x0 + f.x1) / 2, (f.y0 + f.y1) / 2));
   o.z = below > 0.01 && deck(below) ? below : 0;
-  if (type === 'nook') { o.h = round((work - below) / 2 + below - o.z, 2); return o; }
+  if (type === 'nook') { o.h = round(cfg.prefabs.nook.h + below - o.z, 2); return o; }
   const steep = slope / 100; o.under = work > 0.01 && deck(work);
   const top = o.under ? work - 2 * d - 0.05 - steep * (2 * d + 0.1) : work || cfg.prefabs.pitch.h;
   o.h = round(top - o.z, 2); o.fall = round(Math.min(steep * o.l, Math.max(0.05, o.h - 0.4)), 2); delete o.under;

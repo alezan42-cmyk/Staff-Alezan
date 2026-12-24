@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PILOTIS } from '../src/config/pilotis.config.js';
-import { closest, nextId, parseImage, freshProject, fromTemplate, buildModel, serializeProject, parseProject, normalizeProject, toggleSquare, setPoleEnds, removePole, splitRun, surfaceSize, surfaceQuads, directionOf, stretched, moveFloor, removeFloor, copyFloor, nextFloor, bedAt, toggleBed, fillBeds, addTerrace, tentAt, turnTent, ladderAt, guyText, turnSquare, turnFloor, tentTurn, setTentTurn } from '../src/lib/pilotis.js';
+import { clashOf, closest, nextId, parseImage, freshProject, fromTemplate, buildModel, serializeProject, parseProject, normalizeProject, toggleSquare, setPoleEnds, removePole, splitRun, surfaceSize, surfaceQuads, directionOf, stretched, moveFloor, removeFloor, copyFloor, nextFloor, bedAt, toggleBed, fillBeds, addTerrace, tentAt, turnTent, ladderAt, guyText, turnSquare, turnFloor, tentTurn, setTentTurn } from '../src/lib/pilotis.js';
 import { optimizeCuts, orderOptions } from '../src/lib/pilotis-cuts.js';
 import { pilotisPrintHtml, pilotisSheets, cutGroups, whereOf, surfaceName } from '../src/lib/pilotis-export.js';
 import { bigTentFrame, bigTentGuys, bigTentQuads, frameText, roofAt, vehicleAt } from '../src/lib/pilotis-camp.js';
 import { mergeModel } from '../src/lib/pilotis-merge.js';
-import { addRails, drawn, mergeUprights, pitchOf } from '../src/lib/pilotis-joints.js';
+import { addRails, crossingPairs, drawn, mergeUprights, pitchOf } from '../src/lib/pilotis-joints.js';
 import { netAt, onGrid, resizeNet } from '../src/lib/pilotis-roofs.js';
 import { zoneAt, zoneName } from '../src/lib/pilotis-zones.js';
 import { gridCenter, usedCells, gridRoom, growTo, keepCamp, resizeGrid, slideCamp, trimGrid, turnTerrain } from '../src/lib/pilotis-grid.js';
@@ -131,7 +131,7 @@ test('nœuds : échelle comptée, perche en l’air signalée', () => {
 
 test('préfabriqués : au sol, sur un plancher et dans les quatre sens, chaque perche est attachée', () => {
   for (const type of Object.keys(PILOTIS.prefabs)) for (const dir of [0, 1, 2, 3]) for (const up of [false, true]) {
-    const p = fromTemplate('base'), edge = ['rail', 'brace', 'bunk', 'dish'].includes(type), at = edge ? (dir % 2 ? { x: 4, y: 3 } : { x: 3, y: 4 }) : { x: 4, y: up ? 4 : 12 };
+    const p = fromTemplate('base'), edge = ['rail', 'brace', 'bunk', 'dish'].includes(type), at = edge ? (dir % 2 ? { x: 4, y: 3 } : { x: 3, y: 4 }) : type === 'nook' ? { x: 3, y: up ? 3 : 13 } : { x: 4, y: up ? 4 : 12 };
     if (type === 'brace' && up) copyFloor(p, 2.2, 4.4);
     p.objects.push(obj(type, { ...at, dir, z: up ? 2.2 : 0 }));
     const m = buildModel(p), ties = tiesOf(m), own = m.poles.filter(x => x.objectId === 1);
@@ -580,7 +580,29 @@ test('toit en pente : nombre de cases au choix, avec ses propres poteaux là où
 });
 test('coin coussins : un tissage à mi-étage, accroché aux poteaux, même dessinés à la main', () => {
   const p = fromTemplate('base'); net(p, 'nook', [3, 3], 2.2, 0, { cols: 1, rows: 1 }); net(p, 'nook', [5, 3], 2.2, 0, { cols: 1, rows: 1 }); const m = buildModel(p);
-  assert.equal(m.totals.V, 9); assert.deepEqual(crossed(m), []); assert.ok(m.coherent); assert.equal(m.beds, 0); const w = m.surfaces.filter(f => f.object === 'nook'); assert.deepEqual([w.length, w[0].z, w[0].area], [2, 1.1, 4]);
-  const h = byHand(); net(h, 'nook', [3, 5], 4.4, 2.2, { cols: 1, rows: 1 }); const n = buildModel(h); assert.equal(n.totals.V, 9); assert.ok(n.coherent); assert.equal(n.surfaces.find(f => f.object === 'nook').z, 3.3);
+  assert.equal(m.totals.V, 9); assert.deepEqual(crossed(m), []); assert.ok(m.coherent); assert.equal(m.beds, 0); const w = m.surfaces.filter(f => f.object === 'nook'); assert.deepEqual([w.length, w[0].z, w[0].area], [2, 0.75, 4]);
+  const h = byHand(); net(h, 'nook', [3, 5], 4.4, 2.2, { cols: 1, rows: 1 }); const n = buildModel(h); assert.equal(n.totals.V, 9); assert.ok(n.coherent); assert.equal(n.surfaces.find(f => f.object === 'nook').z, 2.95);
 });
 test('garde-corps : aux coins d’une terrasse, les mains courantes ne se traversent pas', () => { const p = freshProject(); addTerrace(p, 1, 1, 2.2); assert.deepEqual(crossed(buildModel(p)), []); });
+
+const plain = (type, x, y, dir = 0, z = 0, more = {}) => { const d = PILOTIS.prefabs[type]; return { type, x, y, dir, z, h: d.h || 2.2, w: d.w, l: d.l, ...more }; }, sits = m => { assert.deepEqual(crossingPairs(m.poles, 0.1).map(([p, q]) => `${p.label}×${q.label}`), []); assert.ok(m.coherent, m.warnings.join(' ')); };
+const site = (...objects) => { const p = fromTemplate('base'); p.stock = [{ length: 8, qty: null }]; for (const o of objects) { if (o.net) net(p, ...o.net); else p.objects.push({ id: nextId(p), ...o }); } return p; };
+test('coin coussins : un cadre de quatre perches et un seul tissage, à 75 cm', () => { const m = buildModel(site({ net: ['nook', [3, 3], 2.2, 0, { cols: 1, rows: 1 }] })), own = m.poles.filter(p => p.object); sits(m); assert.equal(own.length, 4); assert.ok(own.every(p => p.length === 2.2)); });
+test('table dans un carré : deux traverses et deux bancs entre les poteaux, aucun pied ; ailleurs, avec des pieds', () => {
+  for (const dir of [0, 1]) { const m = buildModel(site(plain('table', 5, 5, dir))), own = m.poles.filter(p => p.object); sits(m); assert.equal(own.length, 4); assert.ok(own.every(p => p.length === 2.2 && p.direction !== 'vertical')); assert.equal(m.surfaces.find(f => f.object === 'table').z, 0.8); }
+  const bench = buildModel(site(plain('bench', 3, 2))).poles.filter(p => p.object); assert.equal(bench.length, 1);
+  assert.ok(buildModel(site(plain('table', 4, 12))).poles.filter(p => p.object).length > 10); const crossedCell = buildModel(site(plain('brace', 3, 2, 2), plain('table', 3, 3))); sits(crossedCell); assert.ok(crossedCell.poles.some(p => p.object === 'table' && p.direction === 'vertical'));
+});
+test('toit collé au pilotis : il s’appuie sur la poutre du bord, de chaque côté', () => {
+  for (const [at, dir] of [[[3, 7], 0], [[5, 1], 2], [[7, 3], 1], [[1, 5], 3]]) { const m = buildModel(site({ net: ['pitch', at, 2.2, 0, { cols: 1, rows: 1, dir }] })), own = m.poles.filter(p => p.object); sits(m); assert.equal(own.length, 2 + 1 + 3, `sens ${dir}`); assert.equal(m.totals.V, 11); }
+});
+test('exemple du 24 décembre : deux toits, une table et un coin coussins, sans chevauchement et avec moins de bois', () => {
+  const p = site({ net: ['pitch', [5, 7], 2.2, 0, { cols: 1, rows: 1, dir: 0 }] }, { net: ['pitch', [5, 1], 2.2, 0, { cols: 1, rows: 1, dir: 2 }] }, plain('table', 5, 5), { net: ['nook', [5, 1], 2.2, 0, { cols: 1, rows: 1 }] }); p.surfaces.push({ id: 50, ...tentAt(PILOTIS.tents[0], 4, 4, 2.2) });
+  const m = buildModel(p); sits(m); assert.equal(m.totals.V, 13); assert.ok(m.wood < 123, String(m.wood)); // 143 m et 23 poteaux avant
+});
+test('objets voisins : aucune paire plausible ne se traverse, et ce qui ne rentre pas est refusé', () => {
+  const spots = [...[[3, 3], [5, 3], [5, 5], [5, 1]].map(at => ({ net: ['nook', at, 2.2, 0, { cols: 1, rows: 1 }] })), ...[[[3, 7], 0], [[5, 7], 0], [[5, 1], 2], [[7, 3], 1], [[1, 3], 3]].map(([at, dir]) => ({ net: ['pitch', at, 2.2, 0, { cols: 1, rows: 1, dir }] })), { net: ['pitch', [4, 4], 2.2, 0, {}] }, plain('table', 3, 3), plain('table', 5, 3, 1), plain('bench', 3, 2), plain('rail', 3, 2, 2, 2.2), plain('rail', 2, 3, 3, 2.2), plain('dish', 5, 2, 2), plain('shelf', 3.6, 3), plain('gate', 4, 8)];
+  for (let i = 0; i < spots.length; i++) for (let j = i + 1; j < spots.length; j++) sits(buildModel(site(spots[i], spots[j])));
+  const p = site({ net: ['pitch', [4, 4], 2.2, 0, {}] }); assert.match(clashOf(p, netAt(p, 'pitch', [3, 3], 2.2, 0, { cols: 1, rows: 1, dir: 1, slope: 15 }, PILOTIS)), /Pas la place/); assert.equal(clashOf(p, plain('table', 5, 5)), null);
+  assert.match(clashOf(site(plain('table', 3, 3)), plain('table', 3, 3)), /déjà une table/); assert.equal(clashOf(site(plain('rail', 3, 2, 2, 2.2)), plain('rail', 5, 2, 2, 2.2)), null);
+});

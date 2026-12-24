@@ -7,11 +7,12 @@ import { esc } from '../lib/escape-html.js';
 import { cleanFilePart, downloadText } from '../lib/files.js';
 import { downloadXlsx } from '../lib/xlsx-writer.js';
 import { printCamp } from '../lib/camp-export.js';
-import { buildModel, freshProject, fromTemplate, normalizeProject, parseProject, parseImage, serializeProject, toggleSquare, setPoleEnds, removePole, stretched, distance, nextId, metres, previewObject, ladderAt, guyText, tentGuys, floorBelow, moveFloor, removeFloor, copyFloor, addFloor, nextFloor, bedAt, turnSquare, turnFloor, tentTurn, setTentTurn, toggleBed, fillBeds, addTerrace, tentAt, OBJECT_NAMES } from '../lib/pilotis.js';
+import { buildModel, freshProject, fromTemplate, normalizeProject, parseProject, parseImage, serializeProject, toggleSquare, setPoleEnds, removePole, stretched, distance, nextId, metres, previewObject, ladderAt, guyText, tentGuys, postsFor, clashOf, floorBelow, moveFloor, removeFloor, copyFloor, addFloor, nextFloor, bedAt, turnSquare, turnFloor, tentTurn, setTentTurn, toggleBed, fillBeds, addTerrace, tentAt, OBJECT_NAMES } from '../lib/pilotis.js';
 import { frameText, isBig, vehicleAt, vehicleBox, vehicleName, vehicleShape } from '../lib/pilotis-camp.js';
 import { mergeModel, modelSize } from '../lib/pilotis-merge.js';
 import { SIDES, gridCenter, gridRoom, growTo, hasCamp, keepCamp, nearGrid, resizeGrid, slideCamp, trimGrid, turnTerrain, usedCells } from '../lib/pilotis-grid.js';
 import { addRails, drawn, isUpright, pitchOf, mergeUprights } from '../lib/pilotis-joints.js';
+import { snapSeat } from '../lib/pilotis-prefabs.js';
 import { NETS, netAt, onGrid, resizeNet } from '../lib/pilotis-roofs.js';
 import { zoneAt, zoneName } from '../lib/pilotis-zones.js';
 import { areaText, borderOf, groundOf, parseCoordinates, slopeOf, surfaceOf, terrainCenter } from '../lib/pilotis-terrain.js';
@@ -50,8 +51,10 @@ const HELP = {
   latrine: 'Clique au centre. Le trou est sous les deux planches, l’entrée du côté ouvert.',
   shift: 'Clique à la nouvelle place.', anchor: 'Clique sur le terrain, là où doit se trouver le pilotis. Zones, feuillées, grandes tentes et véhicules restent en place.',
   model: 'Clique à l’endroit où poser une copie de ce modèle. Ses perches s’ajoutent aux tiennes.',
-  nook: 'Clique dans une case : un tissage de deux lits de large se pose à mi-étage, accroché aux poteaux.',
+  nook: 'Clique dans une case : un seul tissage de 2 × 2 m, à 75 cm de haut, accroché aux poteaux.',
   pitch: 'Choisis le nombre de cases, puis clique au milieu. Sous une terrasse, le toit se glisse juste en dessous de l’étage choisi ; ailleurs, son côté haut est à cette hauteur.',
+  table: 'Clique dans un carré : la table repose sur deux traverses entre les poteaux, et les bancs sont deux perches sur les bords. Ailleurs, elle a ses propres pieds.',
+  bench: 'Clique près du bord d’un carré : le banc est une perche entre les deux poteaux. Ailleurs, il a ses propres pieds.',
   landing: 'Clique au centre du palier : il se pose à mi-hauteur de l’étage choisi.',
   roof: 'Clique sur deux coins opposés.', slope: 'Clique sur deux coins opposés. Au-dessus de perches en pente, la bâche prend leur pente.', wall: 'Clique au début, puis à la fin du mur.', floor: 'Clique sur deux coins opposés.'
 };
@@ -358,7 +361,7 @@ export function mountPilotis(root) {
     if (NETS.includes(tool)) { const o = netAt(project, tool, point, work, floorBelow(project, work), { ...nets[tool], dir: tool === 'pitch' ? turn() % 4 : 0 }, CFG); return placed(o, [o.x, o.y, z]); }
     if (PREFABS.includes(tool)) {
       const d = CFG.prefabs[tool], base = z, h = tool === 'landing' ? r2((work - z) / 2) : d.h;
-      return placed({ type: tool, x: p[0], y: p[1], dir: turn(), z: base, h, w: d.w, l: d.l }, p);
+      const o = snapSeat({ type: tool, x: p[0], y: p[1], dir: turn(), z: base, h, w: d.w, l: d.l }, postsFor(project), m); return placed(o, [o.x, o.y, z]);
     }
     if (!first) return { point: p };
     const [x0, x1] = [first[0], p[0]], [y0, y1] = [first[1], p[1]], wall = tool === 'wall';
@@ -386,6 +389,7 @@ export function mountPilotis(root) {
       if (problem) say(problem); else { follow(by); tool = 'select'; panel(); scene(); } return; }
     if (shape.bed) { change(p => toggleBed(p, shape.bed)); return; }
     if (!shape.add) { if (!first) first = shape.point; panel(); return; }
+    if (shape.add === 'object') { const why = clashOf(project, shape.object); if (why) { say(why); return; } }
     let key2;
     change(p => {
       const id = nextId(p);
@@ -581,7 +585,7 @@ export function mountPilotis(root) {
     try { if (file.size > 5e6) throw new Error('Ce fichier est trop gros pour un projet de pilotis.'); const text = await file.text(), next = parseProject(text), image = keepImage(parseImage(text)); if (next.terrain) next.terrain.image = image; if (isEmpty(project)) { replace(next); tab = 'build'; panel(); scene(); viewer?.look('iso'); } else openModel(next); say(`« ${project.name || file.name} » est ouvert.`); } catch (error) { say(error.message); }
   }
   const onKey = e => {
-    if (e.target.matches?.('input,select,textarea') || document.querySelector('.modal-backdrop')) return;
+    if (e.target.matches?.('input:not([type=checkbox],[type=range]),select,textarea') || document.querySelector('.modal-backdrop')) return;
     const key = e.key.toLowerCase(), command = e.ctrlKey || e.metaKey;
     if (command && key === 'z') { e.preventDefault(); if (e.shiftKey) travel(redo, undo); else travel(undo, redo); return; }
     if (command && key === 'y') { e.preventDefault(); travel(redo, undo); return; }
