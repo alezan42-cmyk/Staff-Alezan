@@ -10,7 +10,7 @@ import { printCamp } from '../lib/camp-export.js';
 import { buildModel, freshProject, fromTemplate, normalizeProject, parseProject, parseImage, serializeProject, toggleSquare, setPoleEnds, removePole, stretched, distance, nextId, metres, previewObject, ladderAt, guyText, floorBelow, moveFloor, removeFloor, copyFloor, addFloor, nextFloor, bedAt, turnSquare, turnFloor, tentTurn, setTentTurn, toggleBed, fillBeds, addTerrace, tentAt, OBJECT_NAMES } from '../lib/pilotis.js';
 import { frameText, isBig, vehicleAt, vehicleBox, vehicleName, vehicleShape } from '../lib/pilotis-camp.js';
 import { mergeModel, modelSize } from '../lib/pilotis-merge.js';
-import { SIDES, gridCenter, gridRoom, growTo, hasCamp, keepCamp, nearGrid, resizeGrid, slideCamp, trimGrid, turnTerrain } from '../lib/pilotis-grid.js';
+import { SIDES, gridCenter, gridRoom, growTo, hasCamp, keepCamp, nearGrid, resizeGrid, slideCamp, trimGrid, turnTerrain, usedCells } from '../lib/pilotis-grid.js';
 import { zoneAt, zoneName } from '../lib/pilotis-zones.js';
 import { areaText, borderOf, groundOf, parseCoordinates, slopeOf, surfaceOf, terrainCenter } from '../lib/pilotis-terrain.js';
 import { downloadTerrain, forgetImages, imageOf, keepImage, readPicture, restoreImage } from './pilotis-terrain.js';
@@ -75,7 +75,7 @@ export function renderPilotis({ offline = false } = {}) {
   ${TABS.map(([id]) => (id === 'build' ? `<div role="tabpanel" id="pil-panel-build" aria-labelledby="pil-tab-build" class="pil-build">
     <div class="pil-tools" role="toolbar" aria-label="Outils"><button type="button" data-tool="select">Choisir</button><button type="button" data-tool="grid">Agrandir ou déplacer la grille</button>${TOOL_GROUPS.map(([group, tools], i) => `<details name="pil-tools"${group === 'Structure' ? ' open' : ''}><summary>${group}</summary>${tools.map(([t, name]) => `<button type="button" data-tool="${t}">${esc(name)}</button>`).join('')}</details>`).join('')}<details name="pil-tools" data-p="others" hidden></details></div>
     <div class="pil-stage"><div class="pil-canvas" data-p="canvas" tabindex="0" aria-label="Vue 3D du pilotis"><p class="pil-loading">Chargement de la 3D…</p></div>
-      <div class="pil-views">${[['iso', '3D'], ['top', 'Dessus'], ['front', 'Face'], ['side', 'Côté'], ['back', 'Arrière'], ['land', 'Terrain']].map(([v, name]) => `<button type="button" data-look="${v}"${v === 'land' ? ' hidden' : ''}>${name}</button>`).join('')}</div><div class="pil-views pil-render" role="group" aria-label="Rendu"><button type="button" data-render="plain" aria-pressed="true">Schéma</button><button type="button" data-render="real" aria-pressed="false">Réaliste</button></div></div>
+      <div class="pil-views">${[['iso', '3D'], ['top', 'Dessus'], ['front', 'Face'], ['side', 'Côté'], ['back', 'Arrière'], ['land', 'Terrain']].map(([v, name]) => `<button type="button" data-look="${v}"${v === 'land' ? ' hidden' : ''}>${name}</button>`).join('')}</div><div class="pil-views pil-render" role="group" aria-label="Rendu"><button type="button" data-render="plain" aria-pressed="true">Schéma</button><button type="button" data-render="real" aria-pressed="false">Réaliste</button><button type="button" data-do="panels" class="pil-only-full" aria-pressed="true">Panneaux</button><button type="button" data-do="full" aria-pressed="false">Plein écran</button></div></div>
     <aside class="pil-side"><p class="pil-help" data-p="help" aria-live="polite"></p><div data-p="options"></div><div data-p="selection"></div><details class="pil-land" data-p="landbox" open><summary>Terrain : photo aérienne et relief</summary><div data-p="land"></div><input type="file" data-p="picture" accept="image/jpeg,image/png,image/webp" hidden></details></aside></div>` : `<div role="tabpanel" id="pil-panel-${id}" aria-labelledby="pil-tab-${id}" data-panel="${id}" hidden></div>`)).join('')}
   <div class="notice" data-p="notice" role="status" aria-live="polite"></div></section>`;
 }
@@ -225,7 +225,7 @@ export function mountPilotis(root) {
     const m = project.settings.module, step = (side, n, off) => `<button type="button" data-grid-step="${side},${n}" aria-label="${SIDES[side]} : ${n > 0 ? 'ajouter' : 'enlever'} une case"${off ? ' disabled' : ''}>${n > 0 ? '+' : '−'}</button>`;
     return `<div class="pil-floors pil-grid"><strong>Grille de ${project.cols} × ${project.rows} cases (${metres(project.cols * m, 0)} × ${metres(project.rows * m, 0)})</strong>
       <div class="pil-sides">${Object.keys(SIDES).map(side => { const room = gridRoom(project, side); return `<span>${SIDES[side]}</span>${step(side, -1, !room.less)}${step(side, 1, !room.more)}`; }).join('')}</div>
-      <div class="pil-actions">${project.squares.length ? '<button class="button secondary small" type="button" data-do="grid-trim">Ajuster au pilotis</button>' : ''}${project.terrain ? '<button class="button secondary small" type="button" data-do="land-anchor">Placer d’un clic sur le terrain</button>' : ''}<button class="button small" type="button" data-tool="select">Terminé</button></div></div>`;
+      <div class="pil-actions">${usedCells(project) ? '<button class="button secondary small" type="button" data-do="grid-trim">Ajuster au pilotis</button>' : ''}${project.terrain ? '<button class="button secondary small" type="button" data-do="land-anchor">Placer d’un clic sur le terrain</button>' : ''}<button class="button small" type="button" data-tool="select">Terminé</button></div></div>`;
   }
   const move = '<div class="pil-move" role="group" aria-label="Déplacer"><button type="button" data-move="-1,0,0">← Gauche</button><button type="button" data-move="1,0,0">Droite →</button><button type="button" data-move="0,-1,0">Arrière</button><button type="button" data-move="0,1,0">Avant</button><button type="button" data-move="0,0,1">Monter</button><button type="button" data-move="0,0,-1">Descendre</button></div>';
   const shiftButton = '<button class="button secondary small" type="button" data-do="shift">Déplacer d’un clic</button>';
@@ -279,7 +279,7 @@ export function mountPilotis(root) {
         <div class="pil-groups">${cutGroups(c).map(g => `<div class="pil-bar"><b>${g.count} ×<small>${metres(g.stock)}</small></b><div>${groupBar(g, longest)}<small>${groupNames(g)}</small></div></div>`).join('')}</div>
         <h3>Que commander ?</h3><p class="pil-help">Pour ce plan, si toutes les perches avaient la même longueur.</p><div class="table-wrap"><table class="pil-table"><thead><tr><th>Longueur</th><th>Nombre</th><th>Bois commandé</th><th>Chutes</th><th></th></tr></thead><tbody>${options.map(o => `<tr><td>${metres(o.length, 0)}</td><td>${o.tooLong.length ? '—' : o.count}</td><td>${o.tooLong.length ? '—' : metres(o.total, 0)}</td><td>${o.tooLong.length ? '—' : metres(o.offcuts, 1)}</td><td>${o.tooLong.length ? `trop court pour ${o.tooLong.length} perche${o.tooLong.length > 1 ? 's' : ''}` : ''}</td></tr>`).join('')}</tbody></table></div></div></div>`;
     },
-    settings: () => `<div class="pil-settings"><h3>Structure</h3><div class="pil-fields">${SETTINGS.map(([k, name, step]) => field(name, `data-set="${k}"`, project.settings[k], step)).join('')}</div><label class="pil-wide">Perches horizontales<select class="field" data-set="span"><option value="pair"${project.settings.span === 'pair' ? ' selected' : ''}>Une perche pour deux carrés (${metres(2 * project.settings.module + 2 * project.settings.overhang)})</option><option value="square"${project.settings.span === 'square' ? ' selected' : ''}>Une perche par carré (${metres(project.settings.module + 2 * project.settings.overhang)})</option><option value="long"${project.settings.span === 'long' ? ' selected' : ''}>Les plus longues possible</option></select></label><label class="pil-check"><input type="checkbox" data-set="splice"${project.settings.splice ? ' checked' : ''}> Accepter des poteaux en deux morceaux si mes perches sont trop courtes</label><h3>Grille</h3><p class="pil-help">Réduire la grille n’efface rien : elle s’arrête aux carrés construits.</p><div class="pil-fields">${field('Cases en largeur', 'data-grid="cols" min="1" max="${CFG.maxGrid}"', project.cols, 1)}${field('Cases en profondeur', 'data-grid="rows" min="1" max="${CFG.maxGrid}"', project.rows, 1)}</div>
+    settings: () => `<div class="pil-settings"><h3>Structure</h3><div class="pil-fields">${SETTINGS.map(([k, name, step]) => field(name, `data-set="${k}"`, project.settings[k], step)).join('')}</div><label class="pil-wide">Perches horizontales<select class="field" data-set="span"><option value="pair"${project.settings.span === 'pair' ? ' selected' : ''}>Une perche pour deux carrés, ou trois en fin de file (${metres(2 * project.settings.module + 2 * project.settings.overhang)})</option><option value="square"${project.settings.span === 'square' ? ' selected' : ''}>Une perche par carré (${metres(project.settings.module + 2 * project.settings.overhang)})</option><option value="long"${project.settings.span === 'long' ? ' selected' : ''}>Les plus longues possible</option></select></label><label class="pil-check"><input type="checkbox" data-set="splice"${project.settings.splice ? ' checked' : ''}> Accepter des poteaux en deux morceaux si mes perches sont trop courtes</label><h3>Grille</h3><p class="pil-help">Réduire la grille n’efface rien : elle s’arrête à ce qui est construit.</p><div class="pil-fields">${field('Cases en largeur', 'data-grid="cols" min="1" max="${CFG.maxGrid}"', project.cols, 1)}${field('Cases en profondeur', 'data-grid="rows" min="1" max="${CFG.maxGrid}"', project.rows, 1)}</div>
       <h3>Remarques pour le dossier</h3><textarea class="field" rows="4" maxlength="2000" data-notes>${esc(project.notes)}</textarea><h3>Repartir d’un modèle</h3><p class="pil-help">Remplace le pilotis en cours, et garde le terrain, les zones et les véhicules. « Annuler » permet de revenir en arrière.</p><div class="pil-actions">${CFG.templates.map(t => `<button class="button secondary small" type="button" data-template="${t.id}">${esc(t.name)}</button>`).join('')}<button class="button secondary small" type="button" data-template="">Tout effacer</button></div></div>`
   };
 
@@ -379,7 +379,7 @@ export function mountPilotis(root) {
       viewer.setGhost({ outline: { x0: x, y0: y, x1: w + x, y1: l + y, step: m }, surfaces: project.squares.map(s => cellAt(s.i, s.j, 0.15)).map(f => ({ ...f, x0: f.x0 + x, x1: f.x1 + x, y0: f.y0 + y, y1: f.y1 + y })) }); return;
     }
     const wish = Math.round({ left: -dx, right: dx, back: -dy, front: dy }[id] / m), room = gridRoom(project, id), n = Math.max(-room.less, Math.min(room.more, wish)), pick = side => (id === side ? n * m : 0);
-    if (done) { viewer.setGhost(null); if (n) resize(id, n); if (wish < n) say(project.squares.length ? 'La grille s’arrête aux carrés construits.' : 'Il faut garder au moins une case.'); return; }
+    if (done) { viewer.setGhost(null); if (n) resize(id, n); if (wish < n) say(usedCells(project) ? 'La grille s’arrête à ce qui est construit.' : 'Il faut garder au moins une case.'); return; }
     const cols = project.cols + (id === 'left' || id === 'right' ? n : 0), rows = project.rows + (id === 'back' || id === 'front' ? n : 0);
     viewer.setGhost({ outline: { x0: -pick('left'), y0: -pick('back'), x1: w + pick('right'), y1: l + pick('front'), step: m, text: `${cols} × ${rows} cases` } });
   }
@@ -438,7 +438,21 @@ export function mountPilotis(root) {
     }
     printCamp(pilotisPrintHtml({ project, model, cuts: getCuts(), shots, staffName: config.staffName, terrainImage: imageOf(project.terrain?.image) }));
   }
+  // ── Plein écran ──
+  // La page passe en plein écran si l'appareil le permet (pas sur iPhone) ; l'outil occupe de toute façon toute la fenêtre.
+  let full = false, panels = true;
+  function paintFull() {
+    section.classList.toggle('pil-full', full); section.classList.toggle('pil-bare', full && !panels); document.body.classList.toggle('pil-locked', full);
+    const b = section.querySelector('[data-do="full"]'); b.textContent = full ? 'Quitter le plein écran' : 'Plein écran'; b.setAttribute('aria-pressed', String(full)); section.querySelector('[data-do="panels"]').setAttribute('aria-pressed', String(panels));
+  }
+  function setFull(on) {
+    if (on === full) return; full = on; if (on) panels = window.innerWidth > 760; paintFull();
+    if (on) document.documentElement.requestFullscreen?.()?.catch(() => { /* refusé : l'outil remplit quand même la fenêtre */ }); else if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  }
+  const onFull = () => { if (!document.fullscreenElement && full) setFull(false); };
+  document.addEventListener('fullscreenchange', onFull);
   const ACTIONS = {
+    full: () => setFull(!full), panels: () => { panels = !panels; paintFull(); },
     undo: () => travel(undo, redo), redo: () => travel(redo, undo), open: () => q('file').click(), pdf: exportPdf, remove: removeSelected,
     save: () => { downloadText(serializeProject(project, CFG, new Date(), imageOf(project.terrain?.image)), fileName('json'), 'application/json'); say('Projet téléchargé. Garde ce fichier dans le Drive : « Ouvrir un projet » le recharge n’importe quelle année.'); },
     xlsx: () => { if (model.poles.length) downloadXlsx(pilotisSheets({ project, model, cuts: getCuts(), staffName: config.staffName }), fileName('xlsx'), { creator: config.staffName }); else say('Construis d’abord un pilotis.'); },
@@ -508,7 +522,7 @@ export function mountPilotis(root) {
     else if (d.opt === 'nodes') { showNodes = el.checked; if (showNodes) showLabels = false; panel(); scene(); }
     else if (d.opt === 'surfaces') { showSurfaces = el.checked; scene(); }
     else if (d.set) setSetting(d.set, el.type === 'checkbox' ? el.checked : d.set === 'span' ? el.value : valid ? value : project.settings[d.set]);
-    else if (d.grid) { if (valid && value !== project[d.grid]) { const n = Math.round(value) - project[d.grid]; if (resize(d.grid === 'cols' ? 'right' : 'front', n) !== n) say(n < 0 ? 'La grille s’arrête aux carrés construits.' : `La grille est au maximum : ${CFG.maxGrid} cases de côté.`); } panel(); }
+    else if (d.grid) { if (valid && value !== project[d.grid]) { const n = Math.round(value) - project[d.grid]; if (resize(d.grid === 'cols' ? 'right' : 'front', n) !== n) say(n < 0 ? 'La grille s’arrête à ce qui est construit.' : `La grille est au maximum : ${CFG.maxGrid} cases de côté.`); } panel(); }
     else if (d.stock) change(p => { const s = p.stock[Number(d.stock)]; if (d.k === 'qty') s.qty = valid ? Math.max(0, Math.round(value)) : null; else if (valid) s.length = Math.min(20, Math.max(0.5, r2(value))); });
     else if (d.kerf !== undefined) change(p => { if (valid) p.kerf = Math.min(50, Math.max(0, Math.round(value / 10) * 10)) / 1000; });
     else if (d.length !== undefined) editSelected(p => (value >= 0.05 ? stretched(p, 0, value - distance(p.a, p.b)) : null));
@@ -525,8 +539,9 @@ export function mountPilotis(root) {
     if (command && key === 'z') { e.preventDefault(); if (e.shiftKey) travel(redo, undo); else travel(undo, redo); return; }
     if (command && key === 'y') { e.preventDefault(); travel(redo, undo); return; }
     if (tab !== 'build' || command) return;
+    if (key === 'f') { setFull(!full); return; }
     if (key === 'r' && tool !== 'select') { ACTIONS['turn-tool'](); return; }
-    if (e.key === 'Escape') { if (first) first = null; else if (tool !== 'select') { tool = 'select'; moving = null; } else selected.clear(); panel(); scene(); }
+    if (e.key === 'Escape') { if (first) first = null; else if (tool !== 'select') { tool = 'select'; moving = null; } else if (selected.size) selected.clear(); else setFull(false); panel(); scene(); }
     else if ((e.key === 'Delete' || e.key === 'Backspace') && selected.size) { e.preventDefault(); removeSelected(); }
     else if (selected.size && e.key.startsWith('Arrow')) { e.preventDefault(); moveSelected({ ArrowLeft: [-1, 0, 0], ArrowRight: [1, 0, 0], ArrowUp: [0, -1, 0], ArrowDown: [0, 1, 0] }[e.key]); }
   };
@@ -538,5 +553,5 @@ export function mountPilotis(root) {
     const host = q('canvas'); host.textContent = '';
     viewer = createViewer(host, { vehicleShape, colors: CFG.colors, nodeColor: CFG.nodeColor, onClick, onHover, onGrip }); scene(); viewer.look('iso');
   }).catch(() => { if (!closed) q('canvas').innerHTML = '<p class="pil-loading">La 3D ne peut pas s’afficher sur cet appareil. Les plans, les perches et la découpe restent disponibles.</p>'; });
-  return () => { closed = true; closeMap?.(); document.removeEventListener('keydown', onKey); clearTimeout(noticeTimer); viewer?.dispose(); };
+  return () => { closed = true; closeMap?.(); setFull(false); document.removeEventListener('fullscreenchange', onFull); document.removeEventListener('keydown', onKey); clearTimeout(noticeTimer); viewer?.dispose(); };
 }

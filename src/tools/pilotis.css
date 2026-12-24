@@ -110,3 +110,19 @@
 .pil-map-found:not(:empty){padding-bottom:10px}
 .pil-map-found button{border:1px solid var(--edge);border-radius:8px;background:#fff;color:var(--ink);font:500 13px 'DM Sans',sans-serif;padding:9px 11px;text-align:left;cursor:pointer}
 .pil-map .pil-corner{display:grid;place-items:center;border-radius:50%;background:#ffd400;border:2px solid #1d2622;color:#1d2622;font:700 12px 'DM Sans',sans-serif;touch-action:none}
+
+/* Plein écran : la vue 3D remplit la fenêtre, outils et options de chaque côté. */
+.pil-only-full{display:none}
+body.pil-locked{overflow:hidden}
+.pil.pil-full{position:fixed;inset:0;z-index:1500;margin:0;max-width:none;padding:10px;border:0;border-radius:0;background:#fff;overflow:hidden}
+.pil-full>:not(.pil-build,.notice){display:none}
+.pil-full>.notice:not(:empty){position:absolute;left:50%;top:66px;z-index:3;transform:translateX(-50%);width:max-content;max-width:min(88vw,560px);padding:8px 14px;border:1px solid var(--edge);border-radius:10px;background:#fff;pointer-events:none}
+.pil-full .pil-build{height:100%;grid-template-rows:minmax(0,1fr)}
+.pil-full .pil-tools{overflow:auto;padding:2px}
+.pil-full .pil-canvas{height:100%;min-height:0}
+.pil-full .pil-side{max-height:none;height:100%}
+.pil-full .pil-only-full{display:inline-block}
+.pil-bare .pil-build{grid-template-columns:minmax(0,1fr)}
+.pil-bare .pil-tools,.pil-bare .pil-side{display:none}
+@media(max-width:1050px){.pil-full .pil-build{grid-template-rows:auto minmax(0,1fr)}.pil-full .pil-tools{max-height:24vh}.pil-bare .pil-build{grid-template-rows:minmax(0,1fr)}}
+@media(max-width:760px){.pil-full .pil-build{grid-template-rows:auto minmax(0,1fr) 30vh}.pil-bare .pil-build{grid-template-rows:minmax(0,1fr)}.pil-render{flex-wrap:wrap;justify-content:flex-end}}
