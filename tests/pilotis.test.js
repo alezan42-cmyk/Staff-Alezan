@@ -7,7 +7,7 @@ import { pilotisPrintHtml, pilotisSheets, cutGroups, whereOf, surfaceName } from
 import { bigTentFrame, bigTentGuys, bigTentQuads, frameText, roofAt, vehicleAt } from '../src/lib/pilotis-camp.js';
 import { mergeModel } from '../src/lib/pilotis-merge.js';
 import { zoneAt, zoneName } from '../src/lib/pilotis-zones.js';
-import { gridCenter, gridRoom, growTo, keepCamp, resizeGrid, slideCamp, trimGrid, turnTerrain } from '../src/lib/pilotis-grid.js';
+import { gridCenter, usedCells, gridRoom, growTo, keepCamp, resizeGrid, slideCamp, trimGrid, turnTerrain } from '../src/lib/pilotis-grid.js';
 import { areaOf, areaText, borderOf, fromMercator, imageUrl, surfaceOf, tileUrl, toMercator, boundsOf, imageSources, parseCoordinates, placeWhere, rankPlaces, slopeOf, groundOf, terrainCenter } from '../src/lib/pilotis-terrain.js';
 import { readFileSync } from 'node:fs';
 import { groundPlan, levelPlans, elevation } from '../src/lib/pilotis-plans.js';
@@ -479,4 +479,23 @@ test('terrain : tourner garde le pilotis au même endroit de la prairie ; change
   const p = landed(), [x, y] = gridCenter(p), low = groundOf({ ...p, squares: [] }), spot = q => { const [cx, cy] = terrainCenter(q), a = -q.terrain.angle * Math.PI / 180, dx = x - cx, dy = y - cy; return [dx * Math.cos(a) - dy * Math.sin(a), dx * Math.sin(a) + dy * Math.cos(a)].map(v => Math.round(v * 100) / 100); };
   assert.ok(low); const before = spot(p); turnTerrain(p, 75); assert.equal(p.terrain.angle, 75); spot(p).forEach((v, i) => assert.ok(Math.abs(v - before[i]) < 0.02));
   slideCamp(p, 2, -1); assert.equal(p.zones[0].x, -3); const next = keepCamp(p, fromTemplate(PILOTIS.templates.at(-1).id)); assert.equal(next.terrain.w, 100); assert.equal(next.zones.length, 1);
+});
+
+// Une aile du pilotis de Macon 2026, dessinée perche par perche.
+const byHand = (rails = true) => {
+  const p = freshProject(), pole = (a, b) => p.poles.push({ id: nextId(p), a, b }); p.stock = [{ length: 9, qty: null }]; p.floors = [2.2, 4.4];
+  for (const x of [2, 4, 6]) { for (const y of [4, 6, 8]) pole([x, y, -0.45], [x, y, y === 6 ? 5.8 : 4.7]); pole([x, 2.9, 4.4], [x, 9.1, 4.4]); }
+  for (const x of [3, 5]) pole([x, 8.1, 4.4], [x, 3.9, 4.4]);
+  for (const y of [4, 6, 8, ...(rails ? [3, 9] : [])]) pole([6.1, y, 4.4], [1.9, y, 4.4]); // tracées de droite à gauche
+  for (const x of [2, 3, 4, 5]) for (const y of [4, 6]) p.surfaces.push({ id: nextId(p), type: 'weave', x0: x, x1: x + 1, y0: y, y1: y + 2, z: 4.4, z2: 4.4, axis: 'x', color: '#e9d9a6' });
+  p.surfaces.push({ id: nextId(p), ...tentAt(PILOTIS.tents[0], 4, 6, 4.4), x0: 2, x1: 6, y0: 4, y1: 8, fly: 0 }); return p;
+};
+test('pilotis dessiné à la main : pas de fausse alerte, mais la hauteur est bien signalée', () => {
+  const m = buildModel(byHand()); assert.ok(m.coherent); assert.equal(m.flying.size, 0); assert.equal(m.warnings.length, 1); assert.match(m.warnings[0], /4,40 m.*aucune croix et aucun garde-corps/);
+  assert.ok(m.surfaces.find(f => f.type === 'tent').guys.some(g => g.kind === 'rail')); assert.match(buildModel(byHand(false)).warnings.join(' '), /jusqu’au sol/);
+  const p = byHand(); assert.deepEqual(usedCells(p), { i: 1, j: 2, cols: 2, rows: 2 }); assert.deepEqual(gridCenter(p), [4, 6]);
+  const l = ladderAt(m, p, 4.5, 8.1, 4.4); assert.equal(l.dir, 0); near(l.y, 8.08);
+});
+test('horizontales : trois carrés en une seule perche quand elle existe', () => {
+  assert.deepEqual(splitRun([0, 2, 4, 6], 0.1, 0.1, 0.1, 7, 2).length, 1); assert.deepEqual(splitRun([0, 2, 4, 6], 0.1, 0.1, 0.1, 5, 2).length, 2); assert.deepEqual(splitRun([0, 2, 4, 6, 8], 0.1, 0.1, 0.1, 7, 2).length, 2);
 });

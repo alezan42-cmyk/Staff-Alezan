@@ -6,6 +6,7 @@ import { checkStructure } from './pilotis-check.js';
 import { bigTentGuys, bigTentQuads, campVehicles, campWarnings, isBig } from './pilotis-camp.js';
 import { groundOf, normalizeTerrain } from './pilotis-terrain.js';
 import { normalizeZones, zoneModel } from './pilotis-zones.js';
+import { compactLabels } from './pilotis-plans.js';
 import { postNeeds, prefabPoles, prefabSurfaces } from './pilotis-prefabs.js';
 
 const round = (n, d = 3) => { const f = 10 ** d, r = Math.round(n * f) / f; return r === 0 ? 0 : r; };
@@ -197,7 +198,7 @@ export function tentGuys(f, poles, project, cfg = PILOTIS) {
   if (isBig(f)) { const lift = low((f.x0 + f.x1) / 2, (f.y0 + f.y1) / 2); return settle(bigTentGuys(f).map(g => ({ ...g, a: [g.a[0], g.a[1], round(g.a[2] + lift)] }))); }
   const flip = f.axis === 'y', [a0, a1, b0, b1] = flip ? [f.y0, f.y1, f.x0, f.x1] : [f.x0, f.x1, f.y0, f.y1], P = (a, b, h) => (flip ? [b, a, h] : [a, b, h]).map(v => round(v));
   const from = a0 + Math.min(0, f.fly), to = a1 + Math.max(0, f.fly), eave = f.z + f.wall, reach = project.settings.tensionReach, out = [], k = flip ? 1 : 0;
-  const railAt = (a, b) => poles.find(p => p.direction === (flip ? 'y' : 'x') && Math.abs(p.a[2] - f.z) < 0.2 && Math.abs(p.a[1 - k] - b) < 0.2 && p.a[k] - 0.02 <= a && p.b[k] + 0.02 >= a);
+  const railAt = (a, b) => poles.find(p => p.direction === (flip ? 'y' : 'x') && Math.abs(p.a[2] - f.z) < 0.2 && Math.abs(p.a[1 - k] - b) < 0.2 && Math.min(p.a[k], p.b[k]) - 0.02 <= a && Math.max(p.a[k], p.b[k]) + 0.02 >= a);
   const add = (kind, a, b, awning = false) => out.push({ kind, awning, a, b, length: Math.ceil(distance(a, b) * 10) / 10 });
   const n = Math.max(1, Math.round((to - from) / cfg.guySpacing));
   for (const [b, s] of [[b0, -1], [b1, 1]]) {
@@ -241,6 +242,8 @@ export function splitRun(nodes, before, after, overhang, max, cells = Infinity) 
   for (let s = 0; s < last;) {
     const start = nodes[s] - (s === 0 ? before : overhang);
     let e = Math.min(last, s + cells);
+    // Pas de petit bout seul : le dernier carré se joint à la perche si elle est assez longue (carnet : une 6,40 m plutôt que 4,40 + 2,40).
+    if (cells > 1 && last - e === 1 && nodes[last] + after - start <= max + 1e-6) e = last;
     while (e > s + 1 && nodes[e] + (e === last ? after : overhang) - start > max + 1e-6) e--;
     out.push({ from: start, to: nodes[e] + (e === last ? after : overhang), at: s, end: e });
     s = e;
@@ -357,12 +360,15 @@ export function objectPoles(project, cfg = PILOTIS) {
 
 // Aperçu d'un objet avant de le poser : ses perches et ses planchers.
 export const previewObject = (project, o, cfg = PILOTIS) => ({ poles: objectPoles({ ...project, objects: [{ id: 0, ...o }] }, cfg).map(p => [p.a, p.b]), surfaces: prefabSurfaces(o, cfg) });
+// Plancher ou lit dessiné à la main sous ce point.
+const DECKS = ['floor', 'weave'];
+const deckAt = (project, x, y, z) => project.surfaces.some(f => DECKS.includes(f.type) && onFloor(f.z, z) && x > f.x0 - 0.01 && x < f.x1 + 0.01 && y > f.y0 - 0.01 && y < f.y1 + 0.01);
 // Échelle posée contre le bord de carré le plus proche, le pied vers l'extérieur, appuyée sur la perche du bord.
 export function ladderAt(model, project, x, y, z, cfg = PILOTIS) {
-  const m = project.settings.module, d = project.settings.diameter, line = v => Math.round(v / m) * m, has = (a, b) => project.squares.some(q => q.z === z && q.i === Math.floor(a / m) && q.j === Math.floor(b / m));
+  const m = project.settings.module, d = project.settings.diameter, line = v => Math.round(v / m) * m, has = (a, b) => project.squares.some(q => q.z === z && q.i === Math.floor(a / m) && q.j === Math.floor(b / m)) || deckAt(project, a, b, z);
   const alongX = Math.abs(y - line(y)) < Math.abs(x - line(x)), edge = alongX ? line(y) : line(x), before = alongX ? has(x, edge - 0.1) : has(edge - 0.1, y), after = alongX ? has(x, edge + 0.1) : has(edge + 0.1, y);
   const out = before !== after ? (before ? 1 : -1) : (alongX ? y : x) < edge ? -1 : 1, k = alongX ? 1 : 0, pos = alongX ? x : y;
-  const beam = model.poles.filter(p => p.level === z && !p.rail && p.direction === (alongX ? 'x' : 'y') && Math.abs(p.a[k] - edge) < 0.2 && p.a[1 - k] < pos + 0.01 && p.b[1 - k] > pos - 0.01).sort((p, q) => out * (q.a[k] - p.a[k]))[0];
+  const beam = model.poles.filter(p => (p.level === z || (p.manual && Math.abs(p.a[2] - z) < 0.2)) && !p.rail && p.direction === (alongX ? 'x' : 'y') && Math.abs(p.a[k] - edge) < 0.2 && Math.min(p.a[1 - k], p.b[1 - k]) < pos + 0.01 && Math.max(p.a[1 - k], p.b[1 - k]) > pos - 0.01).sort((p, q) => out * (q.a[k] - p.a[k]))[0];
   const at = beam ? beam.a[k] + out * d * 0.8 : edge, base = floorBelow(project, z);
   return { type: 'ladder', x: round(alongX ? x : at), y: round(alongX ? at : y), dir: alongX ? (out > 0 ? 0 : 2) : (out > 0 ? 1 : 3), z: base, h: round(z - base), w: cfg.prefabs.ladder.w, l: cfg.prefabs.ladder.l };
 }
@@ -499,20 +505,21 @@ export function findNodes(poles, contacts, cfg = PILOTIS) {
 }
 
 function warningsFor(project, poles, surfaces, cfg) {
-  const out = [], max = longestStock(project), high = [...new Set(project.squares.map(q => q.z))].filter(z => z > cfg.maxHeight + 1e-6);
-  if (high.length) out.push(`Plancher à ${high.map(z => metres(z)).join(' et ')} : la hauteur prévue est ${metres(cfg.maxHeight)}. Fais valider la structure par un chef et ajoute garde-corps et croix de stabilité.`);
+  const out = [], max = longestStock(project), decks = [...new Set([...project.squares.map(q => q.z), ...project.surfaces.filter(f => DECKS.includes(f.type)).map(f => round(f.z, 2))])].sort((a, b) => a - b), high = decks.filter(z => z > cfg.maxHeight + 1e-6);
+  const missing = [!project.objects.some(o => o.type === 'brace') && !poles.some(p => p.direction === 'oblique' && !p.object) && 'aucune croix', !project.objects.some(o => o.type === 'rail') && 'aucun garde-corps'].filter(Boolean);
+  if (high.length) out.push(`Plancher à ${high.map(z => metres(z)).join(' et ')} : la hauteur prévue est ${metres(cfg.maxHeight)}. Fais valider la structure par un chef et ajoute garde-corps et croix de stabilité.${missing.length ? ` Pour l’instant : ${missing.join(' et ')}.` : ''}`);
   const long = poles.filter(p => p.length > max + 1e-6);
-  if (long.length) out.push(`Plus long que ta plus grande perche (${metres(max)}) : ${long.map(p => `${p.label} (${metres(p.length)})`).join(', ')}. Prévois des perches plus longues, ou raccourcis.`);
+  if (long.length) out.push(`Plus long que ta plus grande perche (${metres(max)}) : ${[...new Set(long.map(p => p.length))].sort((a, b) => a - b).map(l => `${compactLabels(long.filter(p => p.length === l).map(p => p.label))} (${metres(l)})`).join(', ')}. Prévois des perches plus longues, ou raccourcis.`);
   const posts = postsOf(project);
   for (const f of surfaces.filter(x => x.type === 'tent' && x.z > 0.01 && !isBig(x))) {
-    if (![...posts.values()].some(p => p.floors.has(round(f.z, 2)) && underRidge(f, p.x, p.y))) out.push(`${f.label} : aucun poteau sous le faîte. Centre la tente sur une rangée de poteaux.`);
+    if (![...posts.values()].some(p => p.floors.has(round(f.z, 2)) && underRidge(f, p.x, p.y)) && !poles.some(p => p.direction === 'vertical' && !p.object && underRidge(f, p.a[0], p.a[1]) && Math.min(p.a[2], p.b[2]) < f.z && Math.max(p.a[2], p.b[2]) > f.z + 0.15)) out.push(`${f.label} : aucun poteau sous le faîte. Centre la tente sur une rangée de poteaux.`);
     const m = project.settings.module, over = project.squares.find(q => q.z > f.z + 0.01 && q.z < f.z2 && q.i * m < f.x1 - 0.05 && (q.i + 1) * m > f.x0 + 0.05 && q.j * m < f.y1 - 0.05 && (q.j + 1) * m > f.y0 + 0.05);
     if (over) out.push(`${f.label} traverse l’étage à ${metres(over.z)} : monte cet étage ou déplace la tente.`);
     if (!project.settings.tension) out.push(`${f.label} est sur un plancher : coche « Structure de tendeurs » pour attacher ses tendeurs.`);
     // Ceux de l'avancée du double toit vont normalement au sol.
     else if (f.guys.some(g => g.kind === 'ground' && !g.awning)) out.push(`${f.label} : des tendeurs de côté vont jusqu’au sol, faute de perches de tendeurs à cet endroit.`);
   }
-  const bases = project.squares.map(q => q.z);
+  const bases = decks;
   const floating = project.objects.filter(o => o.z > 0.01 && !bases.some(z => onFloor(z, o.z)));
   if (floating.length) out.push(`Posé dans le vide : ${floating.map(o => OBJECT_NAMES[o.type].toLowerCase()).join(', ')}. Il n’y a pas de plancher à cette hauteur.`);
   return out;
