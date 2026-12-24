@@ -107,6 +107,68 @@ export function settle(built, surfaces, d) {
   }
   return built.map(p => { const q = now.get(p); if (!q || q === p) return p; const nudge = { a: q.a.map((n, i) => round(n - p.a[i])), b: q.b.map((n, i) => round(n - p.b[i])) }; return [...nudge.a, ...nudge.b].some(n => Math.abs(n) > 1e-6) ? { ...p, a: q.a, b: q.b, nudge } : p; });
 }
+// Les meubles sont faits de perches plus fines.
+const thick = p => (p.object && !p.heavy ? 0.75 : 1);
+// Distance entre deux perches, moins ce qu'il faut pour qu'elles se touchent sans se traverser. Négatif = elles se traversent.
+export function clearance(p, q, d) {
+  const g = gap(p, q); if (g > d) return g - d;
+  // Une perche posée debout sur (ou butée contre) une autre s'arrête à sa surface.
+  const butts = (u, v) => ['a', 'b'].some(k => { const e = u[k], o = u[k === 'a' ? 'b' : 'a'], c = closest({ a: e, b: e.map((n, i) => n + (e[i] - o[i]) / distance(e, o) * 2 * d) }, v); return c && toSegment(e, v) <= g + 1e-6 && c[0] < 0.02 && c[2] * 2 * d >= 0.45 * d; });
+  return butts(p, q) || butts(q, p) ? 0 : g - 0.9 * d * (thick(p) + thick(q)) / 2;
+}
+const sameJoint = (p, q) => p.splint || q.splint || (p.joints?.length && q.joints?.length);
+export const crossingPairs = (poles, d) => poles.flatMap((p, i) => poles.slice(i + 1).filter(q => !apart(p, q, d) && !sameJoint(p, q) && clearance(p, q, d) < -1e-6).map(q => [p, q]));
+
+// Un seul poteau par endroit : les pieds d'un objet se confondent avec le poteau déjà là, ou avec ceux d'un autre objet.
+export function shareLegs(built) {
+  const out = [];
+  for (const p of [...built].sort((x, y) => (x.object ? 1 : 0) - (y.object ? 1 : 0))) {
+    const k = p.object && isUpright(p) ? out.findIndex(q => isUpright(q) && !q.joints?.length && near(p, q) && touches(p, q)) : -1;
+    if (k < 0) out.push(p); else out[k] = { ...out[k], ...union(out[k], p) };
+  }
+  const order = new Map(built.map((p, i) => [p.key, i])); return out.sort((p, q) => order.get(p.key) - order.get(q.key));
+}
+// Deux objets voisins dont les poutres sont dans le même axe : une seule poutre plus longue, si une perche reçue suffit.
+export function joinBeams(built, max) {
+  const out = [...built], flat = p => p.object && !isUpright(p) && Math.abs(p.a[2] - p.b[2]) < 0.01 && lying(p);
+  for (let i = 0; i < out.length; i++) for (let j = i + 1; j < out.length; j++) {
+    const p = out[i], q = out[j], way = flat(p); if (!way || flat(q) !== way || p.objectId === q.objectId || Boolean(p.heavy) !== Boolean(q.heavy) || Math.abs(p.a[2] - q.a[2]) > 0.02) continue;
+    const k = way === 'x' ? 0 : 1, P = [p.a[k], p.b[k]], Q = [q.a[k], q.b[k]], from = Math.min(...P, ...Q), to = Math.max(...P, ...Q);
+    if (Math.abs(p.a[1 - k] - q.a[1 - k]) > 0.02 || Math.max(Math.min(...P), Math.min(...Q)) > Math.min(Math.max(...P), Math.max(...Q)) + 0.02 || Math.min(Math.max(...P), Math.max(...Q)) - Math.max(Math.min(...P), Math.min(...Q)) > 0.5 || to - from > max) continue; // seuls les bouts se recouvrent
+    const end = v => { const e = [...p.a]; e[k] = v; return e; }; out[i] = { ...p, a: end(from), b: end(to) }; out.splice(j, 1); j = i;
+  }
+  return out;
+}
+const LOOSE = ['ladder', 'table', 'bench', 'shelf', 'fire', 'latrine', 'gate', 'landing'];
+// Dernier passage : une perche d'objet qui en traverse une autre se décale, en gardant ses points d'attache.
+export function separate(built, d) {
+  const now = [...built], push = (p, v) => { const was = p.nudge || { a: [0, 0, 0], b: [0, 0, 0] }; return { ...shifted(p, v), nudge: { a: was.a.map((n, k) => round(n + v[k])), b: was.b.map((n, k) => round(n + v[k])) } }; };
+  // Une échelle ou un meuble se décale d'un bloc.
+  const ids = [...new Set(now.filter(p => LOOSE.includes(p.object)).map(p => p.objectId))];
+  for (const id of ids) {
+    const mine = now.flatMap((p, i) => (p.objectId === id ? [i] : [])), parts = mine.map(i => now[i]), rest = now.filter(q => q.objectId !== id && parts.some(p => !apart(p, q, 5 * d))), hits = list => list.reduce((n, p) => n + rest.filter(q => clearance(p, q, d) < -1e-6).length, 0); if (!parts.some(isUpright) && parts[0].object !== 'ladder') continue;
+    const links = parts.flatMap((p, i) => rest.filter(q => gap(p, q) <= 1.3 * d).map(q => [i, q])), lost = list => links.filter(([i, q]) => gap(list[i], q) > 1.3 * d).length; if (!hits(parts)) continue;
+    let best = null; const steps = [0, 1, -1, 2, -2, 3, -3, 4, -4];
+    for (const x of steps) for (const y of steps) { const list = parts.map(p => shifted(p, [x * d, y * d, 0])), cost = 10 * hits(list) + 3 * lost(list) + Math.hypot(x, y) * 0.3; if (!best || cost < best.cost - 1e-9) best = { cost, v: [x * d, y * d, 0] }; }
+    if (best.v.some(Boolean)) mine.forEach(i => { now[i] = push(now[i], best.v); });
+  }
+  for (let pass = 0; pass < 4; pass++) {
+    let moved = false;
+    for (let i = 0; i < now.length; i++) {
+      const p = now[i]; if (!p.object) continue;
+      const around = now.filter(q => q !== p && !apart(p, q, 5 * d) && !sameJoint(p, q)), bad = around.filter(q => clearance(p, q, d) < -1e-6); if (!bad.length) continue;
+      const held = around.filter(q => gap(p, q) <= 1.3 * d), len = run(p), side = len > 0.05 ? [-(p.b[1] - p.a[1]) / len, (p.b[0] - p.a[0]) / len] : null, tries = [];
+      if (side) for (const k of [0, 1, -1, 2, -2, 3, -3, 0.5, -0.5, 1.5, -1.5]) for (const z of [0, -1, 1, -0.5, 0.5, -2, 2]) tries.push([side[0] * k * d, side[1] * k * d, z * d]);
+      else for (const x of [0, 1, -1, 2, -2]) for (const y of [0, 1, -1, 2, -2]) tries.push([x * d, y * d, 0]);
+      let best = null;
+      for (const v of tries) { const q = shifted(p, v), cost = 10 * around.filter(o => clearance(q, o, d) < -1e-6).length + 4 * held.filter(o => gap(q, o) > 1.3 * d).length + Math.hypot(...v) / d * 0.3; if (!best || cost < best.cost - 1e-9) best = { cost, v }; }
+      if (best.v.some(n => Math.abs(n) > 1e-9)) { now[i] = push(p, best.v); moved = true; }
+    }
+    if (!moved) break;
+  }
+  return now;
+}
+
 // Bâche plate posée sur des chevrons : hauteurs à ses deux bords et sens de la pente, ou null si rien n'est en pente dessous.
 export function pitchOf(poles, { x0, x1, y0, y1 }, d) {
   const under = poles.filter(p => { const m = at(p, 0.5); return !p.object && lies(p) && slopes(p) && lying(p) && m[0] > x0 - 0.15 && m[0] < x1 + 0.15 && m[1] > y0 - 0.15 && m[1] < y1 + 0.15; }), way = under[0] && lying(under[0]), k = way === 'x' ? 0 : 1;
