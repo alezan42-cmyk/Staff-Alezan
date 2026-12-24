@@ -10,7 +10,7 @@ import { vehicleMesh } from './pilotis-vehicles.js';
 const V = p => new THREE.Vector3(p[0], p[2], p[1]);
 const UP = new THREE.Vector3(0, 1, 0);
 
-export function createViewer(host, { colors, vehicleShape, nodeColor = '#1f4fa3', onClick, onHover }) {
+export function createViewer(host, { colors, vehicleShape, nodeColor = '#1f4fa3', onClick, onHover, onGrip }) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: false });
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
   host.append(renderer.domElement);
@@ -25,11 +25,11 @@ export function createViewer(host, { colors, vehicleShape, nodeColor = '#1f4fa3'
   const outline = new THREE.MeshBasicMaterial({ color: '#1c2422', side: THREE.BackSide }), OUTLINE = 0.022;
   const poleGeo = new THREE.CylinderGeometry(0.5, 0.5, 1, 16), materials = new Map(), textures = new Map();
   const material = color => { if (!materials.has(color)) materials.set(color, new THREE.MeshLambertMaterial({ color })); return materials.get(color); };
-  const world = new THREE.Group(), base = new THREE.Group(), labels = new THREE.Group(), ghost = new THREE.Group(), rims = new THREE.Group(), field = new THREE.Group(), areas = new THREE.Group();
-  scene.add(field, areas, rims, base, world, labels, ghost);
+  const world = new THREE.Group(), base = new THREE.Group(), labels = new THREE.Group(), ghost = new THREE.Group(), rims = new THREE.Group(), field = new THREE.Group(), areas = new THREE.Group(), grips = new THREE.Group();
+  scene.add(field, areas, rims, base, world, labels, ghost, grips);
   let areaOwned = [], owned = [], ghostOwned = [], baseOwned = [], area = { w: 16, l: 12 }, plane = 0, frame = 0, margin = 4, placing = false, workGrid = null, reality = null, real = false, terrain = null, preset = null, land = null, landOwned = [], photo = { href: '' };
 
-  const draw = () => { frame = 0; const near = Math.max(0.1, camera.position.distanceTo(controls.target) / 80); if (Math.abs(near - camera.near) > camera.near * 0.2) { camera.near = near; camera.updateProjectionMatrix(); } arrangeLabels(camera, host.clientWidth, host.clientHeight); renderer.render(scene, camera); };
+  const draw = () => { frame = 0; const near = Math.max(0.1, camera.position.distanceTo(controls.target) / 80); if (Math.abs(near - camera.near) > camera.near * 0.2) { camera.near = near; camera.updateProjectionMatrix(); } arrangeLabels(camera, host.clientWidth, host.clientHeight); arrangeGrips(); renderer.render(scene, camera); };
   const invalidate = () => { if (!frame) frame = requestAnimationFrame(draw); };
   controls.addEventListener('change', invalidate); controls.addEventListener('start', () => { preset = null; });
 
@@ -92,6 +92,47 @@ export function createViewer(host, { colors, vehicleShape, nodeColor = '#1f4fa3'
       s.visible = free; if (free) taken.push([x, y, ratio]);
     });
   }
+  // ── Poignées de la grille : taille constante à l'écran, tirées à la souris ou au doigt ──
+  const GRIP = 42;
+  function gripSprite(id) {
+    const key = `g|${id}`;
+    if (!textures.has(key)) {
+      const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = c.height = 96;
+      x.beginPath(); x.arc(48, 48, 42, 0, 7); x.fillStyle = nodeColor; x.fill(); x.lineWidth = 6; x.strokeStyle = '#ffffff'; x.stroke(); x.lineWidth = 7; x.lineCap = x.lineJoin = 'round';
+      for (const a of id === 'move' ? [0, 1, 2, 3] : [0, 2]) { x.save(); x.translate(48, 48); x.rotate(a * Math.PI / 2); x.beginPath(); x.moveTo(id === 'move' ? 0 : 7, 0); x.lineTo(27, 0); x.moveTo(18, -9); x.lineTo(27, 0); x.lineTo(18, 9); x.stroke(); x.restore(); }
+      const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; textures.set(key, new THREE.SpriteMaterial({ map, depthTest: false, transparent: true, sizeAttenuation: false, toneMapped: false, fog: false }));
+    }
+    const s = new THREE.Sprite(textures.get(key)); s.renderOrder = 9; s.userData.id = id; return s;
+  }
+  const onScreen = p => { const v = p.clone().project(camera); return { x: (v.x + 1) / 2 * host.clientWidth, y: (1 - v.y) / 2 * host.clientHeight, front: v.z < 1 }; };
+  function arrangeGrips() {
+    const unit = 2 * Math.tan(camera.fov * Math.PI / 360) / (host.clientHeight || 1);
+    // Vue de loin : les bords se toucheraient, on ne garde que la croix pour déplacer.
+    const spot = Object.fromEntries(grips.children.map(s => [s.userData.id, onScreen(s.position)])), gap = (a, b) => Math.hypot(a.x - b.x, a.y - b.y), tight = spot.move && Math.min(gap(spot.left, spot.right), gap(spot.back, spot.front)) < 2.2 * GRIP;
+    for (const s of grips.children) { s.visible = !tight || s.userData.id === 'move'; s.scale.setScalar(GRIP * unit); if (s.userData.axis) { const a = onScreen(s.position), b = onScreen(s.position.clone().add(s.userData.axis)); s.material.rotation = Math.atan2(a.y - b.y, b.x - a.x); } }
+    for (const s of ghost.children) if (s.isSprite) s.scale.set(26 * unit * s.userData.ratio, 26 * unit, 1);
+  }
+  // list : [{ id, x, y, axis? }], axis = direction dans laquelle le bord se tire.
+  function setGrips(list) { grips.clear(); for (const g of list || []) { const s = gripSprite(g.id); s.position.copy(V([g.x, g.y, level(g.x, g.y) + 0.1])); if (g.axis) s.userData.axis = V([...g.axis, 0]); grips.add(s); } invalidate(); }
+  let pull = null;
+  const gripAt = e => { const r = renderer.domElement.getBoundingClientRect(), reach = e.pointerType === 'touch' ? 34 : 24; let best = null; for (const s of grips.children.filter(x => x.visible)) { const p = onScreen(s.position), d = Math.hypot(e.clientX - r.left - p.x, e.clientY - r.top - p.y); if (p.front && d < reach && (!best || d < best.d)) best = { s, d }; } return best?.s; };
+  function groundAt(e, height) { const r = renderer.domElement.getBoundingClientRect(); ray.setFromCamera(new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2), camera); const hit = ray.ray.intersectPlane(new THREE.Plane(UP, -height), new THREE.Vector3()); return hit && hit.distanceTo(camera.position) < 2500 ? hit : null; }
+  // Écoutées avant la rotation de la vue : tirer une poignée ne fait pas tourner la caméra.
+  function pullStart(e) {
+    if (pull) { e.stopPropagation(); return; }
+    const s = grips.children.length && e.isPrimary && e.button === 0 && gripAt(e), from = s && groundAt(e, s.position.y); if (!from) return;
+    e.stopPropagation(); e.preventDefault(); pull = { id: s.userData.id, height: s.position.y, from, by: [0, 0], pointer: e.pointerId }; try { host.setPointerCapture(e.pointerId); } catch { /* pointeur déjà relâché */ }
+  }
+  function pullMove(e) {
+    if (!pull) { if (grips.children.length && !e.buttons) { const on = Boolean(gripAt(e)); renderer.domElement.style.cursor = on ? 'move' : 'grab'; } return; }
+    e.stopPropagation(); if (e.pointerId !== pull.pointer) return;
+    const at = groundAt(e, pull.height); if (at) { pull.by = [at.x - pull.from.x, at.z - pull.from.z]; onGrip(pull.id, pull.by, false); }
+  }
+  function pullEnd(e) { if (!pull) return; e.stopPropagation(); if (e.pointerId !== pull.pointer) return; const { id, by } = pull; pull = null; onGrip(id, e.type === 'pointerup' ? by : [0, 0], true); }
+  host.addEventListener('pointerdown', pullStart, true); host.addEventListener('pointermove', pullMove, true); host.addEventListener('pointerup', pullEnd, true); host.addEventListener('pointercancel', pullEnd, true);
+  // Fait glisser la caméra : ce qui n'a pas bougé sur la prairie reste au même endroit de l'écran.
+  function pan(dx, dy) { if (!dx && !dy) return; for (const v of [camera.position, controls.target]) { v.x += dx; v.z += dy; } preset = null; controls.update(); invalidate(); }
+
   const clear = (group, bin) => { group.clear(); bin.forEach(x => x.dispose()); return []; };
 
   // Passe du schéma au rendu réaliste. Le décor est créé à la première demande.
@@ -213,6 +254,12 @@ export function createViewer(host, { colors, vehicleShape, nodeColor = '#1f4fa3'
       if (shape.point) { const geo = new THREE.SphereGeometry(0.1, 12, 8); ghostOwned.push(geo); const m = new THREE.Mesh(geo, mat); m.position.copy(V(shape.point)); ghost.add(m); }
       for (const [a, b] of shape.poles || []) ghost.add(poleMesh(a, b, 0.1, mat));
       for (const v of shape.vehicles || []) { const geo = new THREE.BoxGeometry(v.x1 - v.x0, v.h, v.y1 - v.y0), nose = new THREE.ConeGeometry(0.3, 0.8, 4), tip = new THREE.Mesh(nose, mat), m = new THREE.Mesh(geo, mat), a = v.dir * Math.PI / 2; ghostOwned.push(geo, nose); m.position.set(v.x, v.h / 2, v.y); tip.position.set(v.x + Math.cos(a) * (v.l / 2 + 0.5), 0.3, v.y + Math.sin(a) * (v.l / 2 + 0.5)); tip.quaternion.setFromUnitVectors(UP, new THREE.Vector3(Math.cos(a), 0, Math.sin(a))); ghost.add(m, tip); }
+      if (shape.outline) {
+        const { x0, y0, x1, y1, step, text } = shape.outline, at = (x, y) => [x, y, level(x, y) + 0.1], pts = [];
+        for (let x = x0; x <= x1 + 0.01; x += step) pts.push(at(x, y0), at(x, y1)); for (let y = y0; y <= y1 + 0.01; y += step) pts.push(at(x0, y), at(x1, y));
+        const net = lines(pts, colors.selected, ghostOwned); net.material.depthTest = false; net.renderOrder = 7; ghost.add(net);
+        if (text) { const s = nameSprite(text, nodeColor); s.renderOrder = 10; s.position.copy(V(at((x0 + x1) / 2, y0))); s.position.y += 0.8; ghost.add(s); }
+      }
       for (const f of shape.surfaces || []) ghost.add(surfaceMesh(f, colors.selected, 0.4, ghostOwned));
     }
     invalidate();
@@ -239,11 +286,12 @@ export function createViewer(host, { colors, vehicleShape, nodeColor = '#1f4fa3'
     if (box.isEmpty()) box.set(new THREE.Vector3(0, 0, 0), new THREE.Vector3(area.w, 2, area.l));
     return { box, center: box.getCenter(new THREE.Vector3()) };
   }
-  const DIRECTIONS = { land: [0.35, 1, 0.75], eye: [0.75, 0.24, 1], iso: [0.75, 0.62, 1], back: [-0.8, 0.6, -1], front: [0, 0.16, 1], side: [1, 0.16, 0], top: [0, 1, 0.001] };
+  const DIRECTIONS = { grid: [0.3, 1, 0.8], land: [0.35, 1, 0.75], eye: [0.75, 0.24, 1], iso: [0.75, 0.62, 1], back: [-0.8, 0.6, -1], front: [0, 0.16, 1], side: [1, 0.16, 0], top: [0, 1, 0.001] };
   // Recule juste assez pour que tout le pilotis remplisse l'image.
   function aim(cam, name) {
     let { box, center } = frameBox(!land); // sur un grand terrain, les vues restent sur le pilotis : « Terrain » montre l'ensemble
     if (name === 'land' && land) { const r = land.angle * Math.PI / 180, c = Math.abs(Math.cos(r)), s = Math.abs(Math.sin(r)), hx = (land.w * c + land.h * s) / 2, hy = (land.w * s + land.h * c) / 2; box = new THREE.Box3(new THREE.Vector3(land.x - hx, 0, land.y - hy), new THREE.Vector3(land.x + hx, 1, land.y + hy)); center = box.getCenter(new THREE.Vector3()); }
+    if (name === 'grid') { const pad = 0.3 * Math.max(area.w, area.l); box = new THREE.Box3(new THREE.Vector3(-pad, 0, -pad), new THREE.Vector3(area.w + pad, 1, area.l + pad)); center = box.getCenter(new THREE.Vector3()); }
     const dir = new THREE.Vector3(...(real && name === 'iso' ? DIRECTIONS.eye : DIRECTIONS[name])).normalize(), tv = Math.tan(cam.fov * Math.PI / 360), th = tv * cam.aspect;
     cam.position.copy(center).add(dir); cam.lookAt(center); cam.updateMatrixWorld();
     const right = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0), up = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 1); let d = 2;
@@ -259,17 +307,17 @@ export function createViewer(host, { colors, vehicleShape, nodeColor = '#1f4fa3'
   // Image de la scène pour le PDF, sans toucher à la vue en cours.
   function snapshot(name, width = 1500, height = 950) {
     const cam = new THREE.PerspectiveCamera(36, width / height, 0.3, 3000), background = scene.background, ratio = renderer.getPixelRatio();
-    aim(cam, name); if (!real) scene.background = new THREE.Color('#ffffff'); ghost.visible = false; if (workGrid) workGrid.visible = false;
+    aim(cam, name); if (!real) scene.background = new THREE.Color('#ffffff'); ghost.visible = grips.visible = false; if (workGrid) workGrid.visible = false;
     renderer.setPixelRatio(1); renderer.setSize(width, height, false); arrangeLabels(cam, width, height, height / 46); renderer.render(scene, cam);
     const url = renderer.domElement.toDataURL('image/jpeg', 0.9);
-    scene.background = background; ghost.visible = true; if (workGrid) workGrid.visible = true; renderer.setPixelRatio(ratio); renderer.setSize(host.clientWidth || width, host.clientHeight || height); invalidate();
+    scene.background = background; ghost.visible = grips.visible = true; if (workGrid) workGrid.visible = true; renderer.setPixelRatio(ratio); renderer.setSize(host.clientWidth || width, host.clientHeight || height); invalidate();
     return url;
   }
 
   function dispose() {
-    observer.disconnect(); controls.dispose(); if (frame) cancelAnimationFrame(frame);
+    observer.disconnect(); controls.dispose(); for (const [type, fn] of [['pointerdown', pullStart], ['pointermove', pullMove], ['pointerup', pullEnd], ['pointercancel', pullEnd]]) host.removeEventListener(type, fn, true); if (frame) cancelAnimationFrame(frame);
     clear(world, owned); clear(areas, areaOwned); clear(field, landOwned); photo.map?.dispose(); clear(ghost, ghostOwned); clear(base, baseOwned); reality?.dispose(); poleGeo.dispose(); outline.dispose(); sun.shadow.map?.dispose(); materials.forEach(m => m.dispose()); textures.forEach(m => { m.map.dispose(); m.dispose(); });
     renderer.dispose(); renderer.forceContextLoss(); canvas.remove();
   }
-  return { setRealistic, setLand, setGround, setModel, setGhost, setPlacing, look, snapshot, dispose };
+  return { setRealistic, setLand, setGround, setModel, setGhost, setGrips, setPlacing, pan, look, snapshot, dispose };
 }
