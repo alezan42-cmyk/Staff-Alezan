@@ -130,6 +130,8 @@ export const PILOTIS = {
   bench: { height: 0.45, gap: 0.45 },
   lightBurial: 0.4,     // profondeur des pieds de meubles posés au sol
   roofRise: 1.4,        // hauteur du faîte au-dessus du bas de la bâche
+  maxPick: 1.6,         // en dessinant une perche, on s'accroche à celles qui sont à moins de X m de la hauteur de travail
+  postReach: 1.2,       // un poteau trop court monte de X m au plus pour atteindre la perche dessinée au-dessus de lui
   lashReach: 1.3,       // deux perches à moins de X diamètres d'axe à axe se touchent : elles sont brêlées
   nodeMerge: 0.25,      // brelages à moins de X m, avec une perche commune = un seul nœud
   nodeColor: '#1f4fa3',

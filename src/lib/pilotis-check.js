@@ -47,7 +47,7 @@ export function checkStructure({ poles, surfaces, contacts, project }, cfg = PIL
   const name = list => list.slice(0, 12).map(p => p.label).join(', ') + (list.length > 12 ? '…' : '');
   const problems = [];
   if (flying.length) problems.push(`Ne tient à rien : ${name(flying)}. Accroche ${flying.length > 1 ? 'ces perches' : 'cette perche'} à un poteau ou à une perche portée.`);
-  if (single.length) problems.push(`Tenue par un seul point : ${name(single)}. Il faut deux brelages écartés.`);
+  if (single.length) problems.push(`Tenue par un seul point : ${name(single)}. Il faut deux brelages écartés.${single.some(p => p.direction === 'oblique') ? ' Pour une pente, ajoute une perche à la bonne hauteur sous le côté qui ne repose sur rien.' : ''}`);
   if (long.length) problems.push(`Dépasse trop sans appui : ${name(long)}.`);
   if (loose.size) problems.push(`Pas porté sur deux bords opposés : ${name(decks.filter(f => loose.has(f.key)))}.`);
   if (tents.length) problems.push(`${name(tents)} dépasse du plancher.`);
