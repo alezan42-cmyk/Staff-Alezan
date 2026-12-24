@@ -3,6 +3,7 @@
 // Les perches des carrés sont calculées ; les retouches faites à la main sont gardées dans `overrides`.
 import { PILOTIS } from '../config/pilotis.config.js';
 import { checkStructure } from './pilotis-check.js';
+import { bigTentGuys, bigTentQuads, campVehicles, campWarnings, isBig } from './pilotis-camp.js';
 import { postNeeds, prefabPoles, prefabSurfaces } from './pilotis-prefabs.js';
 
 const round = (n, d = 3) => { const f = 10 ** d, r = Math.round(n * f) / f; return r === 0 ? 0 : r; };
@@ -14,7 +15,7 @@ export const SURFACE_NAMES = { tent: 'Tente', roof: 'Bâche à deux pans', slope
 const SURFACES = Object.keys(SURFACE_NAMES), OBJECTS = Object.keys(OBJECT_NAMES);
 
 export function freshProject(cfg = PILOTIS) {
-  return { name: '', season: '', cols: cfg.grid.cols, rows: cfg.grid.rows, settings: { ...cfg.defaults }, floors: [cfg.defaults.height], squares: [], poles: [], objects: [], surfaces: [], overrides: {}, stock: cfg.defaultStock.map(s => ({ ...s })), kerf: cfg.kerf, notes: '' };
+  return { name: '', season: '', cols: cfg.grid.cols, rows: cfg.grid.rows, settings: { ...cfg.defaults }, floors: [cfg.defaults.height], squares: [], poles: [], objects: [], surfaces: [], vehicles: [], overrides: {}, stock: cfg.defaultStock.map(s => ({ ...s })), kerf: cfg.kerf, notes: '' };
 }
 
 export function fromTemplate(id, cfg = PILOTIS) {
@@ -63,8 +64,10 @@ export function normalizeProject(raw, cfg = PILOTIS) {
     id: keepId(f.id), type: f.type, x0: num(f.x0, -100, 100, 0), y0: num(f.y0, -100, 100, 0), x1: num(f.x1, -100, 100, 0), y1: num(f.y1, -100, 100, 0),
     z: num(f.z, 0, 12, settings.height), z2: num(f.z2, 0, 15, num(f.z, 0, 12, settings.height)), axis: f.axis === 'y' ? 'y' : 'x',
     color: /^#[0-9a-f]{6}$/i.test(f.color || '') ? f.color : cfg.colors[f.type],
-    ...(f.type === 'tent' ? { name: text(f.name, 60), wall: num(f.wall, 0, 4, 0.9), fly: num(f.fly, -6, 6, 0) } : {})
+    ...(f.type === 'tent' ? { name: text(f.name, 60), wall: num(f.wall, 0, 4, 0.9), fly: num(f.fly, -6, 6, 0) } : {}),
+    ...(f.type === 'tent' && f.posts > 0 ? { model: cfg.bigTents.some(t => t.id === f.model) ? f.model : '', hip: num(f.hip, 0, 20, 0), open: f.open === true, masts: Math.round(num(f.masts, 1, 12, 2)), posts: 2 * Math.round(num(f.posts, 4, 80, 8) / 2) } : {})
   }));
+  const vehicles = list(src.vehicles, 60).filter(v => cfg.vehicles.some(m => m.id === v.type)).map(v => { const m = cfg.vehicles.find(x => x.id === v.type); return { id: keepId(v.id), type: v.type, x: num(v.x, -100, 100, 0), y: num(v.y, -100, 100, 0), dir: ((Math.round(Number(v.dir)) || 0) % 4 + 4) % 4, w: num(v.w, 0.5, 4, m.w), l: num(v.l, 0.5, 15, m.l), h: num(v.h, 0.3, 4.5, m.h), color: /^#[0-9a-f]{6}$/i.test(v.color || '') ? v.color : m.color }; });
   const floors = [...new Set([settings.height, ...(Array.isArray(src.floors) ? src.floors.slice(0, 10) : []).map(z => round(num(z, 0.3, cfg.topFloor, settings.height), 2)), ...squares.map(q => q.z)])].sort((a, b) => a - b);
   const overrides = {};
   for (const [key, o] of Object.entries(src.overrides && typeof src.overrides === 'object' ? src.overrides : {}).slice(0, 3000)) {
@@ -73,11 +76,11 @@ export function normalizeProject(raw, cfg = PILOTIS) {
     else { const da = point(o.da), db = point(o.db); if (da && db) overrides[key] = { da, db }; }
   }
   const stock = list(src.stock, 20).map(x => ({ length: num(x.length, 0.5, 20, 5), qty: x.qty === null || x.qty === undefined || x.qty === '' ? null : Math.round(num(x.qty, 0, 5000, 0)) }));
-  return { name: text(src.name, 80), season: text(src.season, 20), cols, rows, settings, floors, squares, poles, objects, surfaces, overrides, stock: stock.length ? stock : base.stock, kerf: num(src.kerf, 0, 0.05, cfg.kerf), notes: text(src.notes, 2000) };
+  return { name: text(src.name, 80), season: text(src.season, 20), cols, rows, settings, floors, squares, poles, objects, surfaces, vehicles, overrides, stock: stock.length ? stock : base.stock, kerf: num(src.kerf, 0, 0.05, cfg.kerf), notes: text(src.notes, 2000) };
 }
 
 export const squareKey = q => `${q.i},${q.j},${round(q.z, 2)}`;
-export const nextId = project => 1 + Math.max(0, ...[...project.poles, ...project.objects, ...project.surfaces].map(x => x.id));
+export const nextId = project => 1 + Math.max(0, ...[...project.poles, ...project.objects, ...project.surfaces, ...(project.vehicles || [])].map(x => x.id));
 
 // dir : sens de la perche de séparation, 'y' (avant-arrière) ou 'x' (gauche-droite).
 export function toggleSquare(project, i, j, z, dir = 'y') {
@@ -176,11 +179,13 @@ export function addTerrace(project, i, j, z, dir = 'y', cfg = PILOTIS) {
 // ── Tentes ──────────────────────────────────────────────────────────────────
 export function tentAt(model, x, y, z) {
   const f = { type: 'tent', name: model.name, x0: x - model.length / 2, x1: x + model.length / 2, y0: y - model.width / 2, y1: y + model.width / 2, z, z2: z + model.ridge, axis: 'x', wall: model.wall, fly: model.fly, color: model.color };
+  if (model.posts) Object.assign(f, { model: model.id, hip: model.hip, open: model.open, masts: model.masts, posts: model.posts });
   for (const k of ['x0', 'x1', 'y0', 'y1', 'z', 'z2']) f[k] = round(f[k]);
   return f;
 }
 // Tendeurs d'une tente. Côtés : sur la perche de tendeurs si elle est là, sinon au sol. Coins et bouts du faîte : au sol (carnet).
 export function tentGuys(f, poles, project, cfg = PILOTIS) {
+  if (isBig(f)) return bigTentGuys(f);
   const flip = f.axis === 'y', [a0, a1, b0, b1] = flip ? [f.y0, f.y1, f.x0, f.x1] : [f.x0, f.x1, f.y0, f.y1], P = (a, b, h) => (flip ? [b, a, h] : [a, b, h]).map(v => round(v));
   const from = a0 + Math.min(0, f.fly), to = a1 + Math.max(0, f.fly), eave = f.z + f.wall, reach = project.settings.tensionReach, out = [], k = flip ? 1 : 0;
   const railAt = (a, b) => poles.find(p => p.direction === (flip ? 'y' : 'x') && Math.abs(p.a[2] - f.z) < 0.2 && Math.abs(p.a[1 - k] - b) < 0.2 && p.a[k] - 0.02 <= a && p.b[k] + 0.02 >= a);
@@ -375,6 +380,7 @@ export function surfaceQuads(f) {
   const { x0, y0, x1, y1, z, z2 } = f;
   if (f.type === 'wall') return [[[x0, y0, z], [x1, y1, z], [x1, y1, z2], [x0, y0, z2]]];
   if (f.type === 'slope') return f.axis === 'x' ? [[[x0, y0, z], [x1, y0, z], [x1, y1, z2], [x0, y1, z2]]] : [[[x0, y0, z], [x0, y1, z], [x1, y1, z2], [x1, y0, z2]]];
+  if (isBig(f)) return bigTentQuads(f);
   if (f.type === 'tent') {
     // Toit (avancé de `fly` d'un côté), deux murs, deux pignons. `P` place un point selon le sens du faîte.
     const flip = f.axis === 'y', [a0, a1, b0, b1] = flip ? [y0, y1, x0, x1] : [x0, x1, y0, y1], c = (b0 + b1) / 2, e = z + Math.min(f.wall, z2 - z), P = (a, b, h) => (flip ? [b, a, h] : [a, b, h]);
@@ -420,7 +426,8 @@ export function buildModel(project, cfg = PILOTIS) {
   const joined = new Map(); poles.forEach((p, i) => (p.joints || []).forEach(j => joined.set(j, [...(joined.get(j) || []), i])));
   const links = [...contacts, ...[...joined.values()].flatMap(list => list.slice(1).map(j => ({ i: list[0], j, at: [0.5, 0.5] })))];
   const check = checkStructure({ poles, surfaces, contacts: links, project }, cfg);
-  return { poles, surfaces, nodes, flying: check.flying, coherent: !check.problems.length, beds: surfaces.filter(f => f.type === 'weave' && f.object !== 'dish').length, lashings: nodes.reduce((n, x) => n + x.lashings, 0), totals: total, wood: poles.reduce((n, p) => n + p.length, 0), warnings: [...check.problems, ...warningsFor(project, poles, surfaces, cfg)] };
+  const vehicles = campVehicles(project, cfg);
+  return { poles, surfaces, vehicles, nodes, flying: check.flying, coherent: !check.problems.length, beds: surfaces.filter(f => f.type === 'weave' && f.object !== 'dish').length, lashings: nodes.reduce((n, x) => n + x.lashings, 0), totals: total, wood: poles.reduce((n, p) => n + p.length, 0), warnings: [...check.problems, ...warningsFor(project, poles, surfaces, cfg), ...campWarnings({ poles, surfaces, vehicles }, cfg)] };
 }
 
 // Points les plus proches de deux perches : [distance, point au milieu, position 0-1 sur p, position 0-1 sur q].
@@ -483,7 +490,7 @@ function warningsFor(project, poles, surfaces, cfg) {
   const long = poles.filter(p => p.length > max + 1e-6);
   if (long.length) out.push(`Plus long que ta plus grande perche (${metres(max)}) : ${long.map(p => `${p.label} (${metres(p.length)})`).join(', ')}. Prévois des perches plus longues, ou raccourcis.`);
   const posts = postsOf(project);
-  for (const f of surfaces.filter(x => x.type === 'tent' && x.z > 0.01)) {
+  for (const f of surfaces.filter(x => x.type === 'tent' && x.z > 0.01 && !isBig(x))) {
     if (![...posts.values()].some(p => p.floors.has(round(f.z, 2)) && underRidge(f, p.x, p.y))) out.push(`${f.label} : aucun poteau sous le faîte. Centre la tente sur une rangée de poteaux.`);
     const m = project.settings.module, over = project.squares.find(q => q.z > f.z + 0.01 && q.z < f.z2 && q.i * m < f.x1 - 0.05 && (q.i + 1) * m > f.x0 + 0.05 && q.j * m < f.y1 - 0.05 && (q.j + 1) * m > f.y0 + 0.05);
     if (over) out.push(`${f.label} traverse l’étage à ${metres(over.z)} : monte cet étage ou déplace la tente.`);

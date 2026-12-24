@@ -41,7 +41,7 @@ export function checkStructure({ poles, surfaces, contacts, project }, cfg = PIL
   const leaning = new Set(contacts.filter(c => poles[c.i].objectId !== poles[c.j].objectId).flatMap(c => [poles[c.i], poles[c.j]]).filter(p => p.object === 'ladder').map(p => p.objectId));
   const ladders = project.objects.filter(o => o.type === 'ladder' && !leaning.has(o.id) && poles.some(p => p.objectId === o.id));
   const onDeck = (x, y, z) => project.squares.some(q => Math.abs(q.z - z) < 0.011 && x > q.i * m - 0.05 && x < (q.i + 1) * m + 0.05 && y > q.j * m - 0.05 && y < (q.j + 1) * m + 0.05);
-  const tents = own.filter(f => f.type === 'tent' && f.z > 0.01 && [f.x0 + 0.1, f.x1 - 0.1].some(x => [f.y0 + 0.1, f.y1 - 0.1].some(y => !onDeck(x, y, f.z))));
+  const tents = own.filter(f => f.type === 'tent' && !(f.posts > 0) && f.z > 0.01 && [f.x0 + 0.1, f.x1 - 0.1].some(x => [f.y0 + 0.1, f.y1 - 0.1].some(y => !onDeck(x, y, f.z))));
   const name = list => list.slice(0, 12).map(p => p.label).join(', ') + (list.length > 12 ? '…' : '');
   const problems = [];
   if (flying.length) problems.push(`Ne tient à rien : ${name(flying)}. Accroche ${flying.length > 1 ? 'ces perches' : 'cette perche'} à un poteau ou à une perche portée.`);

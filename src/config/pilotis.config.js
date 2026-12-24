@@ -40,6 +40,25 @@ export const PILOTIS = {
     { id: 'tevent4', name: 'T-Event 4 × 4 m', width: 4, length: 4, ridge: 2.1, wall: 0.6, fly: 0, color: '#8d7440' },
     { id: 'tevent6', name: 'T-Event 4 × 6 m (chambre 4 m)', width: 4, length: 4, ridge: 2.1, wall: 0.6, fly: 2, color: '#8d7440' }
   ],
+  // Grandes tentes, montées au sol avec leurs propres mâts en métal (rien à couper).
+  // hip = recul du faîte à chaque bout (toit à quatre pans ; 0 = deux pans), open = sans murs, masts = mâts, posts = poteaux de côté, owned = nombre en stock.
+  // Chapiteau : le contrat de location compte 3 mâts, 20 poteaux et 20 sardines, comme la fiche T-Event du 10 × 5 m (le 16 × 6 m en a 4, 30 et 26).
+  // Shelters : dimensions données par le staff, 2 mâts et 8 poteaux d'après le contrat ; hauteurs estimées sur photo, à mesurer.
+  bigTents: [
+    { id: 'chapiteau10', name: 'Chapiteau 10 × 5 m', width: 5, length: 10, ridge: 3.5, wall: 1.9, fly: 0, hip: 2.5, open: false, masts: 3, posts: 20, owned: 1, color: '#b7a27a' },
+    { id: 'shelter68', name: 'Shelter 6 × 8 m', width: 6, length: 8, ridge: 2.7, wall: 1.3, fly: 0, hip: 0, open: true, masts: 2, posts: 8, owned: 1, color: '#4d5f45' },
+    { id: 'shelter56', name: 'Shelter 5 × 6 m', width: 5, length: 6, ridge: 2.7, wall: 1.3, fly: 0, hip: 0, open: true, masts: 2, posts: 8, owned: 2, color: '#4d5f45' }
+  ],
+  bigTentDoor: 2,       // largeur de la porte du chapiteau, au milieu du côté avant
+  // Véhicules : pour l'échelle et l'implantation. shape = dessin utilisé (car, van ou trailer).
+  vehicles: [
+    { id: 'car', name: 'Voiture', shape: 'car', w: 1.8, l: 4.4, h: 1.5, color: '#3f6f9f' },
+    { id: 'van', name: 'Camionnette', shape: 'van', w: 2, l: 5.4, h: 2.4, color: '#e8e8e4' },
+    { id: 'trailer', name: 'Remorque', shape: 'trailer', w: 1.6, l: 3.4, h: 1.5, color: '#5b6063' }
+  ],
+  vehiclePrefix: 'C',
+  vehicleColors: ['#3f6f9f', '#a8322c', '#e8e8e4', '#5b6063', '#1f2325', '#3e6b45'],
+  campMargin: 16,       // on peut poser tentes et véhicules jusqu'à X m autour de la grille
   guySpacing: 1,        // un tendeur tous les X m sur les côtés
   tentPost: 0.9,        // les poteaux sous le faîte dépassent du plancher de X m pour tenir ceux de la tente (carnet : 70 cm à 1 m)
   // Préfabriqués : w = largeur, l = profondeur, h = hauteur. Tout se modifie ensuite sur l'objet posé.
