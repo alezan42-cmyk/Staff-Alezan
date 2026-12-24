@@ -5,24 +5,26 @@ export const PILOTIS = {
   // Lettre du nom de chaque perche selon sa direction : V01, H01, T01…
   prefixes: { vertical: 'V', x: 'H', y: 'T', oblique: 'T' }, // x = gauche-droite, y = avant-arrière, oblique = en biais
   prefixLabels: { V: 'Verticales (poteaux)', H: 'Horizontales (gauche-droite)', T: 'Transversales (avant-arrière et en biais)' },
-  surfacePrefixes: { tent: 'TE', roof: 'B', slope: 'B', wall: 'B', floor: 'P', weave: 'L' },
+  surfacePrefixes: { tent: 'TE', roof: 'B', slope: 'B', wall: 'B', floor: 'P', weave: 'L', dish: 'VA' },
   defaults: {
     module: 2,          // côté d'un carré
     height: 2.2,        // hauteur du plancher
     burial: 0.45,       // profondeur du poteau en terre
     above: 0.3,         // dépassement du poteau au-dessus du plancher (poteau de 2,95 m : deux tiennent dans une perche de 6 m)
-    overhang: 0.1,      // dépassement à chaque bout pour le brelage : une perche fait 2,20 m pour un carré de 2 m
-    span: 'square',     // 'square' = une perche par carré ; 'long' = la plus longue perche possible
+    overhang: 0.1,      // dépassement à chaque bout pour le brelage : 4,20 m pour deux carrés de 2 m
+    span: 'pair',       // horizontales : 'pair' = une perche pour deux carrés ; 'square' = une par carré ; 'long' = la plus longue possible
+    splice: false,      // true = accepter des poteaux en deux morceaux quand les perches reçues sont trop courtes
     spacing: 1,         // écart entre deux transversales
     infill: true,       // transversales intermédiaires (lits, plancher)
-    tension: false,     // structure pour les tendeurs de la tente
-    tensionReach: 1,    // … qui dépasse de X m devant et derrière
+    tension: true,      // structure pour les tendeurs, le long des tentes posées sur un plancher
+    tensionReach: 1,    // … à X m des côtés de la tente
     diameter: 0.1       // diamètre moyen d'une perche
   },
   maxHeight: 2.2,       // hauteur de plancher autorisée : avertissement au-delà
   floorGap: 2.2,        // hauteur ajoutée par un nouvel étage
   topFloor: 8,          // hauteur maximale d'un étage dans l'outil
-  // Poteau plus long que les perches reçues : deux morceaux bout à bout, tenus par deux attelles, au-dessus d'un plancher.
+  maxCantilever: 1.3,   // une perche qui dépasse de plus de X m après son dernier appui est signalée
+  // Seulement si « poteaux en deux morceaux » est accepté : deux morceaux bout à bout, tenus par deux attelles, au-dessus d'un plancher.
   splice: { above: 0.55, splint: 1 },
   grid: { cols: 8, rows: 6 },
   snaps: [2, 1, 0.5, 0.1],
@@ -30,12 +32,15 @@ export const PILOTIS = {
   orderLengths: [4, 5, 6, 7],               // longueurs comparées dans « Que commander ? »
   kerf: 0.01,           // bois perdu par trait de scie
   usefulOffcut: 1,      // une chute d'au moins X m est réutilisable
-  // Tentes : dimensions au sol, hauteur du faîte et des côtés, avancée du double toit (fly). Descriptif Alpino du Drive ;
-  // `wall` est une estimation : mesure une tente et corrige ici si besoin.
+  // Tentes : dimensions au sol, hauteur du faîte (ridge) et des côtés (wall), avancée du double toit (fly).
+  // Alpino : fiche du fabricant. T-Event : mâts de 2,10 m d'après sa fiche ; côtés non indiqués, repris du modèle Europ équivalent (60 cm).
   tents: [
-    { id: 'europ4', name: 'Tente 4 × 4 m (Europ)', width: 4, length: 4, ridge: 2.2, wall: 0.9, fly: 0, color: '#2f6b46' },
-    { id: 'europ6', name: 'Tente 4 × 4 m, double toit 6 m', width: 4, length: 4, ridge: 2.2, wall: 0.9, fly: 2, color: '#2f6b46' }
+    { id: 'alpino4', name: 'Alpino 4 × 4 m', width: 4, length: 4, ridge: 2.2, wall: 0.7, fly: 0, color: '#2f6b46' },
+    { id: 'alpino6', name: 'Alpino 4 × 6 m (chambre 4 m)', width: 4, length: 4, ridge: 2.2, wall: 0.7, fly: 2, color: '#2f6b46' },
+    { id: 'tevent4', name: 'T-Event 4 × 4 m', width: 4, length: 4, ridge: 2.1, wall: 0.6, fly: 0, color: '#8d7440' },
+    { id: 'tevent6', name: 'T-Event 4 × 6 m (chambre 4 m)', width: 4, length: 4, ridge: 2.1, wall: 0.6, fly: 2, color: '#8d7440' }
   ],
+  guySpacing: 1,        // un tendeur tous les X m sur les côtés
   tentPost: 0.9,        // les poteaux sous le faîte dépassent du plancher de X m pour tenir ceux de la tente (carnet : 70 cm à 1 m)
   // Préfabriqués : w = largeur, l = profondeur, h = hauteur. Tout se modifie ensuite sur l'objet posé.
   prefabs: {
@@ -47,7 +52,7 @@ export const PILOTIS = {
     table: { name: 'Table et bancs', w: 2.5, l: 0.9, h: 0.8 },
     bench: { name: 'Banc', w: 2, l: 0.3, h: 0.45 },
     fire: { name: 'Table à feu', w: 1.2, l: 0.8, h: 0.5 },
-    dish: { name: 'Vaisselier', w: 1.5, l: 0.7, h: 1.1, shelves: 2 },
+    dish: { name: 'Vaisselier', w: 1, l: 1, h: 1 },                   // cadre carré tissé sur deux pieds en triangle
     shelf: { name: 'Armoire', w: 1.2, l: 0.6, h: 1.6, shelves: 3 },
     gate: { name: 'Portique d’entrée', w: 2, l: 0.1, h: 3 }
   },
@@ -59,7 +64,7 @@ export const PILOTIS = {
   nodeMerge: 0.25,      // brelages à moins de X m, avec une perche commune = un seul nœud
   nodeColor: '#1f4fa3',
   offlinePage: 'pilotis-hors-ligne', // page autonome, utilisable sans connexion (vite.offline.config.js)
-  colors: { V: '#d9622b', H: '#c9a36a', T: '#7f9d5f', tent: '#2f6b46', roof: '#2f5d3a', slope: '#4f7fc4', wall: '#7fb0ea', floor: '#9b6a3c', weave: '#d8c38a', selected: '#e11d74' },
+  colors: { V: '#e4572e', H: '#f2b544', T: '#5aa2d6', tent: '#2f6b46', roof: '#2f5d3a', slope: '#4f7fc4', wall: '#7fb0ea', floor: '#c9935e', weave: '#e9d9a6', selected: '#e11d74', flying: '#ff1010' },
   tarpColors: ['#2f5d3a', '#4f7fc4', '#7fb0ea', '#e3c22b', '#b8493d', '#8a8f94'],
   // Modèles de départ : carrés [colonne, rangée]. La rangée la plus grande est l'avant du pilotis.
   templates: [

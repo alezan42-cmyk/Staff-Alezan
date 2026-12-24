@@ -79,3 +79,5 @@
 .pil-offline>div{display:grid;gap:8px;justify-items:start;padding:12px;border-radius:10px;background:var(--tint,#eef3f8);margin-top:6px}
 .pil-offline p{margin:0;line-height:1.45}
 .pil-offline .button{text-decoration:none}
+
+.pil-ok{margin:8px 0 0;font-size:13px;font-weight:600;color:#1f6b3f}

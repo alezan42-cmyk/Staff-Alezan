@@ -47,7 +47,16 @@ export function prefabPoles(o, { diameter: r, burial, overhang, module }, posts,
     add(at(-W, 0, o.h - r / 2), at(W, 0, o.h - r / 2));
   } else if (o.type === 'fire') frame(o.w, o.l, [o.h], 0, o.h);
   else if (o.type === 'landing') frame(o.w, o.l, [o.h], foot, o.h);
-  else if (o.type === 'shelf' || o.type === 'dish') frame(o.w, o.l, shelvesOf(o, cfg), light, o.h + (o.type === 'shelf' ? 0.1 : 0));
+  else if (o.type === 'shelf') frame(o.w, o.l, shelvesOf(o, cfg), light, o.h + 0.1);
+  else if (o.type === 'dish') {
+    // Cadre carré tissé. De chaque côté, deux jambes partent des bords du cadre et se croisent au sol : un pied en triangle, un seul trou.
+    const deep = Math.max(0.2, light < 0 ? -light : 0.2), k = 1 + deep / o.h;
+    for (const s of [-W, W]) {
+      add(at(s, -L - overhang, o.h - 1.5 * r), at(s, L + overhang, o.h - 1.5 * r));
+      for (const e of [-1, 1]) add(at(s + e * 0.55 * r, e * L, o.h), at(s + e * 0.55 * r, e * L * (1 - k), -deep));
+    }
+    for (const f of [-L + r, L - r]) add(at(-W - overhang, f, o.h - 0.5 * r), at(W + overhang, f, o.h - 0.5 * r));
+  }
   else if (o.type === 'gate') {
     for (const side of [-W, W]) add(at(side, 0, foot), at(side, 0, o.h));
     for (const h of [o.h - 0.2, o.h - 0.7]) add(at(-W - 0.3, r, h), at(W + 0.3, r, h));
@@ -74,7 +83,8 @@ export function prefabSurfaces(o, cfg = PILOTIS) {
   const at = placer(o), rect = (type, s0, s1, f0, f1, h) => { const a = at(s0, f0, h), b = at(s1, f1, h); return { type, x0: Math.min(a[0], b[0]), x1: Math.max(a[0], b[0]), y0: Math.min(a[1], b[1]), y1: Math.max(a[1], b[1]), z: a[2], z2: a[2], axis: 'x', color: cfg.colors[type] }; };
   const W = o.w / 2, L = o.l / 2;
   if (['table', 'landing', 'fire'].includes(o.type)) return [rect('floor', -W, W, -L, L, o.h)];
-  if (o.type === 'shelf' || o.type === 'dish') return shelvesOf(o, cfg).map(h => rect('floor', -W, W, -L, L, h));
+  if (o.type === 'dish') return [rect('weave', -W, W, -L, L, o.h)];
+  if (o.type === 'shelf') return shelvesOf(o, cfg).map(h => rect('floor', -W, W, -L, L, h));
   if (o.type === 'bunk') return [rect('weave', -W, W, 0, o.l, o.h)];
   return [];
 }

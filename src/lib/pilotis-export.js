@@ -1,13 +1,14 @@
 // Exports du simulateur de pilotis : dossier imprimable (PDF) et classeur Excel.
 import { esc } from './escape-html.js';
-import { metres, OBJECT_NAMES, SURFACE_NAMES } from './pilotis.js';
+import { guyText, metres, OBJECT_NAMES, SURFACE_NAMES } from './pilotis.js';
 import { groundPlan, levelPlans, elevation, squareCheck, compactLabels } from './pilotis-plans.js';
 import { PILOTIS } from '../config/pilotis.config.js';
 
-export const usageOf = p => (p.splint ? 'Attelle de poteau' : p.object ? OBJECT_NAMES[p.object] : p.direction === 'vertical' ? 'Poteau' : p.direction === 'oblique' ? 'En biais' : p.level ? `Plancher ${metres(p.level)}` : 'Ajoutée');
+export const guyLines = model => model.surfaces.filter(f => f.guys?.length).map(f => `${f.label} : ${guyText(f.guys)}`);
+export const usageOf = p => (p.splint ? 'Attelle de poteau' : p.rail ? 'Perche de tendeurs' : p.object ? OBJECT_NAMES[p.object] : p.direction === 'vertical' ? 'Poteau' : p.direction === 'oblique' ? 'En biais' : p.level ? `Plancher ${metres(p.level)}` : 'Ajoutée');
 
 export const whereOf = n => (n.joint ? 'Joint d’un poteau' : n.object ? OBJECT_NAMES[n.object] : n.post ? 'Sur un poteau' : 'Entre perches');
-export const surfaceName = f => f.name || (f.object ? `${SURFACE_NAMES[f.type]} · ${OBJECT_NAMES[f.object]}` : SURFACE_NAMES[f.type]);
+export const surfaceName = f => (f.object === 'dish' ? 'Tissage du vaisselier' : null) || f.name || (f.object ? `${SURFACE_NAMES[f.type]} · ${OBJECT_NAMES[f.object]}` : SURFACE_NAMES[f.type]);
 
 // Perches identiques regroupées : « 9 × 3,00 m : V01–V09 ».
 export function groupByLength(poles) {
@@ -61,7 +62,7 @@ ${plan('Implantation des poteaux', groundPlan(model, project), checks ? `Pour v�
 ${levelPlans(model, project).map(l => plan(l.title, l.svg, l.note)).join('')}
 ${plan('Vue de face', elevation(model, project, 'front'))}${plan('Vue de côté (avant à gauche)', elevation(model, project, 'side'))}
 <section><h2>Perches nécessaires (${model.poles.length})</h2><table><thead><tr><th>Type</th><th>Nombre</th><th>Longueur</th><th>Noms</th></tr></thead><tbody>${groupByLength(model.poles).map(g => `<tr><td>${esc(PILOTIS.prefixLabels[g.prefix] || g.prefix)}</td><td>${g.labels.length}</td><td>${metres(g.length)}</td><td>${compactLabels(g.labels)}</td></tr>`).join('')}</tbody></table>
-${model.surfaces.length ? `<h2 style="margin-top:14px">Tentes, bâches, planchers et lits</h2><table><thead><tr><th>Nom</th><th>Type</th><th>Dimensions</th><th>Surface</th></tr></thead><tbody>${model.surfaces.map(f => `<tr><td>${f.label}</td><td>${esc(surfaceName(f))}</td><td>${surfaceText(f)}</td><td>${f.area.toFixed(1).replace('.', ',')} m²</td></tr>`).join('')}</tbody></table>` : ''}</section>
+${model.surfaces.length ? `<h2 style="margin-top:14px">Tentes, bâches, planchers et lits</h2><table><thead><tr><th>Nom</th><th>Type</th><th>Dimensions</th><th>Surface</th></tr></thead><tbody>${model.surfaces.map(f => `<tr><td>${f.label}</td><td>${esc(surfaceName(f))}</td><td>${surfaceText(f)}</td><td>${f.area.toFixed(1).replace('.', ',')} m²</td></tr>`).join('')}</tbody></table>${guyLines(model).map(t => `<p><b>Tendeurs</b> ${esc(t)}</p>`).join('')}` : ''}</section>
 ${model.nodes.length ? `<section><h2>Nœuds (${model.nodes.length}), ${model.lashings} brelages</h2><div class="cols"><table><thead><tr><th>Nœud</th><th>Perches</th><th>Hauteur</th><th>Brelages</th></tr></thead><tbody>${model.nodes.map(n => `<tr><td><b>${n.label}</b></td><td>${n.poles.join(', ')}</td><td>${metres(n.point[2])}</td><td>${n.lashings}</td></tr>`).join('')}</tbody></table></div></section>` : ''}
 <section><h2>Plan de découpe</h2><p class="sub">${esc(cutSummary(cuts).join(' · '))}. Trait de scie : ${Math.round(project.kerf * 1000)} mm. Écris le nom sur chaque morceau dès qu’il est coupé.</p>${cuts.bars.map(b => `<div class="bar"><span>n° ${b.number}<br>${metres(b.stock)}</span>${cutBar(b, longest)}</div>`).join('')}</section>
 </body></html>`;
@@ -76,6 +77,6 @@ export function pilotisSheets({ project, model, cuts, staffName = '' }) {
     { title: 'Découpe', subtitle: [subtitle, ...cutSummary(cuts), ...cutProblems(cuts)].filter(Boolean).join(' · '), columns: [{ header: 'Perche n°', width: 10 }, { header: 'Longueur (m)', width: 14 }, ...Array.from({ length: most }, (_, i) => ({ header: `Morceau ${i + 1}`, width: 16 })), { header: 'Chute (m)', width: 12 }], rows: cuts.bars.map(b => [b.number, cm(b.stock), ...Array.from({ length: most }, (_, i) => (b.items[i] ? `${b.items[i].label} · ${metres(b.items[i].length)}` : '')), cm(b.offcut)]) }
   ];
   if (model.nodes.length) sheets.push({ title: 'Nœuds', subtitle, columns: [{ header: 'Nœud', width: 10 }, { header: 'Perches à brêler', width: 40 }, { header: 'Où', width: 22 }, { header: 'Hauteur (m)', width: 12 }, { header: 'Brelages', width: 10 }], rows: model.nodes.map(n => [n.label, n.poles.join(', '), whereOf(n), cm(n.point[2]), n.lashings]) });
-  if (model.surfaces.length) sheets.push({ title: 'Tentes, bâches, lits', subtitle, columns: [{ header: 'Nom', width: 10 }, { header: 'Type', width: 26 }, { header: 'Largeur (m)', width: 14 }, { header: 'Longueur (m)', width: 14 }, { header: 'Surface (m²)', width: 14 }], rows: model.surfaces.map(f => [f.label, surfaceName(f), cm(f.width), cm(f.length), cm(f.area)]) });
+  if (model.surfaces.length) sheets.push({ title: 'Tentes, bâches, lits', subtitle: [subtitle, ...guyLines(model)].filter(Boolean).join(' · '), columns: [{ header: 'Nom', width: 10 }, { header: 'Type', width: 26 }, { header: 'Largeur (m)', width: 14 }, { header: 'Longueur (m)', width: 14 }, { header: 'Surface (m²)', width: 14 }], rows: model.surfaces.map(f => [f.label, surfaceName(f), cm(f.width), cm(f.length), cm(f.area)]) });
   return sheets;
 }
