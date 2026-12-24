@@ -1,13 +1,15 @@
 // Terrain : téléchargement de la photo aérienne et du relief, et photos gardées dans ce navigateur.
 import { PILOTIS as CFG } from '../config/pilotis.config.js';
 import { isImageData } from '../lib/pilotis.js';
-import { imageSources, imageUrl, reliefPoints, reliefSources, tileOf } from '../lib/pilotis-terrain.js';
+import { gridFor, imageSources, imageUrl, reliefPoints, reliefSources, tileOf } from '../lib/pilotis-terrain.js';
 
 const LIMIT = 20000, images = new Map();
 
+// Raison lisible d'un échec : elle est montrée à l'écran.
+const reason = e => (e.name === 'AbortError' ? 'trop lent' : e instanceof TypeError ? 'connexion bloquée' : e.message || 'illisible');
 async function get(url) {
   const stop = new AbortController(), timer = setTimeout(() => stop.abort(), LIMIT);
-  try { const r = await fetch(url, { signal: stop.signal, credentials: 'omit', referrerPolicy: 'no-referrer' }); if (!r.ok) throw new Error(String(r.status)); return r; } finally { clearTimeout(timer); }
+  try { const r = await fetch(url, { signal: stop.signal, credentials: 'omit', referrerPolicy: 'no-referrer' }); if (!r.ok) throw new Error(`erreur ${r.status}`); return r; } finally { clearTimeout(timer); }
 }
 function draw(bitmap, max) {
   const k = Math.min(1, max / Math.max(bitmap.width, bitmap.height)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(bitmap.width * k)); c.height = Math.max(1, Math.round(bitmap.height * k));
@@ -28,11 +30,11 @@ function brighten({ canvas, context }) {
   for (let i = 0; i < d.length; i += 4) for (let k = 0; k < 3; k++) d[i + k] = Math.min(255, d[i + k] * gain[k]);
   context.putImageData(data, 0, 0);
 }
-const encode = canvas => { let q = 0.8, url = canvas.toDataURL('image/jpeg', q); while (url.length > 700000 && q > 0.35) { q -= 0.12; url = canvas.toDataURL('image/jpeg', q); } return url; };
+const encode = canvas => { let q = 0.8, url = canvas.toDataURL('image/jpeg', q); while (url.length > 1200000 && q > 0.35) { q -= 0.12; url = canvas.toDataURL('image/jpeg', q); } return url; };
 
-async function aerial(at, size) {
+async function aerial(at, w, h, problems) {
   for (const source of imageSources(at)) {
-    try { const picture = draw(await createImageBitmap(await (await get(imageUrl(source, at, size, CFG.terrain.pixels))).blob()), CFG.terrain.pixels); if (!blank(picture)) { brighten(picture); return { url: encode(picture.canvas), credit: source.credit }; } } catch { /* serveur suivant */ }
+    try { const picture = draw(await createImageBitmap(await (await get(imageUrl(source, at, w, h))).blob()), CFG.terrain.pixels[1]); if (!blank(picture)) { brighten(picture); return { url: encode(picture.canvas), credit: source.credit }; } problems.push(`${source.name} : pas de photo ici`); } catch (e) { problems.push(`${source.name} : ${reason(e)}`); }
   }
   return null;
 }
@@ -40,10 +42,10 @@ async function measure(source, points) {
   if (source.type === 'arcgis') {
     const out = new Array(points.length), xs = points.map(p => p[0]), ys = points.map(p => p[1]), extent = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)].join(',');
     let next = 0;
-    // Six demandes à la fois, pour ménager le serveur public.
-    await Promise.all(Array.from({ length: 6 }, async () => {
+    // Huit demandes à la fois, pour ménager le serveur public.
+    await Promise.all(Array.from({ length: 8 }, async () => {
       while (next < points.length) {
-        const k = next++, r = await (await get(`${source.url}?geometry=${points[k].join(',')}&geometryType=esriGeometryPoint&sr=3857&layers=all&tolerance=0&mapExtent=${extent}&imageDisplay=600,600,96&returnGeometry=false&f=json`)).json();
+        const k = next++, url = `${source.url}?geometry=${points[k].join(',')}&geometryType=esriGeometryPoint&sr=3857&layers=all&tolerance=0&mapExtent=${extent}&imageDisplay=600,600,96&returnGeometry=false&f=json`, r = await (await get(url).catch(() => get(url))).json();
         const value = Object.values(r.results?.[0]?.attributes || {}).map(v => Number.parseFloat(v)).find(Number.isFinite); if (value === undefined || Math.abs(value) > 9000) throw new Error('relief absent'); out[k] = value;
       }
     }));
@@ -53,16 +55,17 @@ async function measure(source, points) {
   for (const t of at) { const id = `${t.x}/${t.y}`; if (!tiles.has(id)) tiles.set(id, draw(await createImageBitmap(await (await get(source.url.replace('{z}', source.zoom).replace('{x}', t.x).replace('{y}', t.y))).blob(), { colorSpaceConversion: 'none' }), 256).context); }
   return at.map(t => { const [r, g, b] = tiles.get(`${t.x}/${t.y}`).getImageData(t.px, t.py, 1, 1).data; return r * 256 + g + b / 256 - 32768; });
 }
-async function relief(at, size) {
-  const points = reliefPoints(at, size, CFG.terrain.grid);
-  for (const source of reliefSources(at)) { try { return { heights: await measure(source, points), coarse: Boolean(source.coarse), credit: source.credit }; } catch { /* serveur suivant */ } }
+async function relief(at, w, h, problems) {
+  const points = reliefPoints(at, w, h, gridFor(w, h));
+  for (const source of reliefSources(at)) { try { return { heights: await measure(source, points), coarse: Boolean(source.coarse), credit: source.credit }; } catch (e) { problems.push(`relief ${source.name} : ${reason(e)}`); } }
   return null;
 }
 
-export async function downloadTerrain(at, size) {
-  const [photo, ground] = await Promise.all([aerial(at, size), relief(at, size)]);
-  if (!photo && !ground) return null;
-  return { image: photo ? keepImage(photo.url) : '', photo: Boolean(photo), terrain: { ...at, w: size, h: size, x: 0, y: 0, angle: 0, heights: ground?.heights || null, coarse: ground?.coarse || false, relief: false, credit: [photo?.credit, ground?.credit].filter(Boolean).join(' · ') } };
+// { at, w, h, border } → { image, photo, terrain, problems } ; terrain = null si rien n'a répondu.
+export async function downloadTerrain({ at, w, h, border }) {
+  const problems = [], [photo, ground] = await Promise.all([aerial(at, w, h, problems), relief(at, w, h, problems)]);
+  if (!photo && !ground) return { terrain: null, problems };
+  return { problems, image: photo ? keepImage(photo.url) : '', photo: Boolean(photo), terrain: { ...at, w, h, ...(border ? { border } : {}), x: 0, y: 0, angle: 0, heights: ground?.heights || null, coarse: ground?.coarse || false, relief: false, credit: [photo?.credit, ground?.credit].filter(Boolean).join(' · ') } };
 }
 export async function readPicture(file) {
   if (!/^image\/(jpeg|png|webp)$/.test(file.type)) throw new Error('Choisis une image JPG, PNG ou WebP.');

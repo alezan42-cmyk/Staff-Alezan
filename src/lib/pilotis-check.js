@@ -2,6 +2,8 @@
 import { PILOTIS } from '../config/pilotis.config.js';
 
 const horizontal = p => p.direction !== 'vertical';
+// Point le plus bas, compté depuis le sol à cet endroit.
+const low = p => Math.min(p.a[2], p.b[2]) - (p.lift || 0);
 const flat = p => p.direction === 'x' || p.direction === 'y';
 
 // contacts : [{ i, j, at: [position 0-1 sur i, position 0-1 sur j] }] (indices dans poles).
@@ -10,7 +12,7 @@ export function checkStructure({ poles, surfaces, contacts, project }, cfg = PIL
   for (const c of contacts) { links[c.i].push([c.j, c.at[0]]); links[c.j].push([c.i, c.at[1]]); }
   const carried = new Set(), queue = [], start = n => { if (!carried.has(n)) { carried.add(n); queue.push(n); } };
   const spread = () => { while (queue.length) for (const [n] of links[queue.pop()]) start(n); };
-  poles.forEach((p, n) => { if (Math.min(p.a[2], p.b[2]) <= 0.05) start(n); });
+  poles.forEach((p, n) => { if (low(p) <= 0.05) start(n); });
   spread();
 
   // Un plancher ou un lit tient s'il a une perche portée près de deux bords opposés.
@@ -28,12 +30,12 @@ export function checkStructure({ poles, surfaces, contacts, project }, cfg = PIL
   const own = surfaces.filter(f => !f.object), decks = own.filter(f => f.type === 'floor' || f.type === 'weave'), loose = new Set(decks.filter(f => f.z > 0.05 && !holds(f)).map(f => f.key));
   // Un meuble peut être posé sur un plancher qui tient.
   const boards = decks.filter(f => f.type === 'floor' && !loose.has(f.key));
-  poles.forEach((p, n) => { const low = p.a[2] < p.b[2] ? p.a : p.b; if (p.object && !carried.has(n) && !flat(p) && boards.some(f => low[2] <= f.z + 0.05 && low[2] >= f.z - 0.5 && low[0] > f.x0 - 0.05 && low[0] < f.x1 + 0.05 && low[1] > f.y0 - 0.05 && low[1] < f.y1 + 0.05)) start(n); });
+  poles.forEach((p, n) => { const foot = p.a[2] < p.b[2] ? p.a : p.b; if (p.object && !carried.has(n) && !flat(p) && boards.some(f => foot[2] <= f.z + 0.05 && foot[2] >= f.z - 0.5 && foot[0] > f.x0 - 0.05 && foot[0] < f.x1 + 0.05 && foot[1] > f.y0 - 0.05 && foot[1] < f.y1 + 0.05)) start(n); });
   spread();
 
   const flying = poles.filter((p, n) => !carried.has(n)), single = [], long = [];
   poles.forEach((p, n) => {
-    if (!horizontal(p) || !carried.has(n) || Math.min(p.a[2], p.b[2]) <= 0.05) return;
+    if (!horizontal(p) || !carried.has(n) || low(p) <= 0.05) return;
     const at = links[n].filter(([k]) => carried.has(k)).map(x => x[1] * p.length), lo = Math.min(...at), hi = Math.max(...at);
     if (hi - lo < Math.min(0.25, p.length / 3)) single.push(p); else if (Math.max(lo, p.length - hi) > cfg.maxCantilever + 1e-6) long.push(p);
   });
