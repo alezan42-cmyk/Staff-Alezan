@@ -7,26 +7,34 @@ import { esc } from '../lib/escape-html.js';
 import { cleanFilePart, downloadText } from '../lib/files.js';
 import { downloadXlsx } from '../lib/xlsx-writer.js';
 import { printCamp } from '../lib/camp-export.js';
-import { buildModel, freshProject, fromTemplate, normalizeProject, parseProject, serializeProject, toggleSquare, setPoleEnds, removePole, stretched, distance, nextId, metres, OBJECT_NAMES, SURFACE_NAMES } from '../lib/pilotis.js';
+import { buildModel, freshProject, fromTemplate, normalizeProject, parseProject, serializeProject, toggleSquare, setPoleEnds, removePole, stretched, distance, nextId, metres, previewObject, floorBelow, moveFloor, removeFloor, copyFloor, addFloor, nextFloor, bedAt, toggleBed, fillBeds, addTerrace, tentAt, turnTent, OBJECT_NAMES } from '../lib/pilotis.js';
 import { optimizeCuts, orderOptions } from '../lib/pilotis-cuts.js';
 import { groundPlan, levelPlans, elevation, squareCheck, compactLabels } from '../lib/pilotis-plans.js';
-import { pilotisPrintHtml, pilotisSheets, groupByLength, cutBar, cutSummary, cutProblems, surfaceText, usageOf } from '../lib/pilotis-export.js';
+import { pilotisPrintHtml, pilotisSheets, groupByLength, cutBar, cutSummary, cutProblems, surfaceText, surfaceName, usageOf, whereOf } from '../lib/pilotis-export.js';
 
 const TABS = [['build', 'Construire'], ['plans', 'Plans 2D'], ['poles', 'Perches'], ['cuts', 'Découpe'], ['settings', 'Réglages']];
-const TOOLS = [
-  ['select', 'Choisir'], ['square', `Carré ${CFG.defaults.module} × ${CFG.defaults.module}`], ['post', 'Poteau'], ['pole', 'Perche'],
-  ['roof', 'Bâche à deux pans'], ['slope', 'Bâche plate'], ['wall', 'Bâche verticale'], ['floor', 'Plancher'], ['weave', 'Tissage'],
-  ['ladder', 'Échelle'], ['table', 'Table'], ['fire', 'Table à feu']
+const PREFABS = Object.keys(CFG.prefabs), EDGE = ['rail', 'brace', 'bunk'], FURNITURE = ['table', 'bench', 'fire', 'dish', 'shelf', 'gate', 'landing'], FREE_HEIGHT = ['post', 'pole', 'roof', 'slope', 'wall', 'floor'];
+const TOOL_GROUPS = [
+  ['Structure', [['square', `Carré ${CFG.defaults.module} × ${CFG.defaults.module}`], ['post', 'Poteau'], ['pole', 'Perche']]],
+  ['Tentes et lits', [...CFG.tents.map(t => [`tent:${t.id}`, t.name]), ['bed', 'Lit (tissage)'], ['bunk', CFG.prefabs.bunk.name]]],
+  ['Préfabriqués', [['terrace', 'Terrasse'], ...PREFABS.filter(k => k !== 'bunk').map(k => [k, CFG.prefabs[k].name])]],
+  ['Bâches et planchers', [['roof', 'Bâche à deux pans'], ['slope', 'Bâche plate'], ['wall', 'Bâche verticale'], ['floor', 'Plancher']]]
 ];
 const HELP = {
-  select: 'Clique sur une perche ou une bâche pour la modifier. Maj + clic pour en choisir plusieurs. Glisse pour tourner la vue.',
+  select: 'Clique sur un élément pour le modifier. Reclique pour prendre ce qui est derrière, par exemple un lit sous la tente. Maj + clic pour en choisir plusieurs. Glisse pour tourner la vue.',
   square: 'Clique dans une case pour ajouter un carré avec ses poteaux et ses perches. Clique à nouveau pour le retirer.',
   post: 'Clique à l’endroit du poteau.',
   pole: 'Clique au début, puis à la fin. Le dépassement pour le brelage est ajouté à chaque bout. Change la hauteur entre les deux clics pour une perche en biais.',
-  roof: 'Clique sur deux coins opposés.', slope: 'Clique sur deux coins opposés.', wall: 'Clique au début, puis à la fin du mur.',
-  floor: 'Clique sur deux coins opposés.', weave: 'Clique sur deux coins opposés.',
-  ladder: 'Clique à l’endroit où le haut de l’échelle s’appuie.', table: 'Clique au centre de la table.', fire: 'Clique au centre de la table à feu.'
+  tent: 'Clique au centre de la tente. Place le faîte sur une rangée de poteaux : ils s’allongent pour tenir la tente.',
+  bed: 'Clique entre deux transversales pour tisser un lit. Clique à nouveau pour le retirer.',
+  bunk: 'Clique près du bord d’un carré, du côté où le lit doit s’étendre. Il s’accroche aux deux poteaux.',
+  terrace: 'Clique dans une case : carré, plancher et garde-corps sur les côtés libres.',
+  ladder: 'Clique à l’endroit où le haut de l’échelle s’appuie.',
+  rail: 'Clique près du bord d’un carré.', brace: 'Clique près du bord d’un carré : la croix se pose entre les deux poteaux, sous le plancher.',
+  landing: 'Clique au centre du palier : il se pose à mi-hauteur de l’étage choisi.',
+  roof: 'Clique sur deux coins opposés.', slope: 'Clique sur deux coins opposés.', wall: 'Clique au début, puis à la fin du mur.', floor: 'Clique sur deux coins opposés.'
 };
+const helpOf = tool => HELP[tool.split(':')[0]] || 'Clique au centre.';
 const SETTINGS = [
   ['height', 'Hauteur du plancher (m)', 0.05], ['module', 'Côté d’un carré (m)', 0.1], ['burial', 'Profondeur en terre (m)', 0.05], ['above', 'Poteau au-dessus du plancher (m)', 0.05],
   ['overhang', 'Dépassement à chaque bout (m)', 0.05], ['spacing', 'Écart entre transversales (m)', 0.1], ['diameter', 'Diamètre des perches (m)', 0.01], ['tensionReach', 'Avancée de la structure de tendeurs (m)', 0.1]
@@ -46,7 +54,7 @@ export function renderPilotis({ offline = false } = {}) {
   <div class="pil-tabs" role="tablist">${TABS.map(([id, name]) => `<button type="button" role="tab" id="pil-tab-${id}" aria-controls="pil-panel-${id}" data-tab="${id}">${name}</button>`).join('')}</div>
   <div class="pil-warnings" data-p="warnings" role="status"></div>
   ${TABS.map(([id]) => (id === 'build' ? `<div role="tabpanel" id="pil-panel-build" aria-labelledby="pil-tab-build" class="pil-build">
-    <div class="pil-tools" role="toolbar" aria-label="Outils">${TOOLS.map(([t, name]) => `<button type="button" data-tool="${t}">${name}</button>`).join('')}</div>
+    <div class="pil-tools" role="toolbar" aria-label="Outils"><button type="button" data-tool="select">Choisir</button>${TOOL_GROUPS.map(([group, tools], i) => `<details name="pil-tools"${i ? '' : ' open'}><summary>${group}</summary>${tools.map(([t, name]) => `<button type="button" data-tool="${t}">${esc(name)}</button>`).join('')}</details>`).join('')}</div>
     <div class="pil-stage"><div class="pil-canvas" data-p="canvas" tabindex="0" aria-label="Vue 3D du pilotis"><p class="pil-loading">Chargement de la 3D…</p></div>
       <div class="pil-views">${[['iso', '3D'], ['top', 'Dessus'], ['front', 'Face'], ['side', 'Côté'], ['back', 'Arrière']].map(([v, name]) => `<button type="button" data-look="${v}">${name}</button>`).join('')}</div></div>
     <aside class="pil-side"><p class="pil-help" data-p="help" aria-live="polite"></p><div data-p="options"></div><div data-p="selection"></div></aside></div>` : `<div role="tabpanel" id="pil-panel-${id}" aria-labelledby="pil-tab-${id}" data-panel="${id}" hidden></div>`)).join('')}
@@ -56,7 +64,7 @@ export function renderPilotis({ offline = false } = {}) {
 export function mountPilotis(root) {
   const q = name => root.querySelector(`[data-p="${name}"]`), section = root.querySelector('#pil-root');
   let project = load(), model, cuts = null, undo = [], redo = [], tab = 'build', tool = 'select', first = null, selected = new Set(), viewer = null, closed = false;
-  let work = project.settings.height, snap = CFG.snaps[1], showLabels = true, showSurfaces = true, showNodes = false, noticeTimer;
+  let work = project.settings.height, snap = CFG.snaps[1], showLabels = true, showSurfaces = true, showNodes = false, onlyFloor = false, turn = 0, noticeTimer;
 
   function load() { try { const saved = localStorage.getItem(CFG.storageKey); if (saved) return normalizeProject(JSON.parse(saved)); } catch { /* sauvegarde absente ou illisible */ } return freshProject(); }
   const store = () => { try { localStorage.setItem(CFG.storageKey, JSON.stringify(project)); } catch { say('Ce navigateur ne peut pas garder le projet : télécharge-le avant de quitter.'); } };
@@ -71,60 +79,79 @@ export function mountPilotis(root) {
     undo.push(before); if (undo.length > CFG.undoMax) undo.shift(); redo = [];
     refresh(); store();
   }
-  function travel(from, to) { if (!from.length) return; to.push(JSON.stringify(project)); project = JSON.parse(from.pop()); first = null; work = floors().includes(work) || work === 0 ? work : project.settings.height; refresh(); store(); }
+  function travel(from, to) { if (!from.length) return; to.push(JSON.stringify(project)); project = JSON.parse(from.pop()); first = null; if (work && !project.floors.includes(work)) work = project.settings.height; refresh(); store(); }
   const replace = next => { change(p => { Object.keys(p).forEach(k => delete p[k]); Object.assign(p, next); }); work = project.settings.height; selected.clear(); first = null; refresh(); viewer?.look('iso'); };
 
   function refresh() {
     model = buildModel(project); cuts = null;
-    const keys = new Set([...model.poles.map(p => p.key), ...model.surfaces.map(f => `s:${f.id}`)]);
+    const keys = new Set([...model.poles.map(p => p.key), ...model.surfaces.map(f => f.key)]);
     selected = new Set([...selected].filter(k => keys.has(k)));
     for (const k of ['name', 'season']) if (document.activeElement !== q(k)) q(k).value = project[k];
     root.querySelector('[data-do="undo"]').disabled = !undo.length; root.querySelector('[data-do="redo"]').disabled = !redo.length;
     q('warnings').innerHTML = model.warnings.map(w => `<p>${esc(w)}</p>`).join('');
     scene(); panel();
   }
-  const planeOf = () => (['table', 'fire'].includes(tool) ? 0 : ['square', 'post', 'ladder'].includes(tool) ? work || project.settings.height : work);
+  const kind = () => tool.split(':')[0];
+  // Un palier se pose sur le niveau du dessous ; le reste à la hauteur choisie.
+  const planeOf = () => (tool === 'landing' ? floorBelow(project, work) : work);
   function scene() {
     if (!viewer) return;
     viewer.setPlacing(tool !== 'select');
     viewer.setGround({ cols: project.cols, rows: project.rows, module: project.settings.module, height: planeOf() });
-    viewer.setModel(model, { diameter: project.settings.diameter, selected, showLabels, showSurfaces, showNodes }); viewer.setGhost(null);
+    // Choisir une perche d'un préfabriqué colore tout l'objet.
+    const ids = new Set(model.poles.filter(p => p.object && selected.has(p.key)).map(p => p.objectId)), hot = new Set([...selected, ...model.poles.filter(p => ids.has(p.objectId)).map(p => p.key)]);
+    viewer.setModel(onlyFloor ? slice(model) : model, { diameter: project.settings.diameter, selected, hot, showLabels, showSurfaces, showNodes }); viewer.setGhost(null);
+  }
+  // Ce qui appartient à l'étage choisi : poteaux, et tout ce qui se trouve entre ce plancher et le suivant.
+  function slice(m) {
+    const next = project.floors.find(z => z > work + 0.01) ?? Infinity, inside = z => z >= work - 0.35 && z < next - 0.35;
+    return { ...m, poles: m.poles.filter(p => (p.direction === 'vertical' && !p.object) || inside(Math.min(p.a[2], p.b[2]))), surfaces: m.surfaces.filter(f => inside(f.z)), nodes: m.nodes.filter(n => inside(n.point[2])) };
   }
 
   // ── Panneaux ──
-  const floors = () => [...new Set([project.settings.height, ...project.squares.map(s => s.z)])].sort((a, b) => a - b);
   function panel() {
     root.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === tab));
     root.querySelector('#pil-panel-build').hidden = tab !== 'build';
     root.querySelectorAll('[data-panel]').forEach(el => { el.hidden = el.dataset.panel !== tab; if (!el.hidden) el.innerHTML = PANELS[tab](); });
     if (tab !== 'build') return;
     root.querySelectorAll('[data-tool]').forEach(b => b.setAttribute('aria-pressed', b.dataset.tool === tool));
-    q('help').textContent = first ? (tool === 'pole' ? 'Clique maintenant à la fin de la perche. Échap pour abandonner.' : 'Clique maintenant sur l’autre coin. Échap pour abandonner.') : HELP[tool];
+    q('help').textContent = first ? (tool === 'pole' ? 'Clique maintenant à la fin de la perche. Échap pour abandonner.' : 'Clique maintenant sur l’autre coin. Échap pour abandonner.') : helpOf(tool);
     q('options').innerHTML = optionsHtml(); q('selection').innerHTML = selectionHtml();
   }
   function optionsHtml() {
     const start = model.poles.length || model.surfaces.length ? '' : `<div class="pil-start"><strong>Commencer</strong><p>Pars d’un modèle, ou choisis « Carré » et clique dans la grille.</p>${CFG.templates.map(t => `<button class="button secondary small" type="button" data-template="${t.id}">${esc(t.name)}</button>`).join('')}</div>`;
-    const place = tool === 'select' ? '' : `<div class="pil-fields">${['table', 'fire'].includes(tool) ? '' : `<label>Hauteur de travail (m)<input class="field" type="number" step="0.05" min="0" max="8" list="pil-floors" data-opt="work" value="${r2(work)}"><datalist id="pil-floors">${[0, ...floors()].map(z => `<option value="${z}">`).join('')}</datalist></label>`}${tool === 'square' ? '' : `<label>Accrochage<select class="field" data-opt="snap">${CFG.snaps.map(s => `<option value="${s}"${s === snap ? ' selected' : ''}>tous les ${metres(s, s < 1 ? 1 : 0)}</option>`).join('')}</select></label>`}</div>`;
-    return `${start}${place}<div class="pil-checks"><label><input type="checkbox" data-opt="labels"${showLabels ? ' checked' : ''}> Noms des perches</label><label><input type="checkbox" data-opt="nodes"${showNodes ? ' checked' : ''}> Numéros des nœuds</label><label><input type="checkbox" data-opt="surfaces"${showSurfaces ? ' checked' : ''}> Bâches et planchers</label><label><input type="checkbox" data-set="tension"${project.settings.tension ? ' checked' : ''}> Structure de tendeurs</label><label><input type="checkbox" data-set="infill"${project.settings.infill ? ' checked' : ''}> Transversales intermédiaires</label></div>
-      <p class="pil-count">${model.poles.length ? Object.entries(model.totals).map(([k, n]) => `<span><i style="background:${CFG.colors[k]}"></i>${n} ${k}</span>`).join('') + `<span>${metres(model.wood, 1)} de bois</span><span>${model.nodes.length} nœuds</span>` : ''}</p>`;
+    const chip = (z, name) => `<button type="button" data-floor="${z}" aria-pressed="${Math.abs(z - work) < 0.005}">${name}</button>`, isFloor = project.floors.includes(work), up = nextFloor(project);
+    const levels = `<div class="pil-floors"><strong>Étage de travail</strong><div class="pil-chips">${chip(0, 'Sol')}${project.floors.map((z, i) => chip(z, `${project.floors.length > 1 ? `${i + 1} · ` : ''}${metres(z)}`)).join('')}</div>
+      <div class="pil-actions">${up ? `<button class="button secondary small" type="button" data-do="floor-add">Ajouter un étage</button>${isFloor && project.squares.some(q => q.z === work) ? '<button class="button secondary small" type="button" data-do="floor-copy">Copier au-dessus</button>' : ''}` : ''}${isFloor && project.squares.some(q => q.z === work) ? '<button class="button secondary small" type="button" data-do="fill-beds">Remplir de lits</button>' : ''}${isFloor && project.floors.length > 1 ? '<button class="button secondary small" type="button" data-do="floor-remove">Supprimer l’étage</button>' : ''}</div>
+      ${isFloor ? field('Hauteur de cet étage (m)', `data-floor-height min="0.3" max="${CFG.topFloor}"`, work) : ''}<label class="pil-check"><input type="checkbox" data-opt="only"${onlyFloor ? ' checked' : ''}> Voir seulement ce niveau</label></div>`;
+    const snaps = !['select', 'square', 'bed', 'terrace', ...EDGE].includes(tool), free = FREE_HEIGHT.includes(tool), turns = kind() === 'tent' || tool === 'ladder' || FURNITURE.includes(tool);
+    const place = `${levels}${snaps || free || turns ? `<div class="pil-fields">${free ? field('Autre hauteur (m)', `data-opt="work" min="0" max="${CFG.topFloor}"`, r2(work)) : ''}${snaps ? `<label>Accrochage<select class="field" data-opt="snap">${CFG.snaps.map(v => `<option value="${v}"${v === snap ? ' selected' : ''}>tous les ${metres(v, v < 1 ? 1 : 0)}</option>`).join('')}</select></label>` : ''}${turns ? '<button class="button secondary small" type="button" data-do="turn-tool">Tourner (R)</button>' : ''}</div>` : ''}`;
+    return `${start}${place}<div class="pil-checks"><label><input type="checkbox" data-opt="labels"${showLabels ? ' checked' : ''}> Noms des perches</label><label><input type="checkbox" data-opt="nodes"${showNodes ? ' checked' : ''}> Numéros des nœuds</label><label><input type="checkbox" data-opt="surfaces"${showSurfaces ? ' checked' : ''}> Tentes, bâches, lits, planchers</label><label><input type="checkbox" data-set="tension"${project.settings.tension ? ' checked' : ''}> Structure de tendeurs</label><label><input type="checkbox" data-set="infill"${project.settings.infill ? ' checked' : ''}> Transversales intermédiaires</label></div>
+      <p class="pil-count">${model.poles.length ? Object.entries(model.totals).map(([k, n]) => `<span><i style="background:${CFG.colors[k]}"></i>${n} ${k}</span>`).join('') + `<span>${metres(model.wood, 1)} de bois</span><span>${model.nodes.length} nœuds</span>${model.beds ? `<span>${model.beds} lit${model.beds > 1 ? 's' : ''}</span>` : ''}` : ''}</p>`;
   }
   const move = '<div class="pil-move" role="group" aria-label="Déplacer"><button type="button" data-move="-1,0,0">← Gauche</button><button type="button" data-move="1,0,0">Droite →</button><button type="button" data-move="0,-1,0">Arrière</button><button type="button" data-move="0,1,0">Avant</button><button type="button" data-move="0,0,1">Monter</button><button type="button" data-move="0,0,-1">Descendre</button></div>';
   function selectionHtml() {
-    const poles = model.poles.filter(p => selected.has(p.key)), surfaces = model.surfaces.filter(f => selected.has(`s:${f.id}`)), n = poles.length + surfaces.length;
+    const poles = model.poles.filter(p => selected.has(p.key)), surfaces = model.surfaces.filter(f => !f.object && selected.has(f.key)), n = poles.length + surfaces.length;
     if (!n) return '';
     const remove = `<button class="button secondary small pil-remove" type="button" data-do="remove">Supprimer</button>`, step = `<label>Pas (m)<input class="field" type="number" min="0.01" step="0.05" value="${moveStep}" data-opt="step"></label>`;
     if (n > 1) return `<div class="pil-sel"><strong>${n} éléments : ${compactLabels([...poles, ...surfaces].map(p => p.label))}</strong>${step}${move}${poles.length ? stretch : ''}${remove}</div>`;
     if (surfaces.length) {
-      const f = surfaces[0], tall = ['roof', 'slope', 'wall'].includes(f.type);
-      return `<div class="pil-sel"><strong>${f.label} · ${SURFACE_NAMES[f.type]}</strong><p>${surfaceText(f)}, ${f.area.toFixed(1).replace('.', ',')} m²</p><div class="pil-fields">${field('Gauche', 'data-surface="x0"', f.x0)}${field('Droite', 'data-surface="x1"', f.x1)}${field('Arrière', 'data-surface="y0"', f.y0)}${field('Avant', 'data-surface="y1"', f.y1)}${field(tall ? 'Hauteur basse' : 'Hauteur', 'data-surface="z"', f.z)}${tall ? field(f.type === 'roof' ? 'Hauteur du faîte' : 'Hauteur haute', 'data-surface="z2"', f.z2) : ''}</div>
+      const f = surfaces[0];
+      if (f.type === 'tent') return `<div class="pil-sel"><strong>${f.label} · ${esc(f.name || 'Tente')}</strong><div class="pil-fields">${field('Largeur', 'data-tent="width" min="0.5" max="20"', r2(f.width), 0.1)}${field('Longueur (faîte)', 'data-tent="length" min="0.5" max="20"', r2(f.length), 0.1)}${field('Hauteur du faîte', 'data-tent="ridge" min="0.3" max="6"', r2(f.z2 - f.z))}${field('Hauteur des côtés', 'data-tent="wall" min="0" max="4"', f.wall)}${field('Avancée du double toit', 'data-tent="fly" min="-6" max="6"', f.fly, 0.5)}${field('Posée à', 'data-tent="z" min="0" max="8"', f.z)}</div><p>Une avancée négative passe de l’autre côté.</p><button class="button secondary small" type="button" data-do="turn-tent">Tourner</button>${colors(f)}${step}${move}${remove}</div>`;
+      const tall = ['roof', 'slope', 'wall'].includes(f.type);
+      return `<div class="pil-sel"><strong>${f.label} · ${surfaceName(f)}</strong><p>${surfaceText(f)}, ${f.area.toFixed(1).replace('.', ',')} m²</p><div class="pil-fields">${field('Gauche', 'data-surface="x0"', f.x0)}${field('Droite', 'data-surface="x1"', f.x1)}${field('Arrière', 'data-surface="y0"', f.y0)}${field('Avant', 'data-surface="y1"', f.y1)}${field(tall ? 'Hauteur basse' : 'Hauteur', 'data-surface="z"', f.z)}${tall ? field(f.type === 'roof' ? 'Hauteur du faîte' : 'Hauteur haute', 'data-surface="z2"', f.z2) : ''}</div>
         ${f.type === 'roof' || f.type === 'slope' ? `<label>${f.type === 'roof' ? 'Sens du faîte' : 'Pente'}<select class="field" data-surface="axis"><option value="x"${f.axis === 'x' ? ' selected' : ''}>${f.type === 'roof' ? 'Gauche-droite' : 'Vers l’avant'}</option><option value="y"${f.axis === 'y' ? ' selected' : ''}>${f.type === 'roof' ? 'Arrière-avant' : 'Vers la droite'}</option></select></label>` : ''}
-        <div class="pil-colors" role="group" aria-label="Couleur">${CFG.tarpColors.map(c => `<button type="button" style="background:${c}" data-color="${c}" aria-label="Couleur ${c}" aria-pressed="${c === f.color}"></button>`).join('')}</div>${step}${move}${remove}</div>`;
+        ${colors(f)}${step}${move}${remove}</div>`;
     }
     const p = poles[0], object = p.object && project.objects.find(o => o.id === p.objectId);
-    return `<div class="pil-sel"><strong>${p.label} · ${usageOf(p)}</strong>${field('Longueur (m)', 'data-length min="0.05"', p.length)}${stretch}
-      <details><summary>Position exacte</summary><div class="pil-fields three">${['x', 'y', 'hauteur'].map((name, i) => field(`Début ${name}`, `data-end="a${i}"`, r2(p.a[i]))).join('')}${['x', 'y', 'hauteur'].map((name, i) => field(`Fin ${name}`, `data-end="b${i}"`, r2(p.b[i]))).join('')}</div></details>
-      ${step}${move}${remove}${object ? `<div class="pil-object"><strong>${OBJECT_NAMES[object.type]}</strong><button class="button secondary small" type="button" data-do="turn">Tourner</button><button class="button secondary small" type="button" data-do="remove-object">Tout supprimer</button><p>Les flèches déplacent tout l’ensemble.</p></div>` : ''}</div>`;
+    const single = `${field('Longueur (m)', 'data-length min="0.05"', p.length)}${stretch}
+      <details><summary>Position exacte</summary><div class="pil-fields three">${['x', 'y', 'hauteur'].map((name, i) => field(`Début ${name}`, `data-end="a${i}"`, r2(p.a[i]))).join('')}${['x', 'y', 'hauteur'].map((name, i) => field(`Fin ${name}`, `data-end="b${i}"`, r2(p.b[i]))).join('')}</div></details>`;
+    if (!object) return `<div class="pil-sel"><strong>${p.label} · ${usageOf(p)}</strong>${single}${step}${move}${remove}</div>`;
+    const deep = !['rail', 'brace', 'gate', 'bench', 'ladder'].includes(object.type);
+    return `<div class="pil-sel"><strong>${OBJECT_NAMES[object.type]}</strong><div class="pil-fields">${field('Largeur', 'data-object="w" min="0.3" max="10"', object.w, 0.1)}${deep ? field('Profondeur', 'data-object="l" min="0.3" max="10"', object.l, 0.1) : ''}${field('Hauteur', 'data-object="h" min="0.2" max="8"', object.h)}${field('Posé à', `data-object="z" min="0" max="${CFG.topFloor}"`, object.z)}</div><button class="button secondary small" type="button" data-do="turn">Tourner</button>${step}${move}<button class="button secondary small pil-remove" type="button" data-do="remove-object">Supprimer</button>
+      <details><summary>Seulement la perche ${p.label}</summary><div class="pil-sel">${single}${remove}</div></details></div>`;
   }
+  const colors = f => `<div class="pil-colors" role="group" aria-label="Couleur">${CFG.tarpColors.map(c => `<button type="button" style="background:${c}" data-color="${c}" aria-label="Couleur ${c}" aria-pressed="${c === f.color}"></button>`).join('')}</div>`;
   let moveStep = 0.1;
   const stretch = '<div class="pil-move" role="group" aria-label="Allonger"><button type="button" data-stretch="0,1">Fin +</button><button type="button" data-stretch="0,-1">Fin −</button><button type="button" data-stretch="1,0">Début +</button><button type="button" data-stretch="-1,0">Début −</button></div>';
 
@@ -137,8 +164,8 @@ export function mountPilotis(root) {
       return `<div class="pil-plans">${fig('Implantation des poteaux', groundPlan(model, project), checks)}${levelPlans(model, project).map(l => fig(l.title, l.svg, l.note)).join('')}${fig('Vue de face', elevation(model, project, 'front'))}${fig('Vue de côté', elevation(model, project, 'side'), 'L’avant est à gauche')}</div>`;
     },
     poles: () => (!model.poles.length ? empty : `<h3>${model.poles.length} perches, ${metres(model.wood, 1)} de bois</h3><div class="table-wrap"><table class="pil-table"><thead><tr><th>Type</th><th>Nombre</th><th>Longueur</th><th>Noms</th></tr></thead><tbody>${groupByLength(model.poles).map(g => `<tr><td><i style="background:${CFG.colors[g.prefix]}"></i>${esc(CFG.prefixLabels[g.prefix] || g.prefix)}</td><td>${g.labels.length}</td><td>${metres(g.length)}</td><td>${compactLabels(g.labels)}</td></tr>`).join('')}</tbody></table></div>
-      ${model.surfaces.length ? `<h3>Bâches, planchers et tissages</h3><div class="table-wrap"><table class="pil-table"><thead><tr><th>Nom</th><th>Type</th><th>Dimensions</th><th>Surface</th></tr></thead><tbody>${model.surfaces.map(f => `<tr><td>${f.label}</td><td>${SURFACE_NAMES[f.type]}</td><td>${surfaceText(f)}</td><td>${f.area.toFixed(1).replace('.', ',')} m²</td></tr>`).join('')}</tbody></table></div>` : ''}
-      ${model.nodes.length ? `<h3>${model.nodes.length} nœuds, ${model.lashings} brelages</h3><div class="table-wrap"><table class="pil-table"><thead><tr><th>Nœud</th><th>Perches à brêler</th><th>Où</th><th>Hauteur</th><th>Brelages</th></tr></thead><tbody>${model.nodes.map(n => `<tr><td>${n.label}</td><td>${n.poles.join(', ')}</td><td>${n.object ? OBJECT_NAMES[n.object] : n.post ? 'Sur un poteau' : 'Entre perches'}</td><td>${metres(n.point[2])}</td><td>${n.lashings}</td></tr>`).join('')}</tbody></table></div>` : ''}
+      ${model.surfaces.length ? `<h3>Tentes, bâches, planchers et lits</h3><div class="table-wrap"><table class="pil-table"><thead><tr><th>Nom</th><th>Type</th><th>Dimensions</th><th>Surface</th></tr></thead><tbody>${model.surfaces.map(f => `<tr><td>${f.label}</td><td>${esc(surfaceName(f))}</td><td>${surfaceText(f)}</td><td>${f.area.toFixed(1).replace('.', ',')} m²</td></tr>`).join('')}</tbody></table></div>` : ''}
+      ${model.nodes.length ? `<h3>${model.nodes.length} nœuds, ${model.lashings} brelages</h3><div class="table-wrap"><table class="pil-table"><thead><tr><th>Nœud</th><th>Perches à brêler</th><th>Où</th><th>Hauteur</th><th>Brelages</th></tr></thead><tbody>${model.nodes.map(n => `<tr><td>${n.label}</td><td>${n.poles.join(', ')}</td><td>${whereOf(n)}</td><td>${metres(n.point[2])}</td><td>${n.lashings}</td></tr>`).join('')}</tbody></table></div>` : ''}
       <details class="pil-all"><summary>Liste complète, perche par perche</summary><div class="table-wrap"><table class="pil-table"><thead><tr><th>Nom</th><th>Longueur</th><th>Usage</th></tr></thead><tbody>${model.poles.map(p => `<tr><td>${p.label}</td><td>${metres(p.length)}</td><td>${usageOf(p)}</td></tr>`).join('')}</tbody></table></div></details>`),
     cuts: () => {
       const stock = `<div class="pil-stock"><h3>Perches reçues</h3>${project.stock.map((s, i) => `<div class="pil-stock-row">${field('Longueur (m)', `data-stock="${i}" data-k="length" min="0.5" max="20"`, s.length, 0.1)}<label>Nombre<input class="field" type="number" min="0" step="1" inputmode="numeric" placeholder="à calculer" value="${s.qty ?? ''}" data-stock="${i}" data-k="qty"></label><button class="button secondary small" type="button" data-stock-remove="${i}"${project.stock.length < 2 ? ' disabled' : ''}>Retirer</button></div>`).join('')}
@@ -158,24 +185,43 @@ export function mountPilotis(root) {
   const snapped = ([x, y, z]) => [r2(Math.round(x / snap) * snap), r2(Math.round(y / snap) * snap), z];
   // Une perche posée entre deux points dépasse à chaque bout, pour pouvoir être brêlée.
   const withOverhang = (a, b) => { const o = project.settings.overhang, s = stretched({ a, b }, o, o); return [s.a.map(r2), s.b.map(r2)]; };
+  const placed = (object, point) => ({ add: 'object', object, ...previewObject(project, object), point });
+  // Objet accroché entre deux poteaux : le bord de carré le plus proche du clic.
+  function edgeObject([x, y], z) {
+    const m = project.settings.module, d = CFG.prefabs[tool], line = v => Math.round(v / m) * m, mid = v => (Math.floor(v / m) + 0.5) * m;
+    const alongX = Math.abs(y - line(y)) < Math.abs(x - line(x)), cx = alongX ? mid(x) : line(x), cy = alongX ? line(y) : mid(y), base = tool === 'brace' ? floorBelow(project, z) : z;
+    // Le lit superposé s'étend du côté du clic ; les autres n'ont pas de sens.
+    const back = tool === 'bunk' && (alongX ? y < cy : x < cx);
+    return { type: tool, x: r2(cx), y: r2(cy), dir: (alongX ? 0 : 1) + (back ? 2 : 0), z: base, h: tool === 'brace' ? r2(z - base) : d.h, w: m, l: d.l };
+  }
   function shapeAt(point) {
     const s = project.settings, m = s.module, z = planeOf();
-    if (tool === 'square') { const i = Math.floor(point[0] / m), j = Math.floor(point[1] / m); return i < 0 || j < 0 || i >= project.cols || j >= project.rows ? null : { square: [i, j, z], surfaces: [{ type: 'floor', x0: i * m, y0: j * m, x1: (i + 1) * m, y1: (j + 1) * m, z, z2: z }] }; }
+    const i = Math.floor(point[0] / m), j = Math.floor(point[1] / m), inside = i >= 0 && j >= 0 && i < project.cols && j < project.rows;
+    if (tool === 'square' || tool === 'terrace') return inside ? { cell: [i, j, z], surfaces: [{ type: 'floor', x0: i * m, y0: j * m, x1: (i + 1) * m, y1: (j + 1) * m, z, z2: z }] } : null;
+    if (tool === 'bed') { const bed = bedAt(project, point[0], point[1], z); return { bed, surfaces: [bed] }; }
+    if (EDGE.includes(tool)) return placed(edgeObject(point, z), point);
     const p = snapped(point);
     if (tool === 'post') return { add: 'pole', poles: [[[p[0], p[1], -s.burial], [p[0], p[1], z + s.above]]], point: p };
-    if (tool === 'ladder' || tool === 'table' || tool === 'fire') return { add: 'object', object: { type: tool, x: p[0], y: p[1], dir: 0, h: z || s.height }, point: p };
+    if (kind() === 'tent') { const f = tentAt(CFG.tents.find(t => `tent:${t.id}` === tool), p[0], p[1], z); for (let n = 0; n < turn; n++) turnTent(f); return { add: 'surface', surfaces: [f], point: p }; }
+    if (PREFABS.includes(tool)) {
+      const d = CFG.prefabs[tool], base = tool === 'ladder' ? floorBelow(project, z) : z, h = tool === 'ladder' ? r2(z - base) : tool === 'landing' ? r2((work - z) / 2) : d.h;
+      return placed({ type: tool, x: p[0], y: p[1], dir: turn, z: base, h, w: d.w, l: d.l }, p);
+    }
     if (!first) return { point: p };
     if (tool === 'pole') return distance(first, p) < 0.05 ? { point: p } : { add: 'pole', poles: [withOverhang(first, p)], point: p };
     const [x0, x1] = [first[0], p[0]], [y0, y1] = [first[1], p[1]], wall = tool === 'wall';
     if (wall ? x0 === x1 && y0 === y1 : x0 === x1 || y0 === y1) return { point: p };
-    const w = Math.abs(x1 - x0), l = Math.abs(y1 - y0), low = tool === 'roof' ? z + s.above : wall ? 0 : z;
-    const f = { type: tool, x0: wall ? x0 : Math.min(x0, x1), x1: wall ? x1 : Math.max(x0, x1), y0: wall ? y0 : Math.min(y0, y1), y1: wall ? y1 : Math.max(y0, y1), z: r2(low), z2: r2(tool === 'roof' ? low + CFG.roofRise : wall ? z || s.height : low), axis: w >= l ? 'x' : 'y', color: CFG.colors[tool] };
+    const w = Math.abs(x1 - x0), l = Math.abs(y1 - y0), low = tool === 'roof' ? z + s.above : wall ? floorBelow(project, z) : z;
+    const f = { type: tool, x0: wall ? x0 : Math.min(x0, x1), x1: wall ? x1 : Math.max(x0, x1), y0: wall ? y0 : Math.min(y0, y1), y1: wall ? y1 : Math.max(y0, y1), z: r2(low), z2: r2(tool === 'roof' ? low + CFG.roofRise : wall ? z || project.settings.height : low), axis: w >= l ? 'x' : 'y', color: CFG.colors[tool] };
     return { add: 'surface', surfaces: [f], point: p };
   }
-  function onClick({ point, key, shift }) {
-    if (tool === 'select') { if (!shift) { const only = selected.has(key) && selected.size === 1; selected.clear(); if (key && !only) selected.add(key); } else if (key) { if (!selected.delete(key)) selected.add(key); } scene(); panel(); return; }
+  function onClick({ point, keys, shift }) {
+    // Recliquer au même endroit choisit l'élément suivant, derrière le premier (un lit sous une tente).
+    const current = selected.size === 1 ? keys.indexOf([...selected][0]) : -1, key = keys[shift ? 0 : current + 1] ?? null;
+    if (tool === 'select') { if (!shift) { selected.clear(); if (key) selected.add(key); } else if (key) { if (!selected.delete(key)) selected.add(key); } scene(); panel(); return; }
     const shape = point && shapeAt(point); if (!shape) return;
-    if (shape.square) { change(p => toggleSquare(p, ...shape.square)); return; }
+    if (shape.cell) { change(p => (tool === 'terrace' ? addTerrace : toggleSquare)(p, ...shape.cell)); return; }
+    if (shape.bed) { change(p => toggleBed(p, shape.bed)); return; }
     if (!shape.add) { if (!first) first = shape.point; panel(); return; }
     let key2;
     change(p => {
@@ -186,7 +232,7 @@ export function mountPilotis(root) {
       first = null; selected = new Set([key2]);
     });
   }
-  const onHover = point => { if (!viewer) return; const shape = point && shapeAt(point); if (shape && first && !shape.add) shape.poles = []; viewer.setGhost(shape); };
+  const onHover = point => { if (!viewer) return; const shape = point && shapeAt(point);  viewer.setGhost(shape); };
 
   // ── Modifications de la sélection ──
   function editSelected(fn) { change(p => { for (const pole of model.poles.filter(x => selected.has(x.key))) { const e = fn(pole); if (e) setPoleEnds(p, pole.key, e.a, e.b); } }); }
@@ -195,7 +241,7 @@ export function mountPilotis(root) {
     change(p => {
       const moved = new Set();
       for (const pole of model.poles.filter(x => selected.has(x.key))) {
-        if (pole.object && !v[2]) { if (!moved.has(pole.objectId)) { moved.add(pole.objectId); const o = p.objects.find(x => x.id === pole.objectId); o.x = plus(o.x, v[0]); o.y = plus(o.y, v[1]); } }
+        if (pole.object) { if (!moved.has(pole.objectId)) { moved.add(pole.objectId); const o = p.objects.find(x => x.id === pole.objectId); o.x = plus(o.x, v[0]); o.y = plus(o.y, v[1]); o.z = Math.min(CFG.topFloor, Math.max(0, plus(o.z, v[2]))); } }
         else setPoleEnds(p, pole.key, pole.a.map((n, i) => n + v[i]), pole.b.map((n, i) => n + v[i]));
       }
       for (const f of p.surfaces) if (selected.has(`s:${f.id}`)) { f.x0 = plus(f.x0, v[0]); f.x1 = plus(f.x1, v[0]); f.y0 = plus(f.y0, v[1]); f.y1 = plus(f.y1, v[1]); f.z = Math.max(0, plus(f.z, v[2])); f.z2 = Math.max(0, plus(f.z2, v[2])); }
@@ -203,19 +249,22 @@ export function mountPilotis(root) {
   }
   function removeSelected() { if (!selected.size) return; change(p => { for (const key of selected) { if (key.startsWith('s:')) p.surfaces = p.surfaces.filter(f => `s:${f.id}` !== key); else removePole(p, key); } dropEmptyObjects(p); }); }
   function dropEmptyObjects(p) { const keep = new Set(buildModel(p).poles.map(x => x.objectId)); p.objects = p.objects.filter(o => keep.has(o.id)); for (const k of Object.keys(p.overrides)) if (k.startsWith('o:') && !p.objects.some(o => k.startsWith(`o:${o.id}:`))) delete p.overrides[k]; }
+  function setFloorHeight(from, to) { const target = r2(to); change(p => moveFloor(p, from, target)); if (work === from && project.floors.includes(target)) work = target; panel(); scene(); }
   function setSetting(key, value) {
+    if (key === 'height') { setFloorHeight(project.settings.height, value); return; }
+    change(p => { p.settings = normalizeProject({ ...p, settings: { ...p.settings, [key]: value } }).settings; });
+  }
+  // Largeur et longueur d'une tente changent autour de son centre.
+  function editTent(key, value) {
     change(p => {
-      const before = p.settings.height, next = normalizeProject({ ...p, settings: { ...p.settings, [key]: value } });
-      p.settings = next.settings;
-      if (key !== 'height' || p.settings.height === before) return;
-      // Le plancher change de hauteur : carrés, retouches, planchers et échelles suivent.
-      const z = p.settings.height, from = `:${before.toFixed(2)}:`, to = `:${z.toFixed(2)}:`;
-      p.squares.forEach(s => { if (s.z === before) s.z = z; }); p.objects.forEach(o => { if (o.h === before) o.h = z; });
-      p.surfaces.forEach(f => { if (['floor', 'weave'].includes(f.type) && Math.abs(f.z - before) < 0.01) f.z = f.z2 = z; });
-      p.overrides = Object.fromEntries(Object.entries(p.overrides).map(([k, o]) => [k.replace(from, to), o]));
-      if (work === before) work = z;
+      const f = p.surfaces.find(x => selected.has(`s:${x.id}`)); if (!f) return;
+      if (key === 'width' || key === 'length') { const k = (key === 'length') === (f.axis === 'x') ? 'x' : 'y', c = (f[`${k}0`] + f[`${k}1`]) / 2, half = Math.max(0.5, value) / 2; f[`${k}0`] = r2(c - half); f[`${k}1`] = r2(c + half); }
+      else if (key === 'ridge') f.z2 = r2(f.z + Math.max(0.3, value));
+      else if (key === 'z') { const z = Math.min(CFG.topFloor, Math.max(0, value)); f.z2 = r2(f.z2 + z - f.z); f.z = r2(z); }
+      else f[key] = key === 'wall' ? Math.max(0, value) : Math.min(6, Math.max(-6, value));
     });
   }
+  function useFloor(z) { work = z; first = null; panel(); scene(); }
 
   // ── Exports ──
   const fileName = ext => `${cleanFilePart(['pilotis', project.name, project.season].filter(Boolean).join(' '))}.${ext}`;
@@ -237,16 +286,29 @@ export function mountPilotis(root) {
     save: () => { downloadText(serializeProject(project), fileName('json'), 'application/json'); say('Projet téléchargé. Garde ce fichier dans le Drive : « Ouvrir un projet » le recharge n’importe quelle année.'); },
     xlsx: () => { if (model.poles.length) downloadXlsx(pilotisSheets({ project, model, cuts: getCuts(), staffName: config.staffName }), fileName('xlsx'), { creator: config.staffName }); else say('Construis d’abord un pilotis.'); },
     'stock-add': () => change(p => { const length = CFG.orderLengths.find(l => !p.stock.some(s => s.length === l)) || 5; p.stock.push({ length, qty: null }); }),
+    'floor-add': () => { const z = nextFloor(project); if (z) { change(p => addFloor(p, z)); useFloor(z); } },
+    'floor-copy': () => { const from = work, z = project.floors.find(f => f > from + 0.01) ?? nextFloor(project); if (z) { change(p => copyFloor(p, from, z)); useFloor(z); } },
+    'floor-remove': () => { const z = work; change(p => removeFloor(p, z)); useFloor(project.settings.height); },
+    'fill-beds': () => change(p => fillBeds(p, work)),
+    'turn-tool': () => { turn = (turn + 1) % 4; say('Le prochain élément sera posé dans l’autre sens.'); },
+    'turn-tent': () => change(p => { const f = p.surfaces.find(x => selected.has(`s:${x.id}`)); if (f) turnTent(f); }),
     turn: () => objectAction(o => { o.dir = (o.dir + 1) % 4; }), 'remove-object': () => objectAction((o, p) => { p.objects = p.objects.filter(x => x !== o); dropEmptyObjects(p); })
   };
   function objectAction(fn) { const pole = model.poles.find(p => selected.has(p.key)); if (pole?.object) change(p => fn(p.objects.find(o => o.id === pole.objectId), p)); }
 
+  function pickTool(next) {
+    tool = next; first = null; turn = 0; if (tool !== 'select') selected.clear();
+    // Les meubles se posent au sol par défaut ; la structure, les tentes et les lits sur un plancher.
+    if (['table', 'bench', 'fire', 'dish', 'shelf', 'gate'].includes(tool)) work = 0; else if (tool !== 'select' && !work) work = project.settings.height;
+    panel(); scene();
+  }
   section.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b || b.disabled) return;
     const d = b.dataset;
     if (d.do) ACTIONS[d.do]();
     else if (d.tab) { tab = d.tab; first = null; panel(); scene(); }
-    else if (d.tool) { tool = d.tool; first = null; if (tool !== 'select') selected.clear(); panel(); scene(); }
+    else if (d.tool) pickTool(d.tool);
+    else if (d.floor !== undefined) useFloor(Number(d.floor));
     else if (d.look) viewer?.look(d.look);
     else if (d.template !== undefined) { replace({ ...(d.template ? fromTemplate(d.template) : freshProject()), season: project.season, stock: project.stock }); tab = 'build'; panel(); scene(); viewer?.look('iso'); }
     else if (d.move) moveSelected(d.move.split(',').map(Number));
@@ -261,6 +323,10 @@ export function mountPilotis(root) {
     else if (d.notes !== undefined) change(p => { p.notes = el.value; });
     else if (d.opt === 'work') { if (valid) work = Math.min(8, Math.max(0, r2(value))); panel(); scene(); }
     else if (d.opt === 'snap') { snap = value; }
+    else if (d.opt === 'only') { onlyFloor = el.checked; scene(); }
+    else if (d.floorHeight !== undefined) { if (valid) setFloorHeight(work, value); }
+    else if (d.tent) { if (valid) editTent(d.tent, value); }
+    else if (d.object) { if (valid) objectAction(o => { o[d.object] = Math.min(Number(el.max), Math.max(Number(el.min), value)); }); }
     else if (d.opt === 'step') { if (value > 0) moveStep = value; }
     else if (d.opt === 'labels') { showLabels = el.checked; if (showLabels) showNodes = false; panel(); scene(); }
     else if (d.opt === 'nodes') { showNodes = el.checked; if (showNodes) showLabels = false; panel(); scene(); }
@@ -283,6 +349,7 @@ export function mountPilotis(root) {
     if (command && key === 'z') { e.preventDefault(); if (e.shiftKey) travel(redo, undo); else travel(undo, redo); return; }
     if (command && key === 'y') { e.preventDefault(); travel(redo, undo); return; }
     if (tab !== 'build' || command) return;
+    if (key === 'r' && tool !== 'select') { ACTIONS['turn-tool'](); return; }
     if (e.key === 'Escape') { if (first) first = null; else if (tool !== 'select') tool = 'select'; else selected.clear(); panel(); scene(); }
     else if ((e.key === 'Delete' || e.key === 'Backspace') && selected.size) { e.preventDefault(); removeSelected(); }
     else if (selected.size && e.key.startsWith('Arrow')) { e.preventDefault(); moveSelected({ ArrowLeft: [-1, 0, 0], ArrowRight: [1, 0, 0], ArrowUp: [0, -1, 0], ArrowDown: [0, 1, 0] }[e.key]); }
