@@ -75,3 +75,13 @@ export function slopeOf(project) {
   const gx = (at(cx + e, cy) - at(cx - e, cy)) / (2 * e), gy = (at(cx, cy + e) - at(cx, cy - e)) / (2 * e);
   return { percent: Math.round(Math.hypot(gx, gy) * 100), under: round(Math.max(...under) - Math.min(...under)), range: round(Math.max(...project.terrain.heights) - Math.min(...project.terrain.heights), 1) };
 }
+
+// Recherche d'un village sans se soucier des accents, traits d'union, majuscules ou du code postal.
+const fold = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z]+/g, ' ').trim();
+export const placeKey = text => fold(String(text || '').split(',').find(p => /[a-zà-ÿ]/i.test(p)));
+// Tout ce qui peut porter un accent devient « _ » (un caractère quelconque) ; rien d'autre que des lettres ne passe.
+export const placeWhere = (text, field) => `UPPER(${field}) LIKE '%${placeKey(text).toUpperCase().replace(/[^BDF-HJ-MP-TV-X]/g, '_')}%'`;
+export function rankPlaces(text, list) {
+  const key = placeKey(text), score = p => { const n = fold(p.name); return n === key ? 0 : n.startsWith(key) ? 1 : n.includes(key) ? 2 : 3; };
+  return list.map(p => [score(p), p]).filter(([n]) => n < 3).sort((a, b) => a[0] - b[0] || a[1].name.localeCompare(b[1].name, 'fr')).map(([, p]) => p);
+}

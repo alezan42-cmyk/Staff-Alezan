@@ -3,7 +3,7 @@ import { Map as LeafletMap, TileLayer, Marker, Polygon, Polyline, DivIcon } from
 import 'leaflet/dist/leaflet.css';
 import { PILOTIS as CFG } from '../config/pilotis.config.js';
 import { esc } from '../lib/escape-html.js';
-import { areaOf, areaText, parseCoordinates, surfaceOf, tileUrl } from '../lib/pilotis-terrain.js';
+import { areaOf, areaText, parseCoordinates, placeKey, placeWhere, rankPlaces, surfaceOf, tileUrl } from '../lib/pilotis-terrain.js';
 
 const boxOf = b => (b ? [[b[0], b[1]], [b[2], b[3]]] : undefined);
 const Aerial = TileLayer.extend({ initialize(source, options) { this.source = source; TileLayer.prototype.initialize.call(this, '', options); }, getTileUrl(c) { return tileUrl(this.source, c); } });
@@ -13,9 +13,13 @@ async function findPlace(text) {
   const lists = await Promise.all(CFG.terrain.places.map(async s => {
     const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 6000);
     try {
-      const r = await fetch(s.url.replace('{q}', encodeURIComponent(text)), { signal: stop.signal, credentials: 'omit', referrerPolicy: 'strict-origin-when-cross-origin' }); if (!r.ok) return [];
+      if (s.type === 'arcgis' && placeKey(text).length < 2) return [];
+      const url = s.url.replace('{q}', encodeURIComponent(text)).replace('{where}', s.type === 'arcgis' ? encodeURIComponent(placeWhere(text, s.field)) : '');
+      const r = await fetch(url, { signal: stop.signal, credentials: 'omit', referrerPolicy: 'strict-origin-when-cross-origin' }); if (!r.ok) return [];
       const raw = await r.json();
-      return s.type === 'nominatim' ? raw.map(p => ({ name: p.display_name, lat: Number(p.lat), lng: Number(p.lon) })) : (raw.features || []).slice(0, 5).map(f => ({ name: f.properties.tagtxt || `${f.properties.label}, France`, lat: f.geometry.coordinates[1], lng: f.geometry.coordinates[0] }));
+      if (s.type === 'nominatim') return raw.map(p => ({ name: p.display_name, lat: Number(p.lat), lng: Number(p.lon) }));
+      const found = (raw.features || []).map(f => ({ name: s.type === 'arcgis' ? f.properties[s.field] : `${f.properties.label}, France`, lat: f.geometry.coordinates[1], lng: f.geometry.coordinates[0] }));
+      return s.type === 'arcgis' ? rankPlaces(text, found).slice(0, 5).map(p => ({ ...p, name: `${p.name}, ${s.region}` })) : found;
     } catch { return []; } finally { clearTimeout(timer); }
   }));
   return lists.flat().filter(p => Number.isFinite(p.lat) && Number.isFinite(p.lng)).slice(0, 9);

@@ -7,7 +7,7 @@ import { pilotisPrintHtml, pilotisSheets, cutGroups, whereOf, surfaceName } from
 import { bigTentFrame, bigTentGuys, bigTentQuads, frameText, roofAt, vehicleAt } from '../src/lib/pilotis-camp.js';
 import { mergeModel } from '../src/lib/pilotis-merge.js';
 import { zoneAt, zoneName } from '../src/lib/pilotis-zones.js';
-import { areaOf, areaText, borderOf, fromMercator, imageUrl, surfaceOf, tileUrl, toMercator, boundsOf, imageSources, parseCoordinates, slopeOf } from '../src/lib/pilotis-terrain.js';
+import { areaOf, areaText, borderOf, fromMercator, imageUrl, surfaceOf, tileUrl, toMercator, boundsOf, imageSources, parseCoordinates, placeWhere, rankPlaces, slopeOf } from '../src/lib/pilotis-terrain.js';
 import { readFileSync } from 'node:fs';
 import { groundPlan, levelPlans, elevation } from '../src/lib/pilotis-plans.js';
 
@@ -445,4 +445,11 @@ test('camp autour : un fichier abîmé est nettoyé', () => {
   const p = normalizeProject({ vehicles: [{ type: 'car', x: 1, y: 1, l: 999, color: 'url(x)', dir: 9 }, { type: 'tank' }], surfaces: [{ ...tentAt(chapi, 5, 5, 0), posts: 1e9, masts: -4, model: '<b>' }] });
   assert.equal(p.vehicles.length, 1); assert.deepEqual([p.vehicles[0].l, p.vehicles[0].dir, p.vehicles[0].color], [15, 1, PILOTIS.vehicles[0].color]);
   assert.deepEqual([p.surfaces[0].posts, p.surfaces[0].masts, p.surfaces[0].model], [80, 1, '']); assert.deepEqual(normalizeProject({}).vehicles, []);
+});
+test('terrain : un village se trouve sans accents, avec son code postal, et le nom exact passe en premier', () => {
+  assert.equal(placeWhere('4560 Ocquier', 'NAME'), "UPPER(NAME) LIKE '%__Q___R%'");
+  assert.equal(placeWhere("x' OR 1=1 --", 'NAME'), "UPPER(NAME) LIKE '%X__R%'");
+  const list = ['Liège', 'Angleur', 'Saint-Liège', 'Liégeois'].map(name => ({ name }));
+  assert.deepEqual(rankPlaces('liege', list).map(p => p.name), ['Liège', 'Liégeois', 'Saint-Liège']);
+  assert.deepEqual(rankPlaces('Macon, Momignies', [{ name: 'Macon' }, { name: 'Maçonnerie' }]).map(p => p.name), ['Macon', 'Maçonnerie']);
 });

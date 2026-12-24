@@ -43,7 +43,7 @@ export const PILOTIS = {
     ],
     // Recherche d'un lieu par son nom : tous sont interrogés, dans cet ordre d'affichage.
     places: [
-      { type: 'geojson', url: 'https://geoservices.wallonie.be/geocodeWS/searchAll?levels=1,2,3&crs=EPSG:4326&geom=true&lang=fr&address={q}' },
+      { type: 'arcgis', field: 'NAME', region: 'Wallonie', url: 'https://geoservices.wallonie.be/arcgis/rest/services/DONNEES_BASE/FDC_SPW_ANNOTATIONS/MapServer/6/query?where={where}&outFields=NAME&outSR=4326&resultRecordCount=1000&f=geojson' },
       { type: 'nominatim', url: 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=4&countrycodes=be,fr,lu,nl,de&accept-language=fr&q={q}' },
       { type: 'geojson', url: 'https://data.geopf.fr/geocodage/search?limit=3&q={q}' }
     ],
