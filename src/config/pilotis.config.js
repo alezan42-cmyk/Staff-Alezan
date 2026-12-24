@@ -52,7 +52,7 @@ export const PILOTIS = {
     table: { name: 'Table et bancs', w: 2.5, l: 0.9, h: 0.8 },
     bench: { name: 'Banc', w: 2, l: 0.3, h: 0.45 },
     fire: { name: 'Table à feu', w: 1.2, l: 0.8, h: 0.5 },
-    dish: { name: 'Vaisselier', w: 1, l: 1, h: 1 },                   // cadre carré tissé sur deux pieds en triangle
+    dish: { name: 'Vaisselier', w: 2, l: 1, h: 1 },                   // tablette tissée contre un « mur » (deux poteaux), tenue par une perche en biais de chaque côté
     shelf: { name: 'Armoire', w: 1.2, l: 0.6, h: 1.6, shelves: 3 },
     gate: { name: 'Portique d’entrée', w: 2, l: 0.1, h: 3 }
   },

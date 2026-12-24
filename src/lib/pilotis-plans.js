@@ -73,7 +73,7 @@ function topLabel(p) {
   if (p.direction === 'vertical') return text(p.a[0] + 0.09, p.a[1] - 0.12, p.label, { size: 11, anchor: 'start' });
   const [ax, ay] = p.a, [bx, by] = p.b, len = Math.hypot(bx - ax, by - ay);
   // Écrit là où les perches ne se croisent pas : entre deux transversales, ou entre deux horizontales.
-  const t = p.direction === 'x' ? Math.min(0.5, 0.75 / len) : p.direction === 'y' ? Math.min(0.5, 1.15 / len) : 0.5;
+  const t = p.direction === 'x' ? Math.min(0.5, 0.65 / len) : p.direction === 'y' ? Math.min(0.5, 0.65 / len) : 0.5;
   let angle = Math.atan2(by - ay, bx - ax) * 180 / Math.PI; if (angle > 89 || angle < -90) angle -= 180;
   return text(ax + (bx - ax) * t, ay + (by - ay) * t, p.label, { size: 12, rotate: Math.round(angle) });
 }

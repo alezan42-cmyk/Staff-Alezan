@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PILOTIS } from '../src/config/pilotis.config.js';
-import { freshProject, fromTemplate, buildModel, serializeProject, parseProject, normalizeProject, toggleSquare, setPoleEnds, removePole, splitRun, surfaceSize, surfaceQuads, directionOf, stretched, moveFloor, removeFloor, copyFloor, nextFloor, bedAt, toggleBed, fillBeds, addTerrace, tentAt, turnTent, ladderAt, guyText } from '../src/lib/pilotis.js';
+import { freshProject, fromTemplate, buildModel, serializeProject, parseProject, normalizeProject, toggleSquare, setPoleEnds, removePole, splitRun, surfaceSize, surfaceQuads, directionOf, stretched, moveFloor, removeFloor, copyFloor, nextFloor, bedAt, toggleBed, fillBeds, addTerrace, tentAt, turnTent, ladderAt, guyText, turnSquare, turnFloor, tentTurn, setTentTurn } from '../src/lib/pilotis.js';
 import { optimizeCuts, orderOptions } from '../src/lib/pilotis-cuts.js';
 import { pilotisPrintHtml, pilotisSheets, whereOf, surfaceName } from '../src/lib/pilotis-export.js';
 import { groundPlan, levelPlans, elevation } from '../src/lib/pilotis-plans.js';
@@ -52,10 +52,45 @@ test('échelle : posée contre n’importe quel bord, elle s’appuie dessus, le
   }
 });
 
-test('vaisselier : cadre carré tissé à 1 m, un pied en triangle de chaque côté', () => {
-  const p = freshProject(); p.objects.push(obj('dish')); const m = buildModel(p), legs = m.poles.filter(x => x.direction === 'oblique');
-  assert.equal(m.poles.length, 8); assert.equal(legs.length, 4); assert.ok(m.poles.filter(x => x.direction !== 'oblique').every(x => x.length === 1.2)); assert.ok(m.coherent, m.warnings.join());
-  assert.equal(m.surfaces[0].label, 'VA01'); assert.equal(m.beds, 0); assert.equal(m.surfaces[0].type, 'weave'); assert.equal(m.surfaces[0].z, 1); assert.equal(m.surfaces[0].area, 1);
+test('vaisselier : console contre deux poteaux, triangle rectangle pointe en bas', () => {
+  for (const [x, y, dir] of [[3, 2, 0], [3, 2, 2], [2, 3, 1], [2, 3, 3], [5, 4, 0]]) for (const z of [0, 2.2]) for (const w of [2, 1]) for (const l of [1, 0.6]) {
+    const p = fromTemplate('base'); p.objects.push(obj('dish', { x, y, dir, z, w, l })); const m = buildModel(p), own = m.poles.filter(q => q.object), struts = own.filter(q => q.direction === 'oblique'), tag = `${x},${y} ${dir} ${z} ${w} ${l}`;
+    assert.ok(m.coherent, `${tag} ${m.warnings}`); assert.equal(own.length, w === 2 ? 6 : 7, tag); assert.equal(own.filter(q => q.prefix === 'V').length, 0); assert.equal(struts.length, 2);
+    const ties = tiesOf(m); for (const q of own) assert.ok(ties.get(q.label) >= 2, `${tag} ${q.label}`);
+    // La pointe est contre le mur, le haut au bord de la tablette.
+    for (const q of struts) { const [low, high] = q.a[2] < q.b[2] ? [q.a, q.b] : [q.b, q.a], k = dir % 2 ? 0 : 1, wall = dir % 2 ? x : y; assert.ok(Math.abs(low[k] - wall) < 0.25 && Math.abs(high[k] - wall) > l && low[2] >= z, tag); }
+    assert.equal(m.surfaces[0].label, 'VA01'); assert.equal(m.beds, 0); near(m.surfaces[0].z, z + 1); near(m.surfaces[0].area, w * l);
+  }
+  const alone = freshProject(); alone.objects.push(obj('dish')); assert.ok(buildModel(alone).coherent, 'sans mur, il a ses propres poteaux');
+});
+
+test('séparations : chaque carré a son sens, et tout tient dans tous les réglages', () => {
+  const mixes = { tout: () => true, damier: q => (q.i + q.j) % 2, colonne: q => q.i === 2, rangée: q => q.j === 2 };
+  for (const id of ['base', 'staff']) for (const [mix, pick] of Object.entries(mixes)) for (const span of ['pair', 'square', 'long']) for (const stock of [5, 7]) for (const tent of [null, 0, 1, 2, 3]) {
+    const p = fromTemplate(id); p.settings.span = span; if (span === 'long') p.settings.overhang = 0.15; p.stock = [{ length: stock, qty: null }];
+    p.squares.forEach(q => { if (pick(q)) q.dir = 'x'; }); fillBeds(p, 2.2);
+    if (tent !== null) { const f = { id: 900, ...tentAt(PILOTIS.tents[1], 4, 4, 2.2) }; setTentTurn(f, tent); p.surfaces.push(f); }
+    const m = buildModel(p), tag = `${id} ${mix} ${span} ${stock} ${tent}`; assert.ok(m.coherent, `${tag} ${m.warnings}`); assert.equal(m.beds, p.squares.length * 2, tag);
+    assert.equal(new Set(m.poles.map(q => q.key)).size, m.poles.length, tag);
+    const ties = tiesOf(m); for (const q of m.poles) if (q.prefix !== 'V') assert.ok(ties.get(q.label) >= 2, `${tag} ${q.key}`);
+    assert.ok(Math.max(...m.poles.filter(q => q.level && !q.rail).map(q => q.a[2])) <= 2.16, tag);
+  }
+});
+
+test('tourner un carré : la séparation et ses lits pivotent, deux fois = retour au départ', () => {
+  const p = fromTemplate('base'); fillBeds(p, 2.2); const start = structuredClone(p);
+  assert.ok(turnSquare(p, 1, 1, 2.2)); assert.equal(p.squares[0].dir, 'x'); assert.equal(p.surfaces.length, 8); assert.equal(p.surfaces.filter(f => f.x1 - f.x0 === 2).length, 2); assert.ok(buildModel(p).coherent);
+  toggleBed(p, bedAt(p, 3, 2.4, 2.2)); assert.equal(p.surfaces.length, 7); toggleBed(p, bedAt(p, 3, 2.4, 2.2));
+  assert.deepEqual(parseProject(serializeProject(p)), p);
+  turnSquare(p, 1, 1, 2.2); assert.deepEqual(p.squares, start.squares); assert.equal(buildModel(p).beds, 8); assert.ok(buildModel(p).coherent);
+  turnFloor(p, 2.2); assert.ok(p.squares.every(q => q.dir === 'x')); assert.deepEqual(buildModel(p).totals, { V: 9, H: 5, T: 3 }); turnFloor(p, 2.2); assert.deepEqual(p.squares, start.squares);
+  assert.equal(turnSquare(p, 9, 9, 2.2), false);
+});
+
+test('tente : quatre sens avec avancée, deux sans', () => {
+  const f = tentAt(PILOTIS.tents[1], 4, 4, 2.2), side = () => { const q = surfaceQuads(f).flat(), xs = q.map(v => v[0]), ys = q.map(v => v[1]); return [Math.max(...xs) - 6, Math.max(...ys) - 6, 2 - Math.min(...xs), 2 - Math.min(...ys)]; };
+  for (let n = 0; n < 4; n++) { setTentTurn(f, n); assert.equal(tentTurn(f), n); assert.equal(side().findIndex(v => v === 2), n); }
+  const g = tentAt(PILOTIS.tents[0], 4, 4, 2.2); setTentTurn(g, 1); assert.equal(g.axis, 'y'); setTentTurn(g, 0); assert.equal(g.axis, 'x');
 });
 
 test('perches longues : 3 longueurs et 5 largeurs de 4,30 m, comme dans le carnet', () => {
@@ -88,7 +123,7 @@ test('nœuds : échelle comptée, perche en l’air signalée', () => {
 
 test('préfabriqués : au sol, sur un plancher et dans les quatre sens, chaque perche est attachée', () => {
   for (const type of Object.keys(PILOTIS.prefabs)) for (const dir of [0, 1, 2, 3]) for (const up of [false, true]) {
-    const p = fromTemplate('base'), edge = ['rail', 'brace', 'bunk'].includes(type), at = edge ? (dir % 2 ? { x: 4, y: 3 } : { x: 3, y: 4 }) : { x: 4, y: up ? 4 : 12 };
+    const p = fromTemplate('base'), edge = ['rail', 'brace', 'bunk', 'dish'].includes(type), at = edge ? (dir % 2 ? { x: 4, y: 3 } : { x: 3, y: 4 }) : { x: 4, y: up ? 4 : 12 };
     if (type === 'brace' && up) copyFloor(p, 2.2, 4.4);
     p.objects.push(obj(type, { ...at, dir, z: up ? 2.2 : 0 }));
     const m = buildModel(p), ties = tiesOf(m), own = m.poles.filter(x => x.objectId === 1);

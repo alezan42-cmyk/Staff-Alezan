@@ -50,7 +50,7 @@ export function normalizeProject(raw, cfg = PILOTIS) {
   };
   const cols = Math.round(num(src.cols, 1, 30, base.cols)), rows = Math.round(num(src.rows, 1, 30, base.rows));
   const seen = new Set();
-  const squares = list(src.squares).map(q => ({ i: Math.round(num(q.i, 0, 29, 0)), j: Math.round(num(q.j, 0, 29, 0)), z: round(num(q.z, 0.3, cfg.topFloor, settings.height), 2) }))
+  const squares = list(src.squares).map(q => ({ i: Math.round(num(q.i, 0, 29, 0)), j: Math.round(num(q.j, 0, 29, 0)), z: round(num(q.z, 0.3, cfg.topFloor, settings.height), 2), ...(q.dir === 'x' ? { dir: 'x' } : {}) }))
     .filter(q => { const k = squareKey(q); if (seen.has(k) || q.i >= cols || q.j >= rows) return false; seen.add(k); return true; });
   // Les retouches suivent le numéro des éléments : on garde donc le numéro d'origine quand il est valable.
   const used = new Set();
@@ -79,10 +79,11 @@ export function normalizeProject(raw, cfg = PILOTIS) {
 export const squareKey = q => `${q.i},${q.j},${round(q.z, 2)}`;
 export const nextId = project => 1 + Math.max(0, ...[...project.poles, ...project.objects, ...project.surfaces].map(x => x.id));
 
-export function toggleSquare(project, i, j, z) {
+// dir : sens de la perche de séparation, 'y' (avant-arrière) ou 'x' (gauche-droite).
+export function toggleSquare(project, i, j, z, dir = 'y') {
   if (i < 0 || j < 0 || i >= project.cols || j >= project.rows) return false;
   const key = squareKey({ i, j, z }), at = project.squares.findIndex(q => squareKey(q) === key);
-  if (at >= 0) project.squares.splice(at, 1); else { project.squares.push({ i, j, z: round(z, 2) }); addFloor(project, round(z, 2)); }
+  if (at >= 0) project.squares.splice(at, 1); else { project.squares.push({ i, j, z: round(z, 2), ...(dir === 'x' ? { dir } : {}) }); addFloor(project, round(z, 2)); }
   pruneOverrides(project);
   return true;
 }
@@ -116,15 +117,32 @@ export function removeFloor(project, z) {
   return true;
 }
 export function copyFloor(project, from, to) {
-  for (const q of project.squares.filter(x => x.z === from)) if (!project.squares.some(x => x.i === q.i && x.j === q.j && x.z === to)) project.squares.push({ i: q.i, j: q.j, z: to });
+  for (const q of project.squares.filter(x => x.z === from)) if (!project.squares.some(x => x.i === q.i && x.j === q.j && x.z === to)) project.squares.push({ ...q, z: to });
   addFloor(project, to);
 }
 
 // ── Lits et terrasses ───────────────────────────────────────────────────────
 // Place d'un lit : l'espace entre deux transversales, sur la longueur d'un carré (1 × 2 m).
 export function bedAt(project, x, y, z) {
-  const m = project.settings.module, w = m / Math.max(1, Math.round(m / project.settings.spacing)), i = Math.floor(x / w + 1e-9), j = Math.floor(y / m + 1e-9);
-  return { type: 'weave', x0: round(i * w), x1: round((i + 1) * w), y0: j * m, y1: (j + 1) * m, z, z2: z, axis: 'x', color: PILOTIS.colors.weave };
+  const m = project.settings.module, w = m / Math.max(1, Math.round(m / project.settings.spacing)), i = Math.floor(x / m + 1e-9), j = Math.floor(y / m + 1e-9), across = project.squares.find(q => q.i === i && q.j === j && q.z === z)?.dir === 'x';
+  const a = Math.floor((across ? y : x) / w + 1e-9) * w, rect = across ? { x0: i * m, x1: (i + 1) * m, y0: round(a), y1: round(a + w) } : { x0: round(a), x1: round(a + w), y0: j * m, y1: (j + 1) * m };
+  return { type: 'weave', ...rect, z, z2: z, axis: 'x', color: PILOTIS.colors.weave };
+}
+// Tourne la séparation d'un carré ; ses lits tournent avec elle.
+export function turnSquare(project, i, j, z) {
+  const q = project.squares.find(s => s.i === i && s.j === j && s.z === z); if (!q) return false;
+  const m = project.settings.module, w = m / Math.max(1, Math.round(m / project.settings.spacing));
+  const slots = () => Array.from({ length: Math.round(m / w) }, (_, k) => bedAt(project, i * m + (q.dir === 'x' ? m / 2 : (k + 0.5) * w), j * m + (q.dir === 'x' ? (k + 0.5) * w : m / 2), z));
+  const taken = slots().map(bed => project.surfaces.findIndex(f => sameRect(f, bed)));
+  if (q.dir === 'x') delete q.dir; else q.dir = 'x';
+  slots().forEach((bed, k) => { if (taken[k] >= 0) Object.assign(project.surfaces[taken[k]], { x0: bed.x0, x1: bed.x1, y0: bed.y0, y1: bed.y1 }); });
+  pruneOverrides(project);
+  return true;
+}
+// Tout l'étage dans le même sens : tourne les carrés qui ne l'ont pas encore.
+export function turnFloor(project, z) {
+  const squares = project.squares.filter(q => q.z === z), dir = squares.every(q => q.dir === 'x') ? undefined : 'x';
+  for (const q of squares) if (q.dir !== dir) turnSquare(project, q.i, q.j, z);
 }
 const sameRect = (a, b) => a.type === b.type && ['x0', 'x1', 'y0', 'y1', 'z'].every(k => Math.abs(a[k] - b[k]) < 0.02);
 export function toggleBed(project, bed) {
@@ -134,16 +152,16 @@ export function toggleBed(project, bed) {
 // Un lit dans chaque place libre d'un étage.
 export function fillBeds(project, z) {
   const m = project.settings.module, w = m / Math.max(1, Math.round(m / project.settings.spacing));
-  for (const q of project.squares.filter(s => s.z === z)) for (let x = q.i * m + w / 2; x < (q.i + 1) * m; x += w) {
-    const bed = bedAt(project, x, q.j * m + m / 2, z), taken = project.surfaces.some(f => ['weave', 'floor'].includes(f.type) && onFloor(f.z, z) && Math.min(f.x1, bed.x1) - Math.max(f.x0, bed.x0) > 0.05 && Math.min(f.y1, bed.y1) - Math.max(f.y0, bed.y0) > 0.05);
+  for (const q of project.squares.filter(s => s.z === z)) for (let k = w / 2; k < m; k += w) {
+    const bed = q.dir === 'x' ? bedAt(project, q.i * m + m / 2, q.j * m + k, z) : bedAt(project, q.i * m + k, q.j * m + m / 2, z), taken = project.surfaces.some(f => ['weave', 'floor'].includes(f.type) && onFloor(f.z, z) && Math.min(f.x1, bed.x1) - Math.max(f.x0, bed.x0) > 0.05 && Math.min(f.y1, bed.y1) - Math.max(f.y0, bed.y0) > 0.05);
     if (!taken) toggleBed(project, bed);
   }
 }
 // Terrasse : un carré avec plancher et garde-corps sur les côtés libres.
-export function addTerrace(project, i, j, z, cfg = PILOTIS) {
+export function addTerrace(project, i, j, z, dir = 'y', cfg = PILOTIS) {
   if (i < 0 || j < 0 || i >= project.cols || j >= project.rows) return false;
   const m = project.settings.module, has = (a, b) => project.squares.some(q => q.i === a && q.j === b && q.z === z);
-  if (!has(i, j)) toggleSquare(project, i, j, z);
+  if (!has(i, j)) toggleSquare(project, i, j, z, dir);
   const floor = { type: 'floor', x0: i * m, x1: (i + 1) * m, y0: j * m, y1: (j + 1) * m, z, z2: z, axis: 'x', color: cfg.colors.floor };
   if (!project.surfaces.some(f => sameRect(f, floor))) project.surfaces.push({ id: nextId(project), ...floor });
   // Le côté commun avec une terrasse voisine s'ouvre ; les côtés libres sont fermés.
@@ -188,6 +206,9 @@ export function turnTent(f) {
   if (f.axis === 'y') f.fly = round(-f.fly);
   f.axis = f.axis === 'x' ? 'y' : 'x';
 }
+// Les quatre sens d'une tente : quarts de tour depuis « faîte gauche-droite, avancée à droite ».
+export const tentTurn = f => (f.axis === 'x' ? 0 : 1) + (f.fly < 0 ? 2 : 0);
+export function setTentTurn(f, turn) { for (let n = 0; n < 4 && (f.fly ? tentTurn(f) !== turn : tentTurn(f) % 2 !== turn % 2); n++) turnTent(f); }
 const ridgeOf = f => (f.axis === 'x' ? { across: 1, at: (f.y0 + f.y1) / 2, from: f.x0, to: f.x1 } : { across: 0, at: (f.x0 + f.x1) / 2, from: f.y0, to: f.y1 });
 const underRidge = (f, x, y) => { const r = ridgeOf(f), [across, along] = r.across ? [y, x] : [x, y]; return Math.abs(across - r.at) < 0.06 && along > r.from - 0.06 && along < r.to + 0.06; };
 
@@ -233,18 +254,27 @@ function postPoles(key, { x, y, floors }, top, s, max, splice) {
   return out;
 }
 
+// Groupes de carrés qui se touchent, même par un coin : ils partagent des poteaux.
+function regionsOf(squares) {
+  const left = [...squares], out = [];
+  while (left.length) { const region = [left.pop()]; for (let n = 0; n < region.length; n++) for (let k = left.length - 1; k >= 0; k--) if (Math.abs(left[k].i - region[n].i) <= 1 && Math.abs(left[k].j - region[n].j) <= 1) region.push(...left.splice(k, 1)); out.push(region); }
+  return out;
+}
+
 export function generatePoles(project, cfg = PILOTIS) {
   const { settings: s, squares } = project, m = s.module, d = s.diameter, max = longestStock(project), out = [];
-  const posts = postsOf(project), tents = project.surfaces.filter(f => f.type === 'tent'), needs = project.objects.flatMap(postNeeds);
+  const posts = postsOf(project), tents = project.surfaces.filter(f => f.type === 'tent'), needs = project.objects.flatMap(o => postNeeds(o, m));
   for (const [key, post] of posts) {
     const high = Math.max(...post.floors), near = ([x, y]) => Math.abs(x - post.x) < 0.06 && Math.abs(y - post.y) < 0.06;
     const top = Math.max(high + s.above, ...tents.filter(f => post.floors.has(round(f.z, 2)) && underRidge(f, post.x, post.y)).map(f => f.z + cfg.tentPost), ...needs.filter(near).map(n => n[2]));
     out.push(...postPoles(key, post, top, s, max, cfg.splice));
   }
-  for (const z of [...new Set(squares.map(q => q.z))].sort((a, b) => a - b)) {
-    const at = new Set(squares.filter(q => q.z === z).map(q => `${q.i},${q.j}`)), has = (i, j) => at.has(`${i},${j}`);
+  for (const z of [...new Set(squares.map(q => q.z))].sort((a, b) => a - b)) for (const region of regionsOf(squares.filter(q => q.z === z))) {
+    const at = new Map(region.map(q => [`${q.i},${q.j}`, q.dir === 'x' ? 'x' : 'y'])), has = (i, j) => at.has(`${i},${j}`), dirAt = (i, j) => at.get(`${i},${j}`);
     const range = n => Array.from({ length: n + 1 }, (_, k) => k);
-    const zH = z - 1.5 * d, zT = z - 0.5 * d, tag = z.toFixed(2), o = s.overhang, cells = { square: 1, pair: 2 }[s.span] || Infinity;
+    // Toutes les séparations gauche-droite : les transversales passent dessous et portent les horizontales. Sinon, l'inverse ;
+    // une séparation gauche-droite isolée se brêle alors sous les transversales.
+    const flipped = region.every(q => q.dir === 'x'), zH = z - (flipped ? 0.5 : 1.5) * d, zT = z - (flipped ? 1.5 : 0.5) * d, tag = z.toFixed(2), o = s.overhang, cells = { square: 1, pair: 2 }[s.span] || Infinity;
     const nodesOf = run => [...run, run[run.length - 1] + 1].map(k => k * m);
     // Tronçons d'une file. Deux tronçons qui se suivent passent chacun d'un côté du poteau (side = ±1) pour se croiser au nœud.
     const cut = (run, before = o, after = o, joint = o) => { const first = Math.floor(run[0] / Math.min(cells, 2)) % 2; return splitRun(nodesOf(run), before, after, joint, max, cells).map((g, k) => ({ ...g, id: `${run[0] + g.at}-${run[0] + g.end}`, first: run[0] + g.at, last: run[0] + g.end, side: (first + k) % 2 ? -1 : 1 })); };
@@ -259,14 +289,12 @@ export function generatePoles(project, cfg = PILOTIS) {
         [[f[y0] - s.tensionReach, start - (f[y0] - s.tensionReach), 'r'], [f[y1] + s.tensionReach, f[y1] + s.tensionReach - stop, 'f']].forEach(([where, need, side], n) => {
           if (need > 2 + 1e-6) return;
           if (need > 0.01) out2[n] = Math.max(out2[n], need + o);
-          // Au milieu du plancher, une transversale déjà là sert de perche de tendeurs.
-          else if (ridge === 'y' && Math.abs(where / s.spacing - Math.round(where / s.spacing)) < 0.05 && (s.infill || Math.abs(where / m - Math.round(where / m)) < 0.05)) return;
           const k = `${ridge}:${side}:${round(where)}`; rails.set(k, new Set([...(rails.get(k) || []), line]));
         });
       }
       return out2;
     };
-    const rowY = new Map(); // position exacte de l'horizontale qui passe sous chaque carré
+    const rowY = new Map(), colX = new Map(); // position exacte de la perche au bord de chaque carré
     for (const j of range(project.rows)) for (const run of runsOf(range(project.cols).filter(i => has(i, j) || has(i, j - 1)))) {
       for (const g of cut(run, ...extend('y', j, run))) {
         const y = j * m + g.side * d; out.push({ key: `g:H:${tag}:${j}:${g.id}`, a: [g.from + nudge, y, zH], b: [g.to + nudge, y, zH], level: z });
@@ -274,21 +302,30 @@ export function generatePoles(project, cfg = PILOTIS) {
       }
     }
     for (const i of range(project.cols)) for (const run of runsOf(range(project.rows).filter(j => has(i, j) || has(i - 1, j)))) {
-      for (const g of cut(run, ...extend('x', i, run))) { const x = i * m + g.side * d; out.push({ key: `g:T:${tag}:${i}:${g.id}`, a: [x, g.from + nudge, zT], b: [x, g.to + nudge, zT], level: z }); }
+      for (const g of cut(run, ...extend('x', i, run))) { const x = i * m + g.side * d; out.push({ key: `g:T:${tag}:${i}:${g.id}`, a: [x, g.from + nudge, zT], b: [x, g.to + nudge, zT], level: z }); for (let j = g.first; j < g.last; j++) colX.set(`${i}:${j}`, x); }
     }
-    // Perches des tendeurs, posées sur les perches prolongées.
+    const parts = s.infill ? Math.max(1, Math.round(m / s.spacing)) : 1;
+    // Sans poteau pour la tenir, une séparation se centre sur les perches qui la portent.
+    const span = (g, edges) => { const a = edges(g.first), b = edges(g.last), half = Math.max((g.last - g.first) * m / 2 + o, (b - a) / 2 + 0.06), c = (a + b) / 2; return [c - half, c + half]; };
+    for (let k = 1; k < parts; k++) {
+      for (const i of range(project.cols - 1)) for (const run of runsOf(range(project.rows).filter(j => dirAt(i, j) === 'y'))) for (const g of cut(run)) {
+        const x = (i + k / parts) * m + g.side * d / 2, [a, b] = span(g, j => rowY.get(`${i}:${j}`));
+        out.push({ key: `g:I:${tag}:${i}:${k}:${g.id}`, a: [x, a, zT], b: [x, b, zT], level: z });
+      }
+      for (const j of range(project.rows - 1)) for (const run of runsOf(range(project.cols).filter(i => dirAt(i, j) === 'x'))) for (const g of cut(run)) {
+        const y = (j + k / parts) * m + g.side * d / 2, [a, b] = span(g, i => colX.get(`${i}:${j}`));
+        out.push({ key: `g:J:${tag}:${j}:${k}:${g.id}`, a: [a, y, zH], b: [b, y, zH], level: z });
+      }
+    }
+    // Perches des tendeurs, posées sur les perches prolongées. Au milieu du plancher, une perche déjà là suffit.
+    const covered = (k, w, from, to) => { const line = out.filter(p => Math.abs(p.a[2] - z) < 0.2 && Math.abs(p.a[1 - k] - w) < 0.25 && Math.abs(p.b[1 - k] - w) < 0.25); for (let v = from + 0.3; v < to - 0.2; v += 0.25) if (!line.some(p => p.a[k] <= v && p.b[k] >= v)) return false; return true; };
     for (const [k, lines] of rails) for (const run of runsOf([...lines].sort((a, b) => a - b))) {
       if (run.length < 2) continue;
       // Le tronçon décalé se rapproche de la tente, pour rester sur le bout des perches.
-      const [ridge, side, where] = k.split(':'), inward = side === 'r' ? d : -d, over = o + d;
-      for (const g of cut(run.slice(0, -1), over, over, over)) { const w = Number(where) + (g.side < 0 ? inward : 0), h = ridge === 'y' ? zT : z + d / 2; out.push({ key: `g:R:${tag}:${k}:${g.id}`, a: ridge === 'y' ? [w, g.from, h] : [g.from, w, h], b: ridge === 'y' ? [w, g.to, h] : [g.to, w, h], level: z, rail: true }); }
-    }
-    const parts = s.infill ? Math.max(1, Math.round(m / s.spacing)) : 1;
-    for (const i of range(project.cols - 1)) for (let k = 1; k < parts; k++) for (const run of runsOf(range(project.rows).filter(j => has(i, j)))) {
-      for (const g of cut(run)) {
-        // Sans poteau pour la tenir, la perche se centre sur les horizontales qui la portent.
-        const x = (i + k / parts) * m + g.side * d / 2, y0 = rowY.get(`${i}:${g.first}`), y1 = rowY.get(`${i}:${g.last}`), half = Math.max((g.last - g.first) * m / 2 + o, (y1 - y0) / 2 + 0.06), c = (y0 + y1) / 2;
-        out.push({ key: `g:I:${tag}:${i}:${k}:${g.id}`, a: [x, c - half, zT], b: [x, c + half, zT], level: z });
+      const [ridge, side, where] = k.split(':'), inward = side === 'r' ? d : -d, over = o + d, h = (ridge === 'y' ? zH : zT) + d;
+      for (const g of cut(run.slice(0, -1), over, over, over)) {
+        const w = Number(where) + (g.side < 0 ? inward : 0); if (covered(ridge === 'y' ? 1 : 0, Number(where), g.from, g.to)) continue;
+        out.push({ key: `g:R:${tag}:${k}:${g.id}`, a: ridge === 'y' ? [w, g.from, h] : [g.from, w, h], b: ridge === 'y' ? [w, g.to, h] : [g.to, w, h], level: z, rail: true });
       }
     }
   }
