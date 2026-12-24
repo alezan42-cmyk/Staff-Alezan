@@ -2,7 +2,7 @@
 // Même dessin à l'écran et dans le PDF. Entrée : le modèle calculé par buildModel().
 import { PILOTIS } from '../config/pilotis.config.js';
 import { esc } from './escape-html.js';
-import { metres, OBJECT_NAMES, regionsOf } from './pilotis.js';
+import { metres, OBJECT_NAMES, regionsOf, surfaceQuads } from './pilotis.js';
 import { areaText, borderOf, surfaceOf, terrainCenter } from './pilotis-terrain.js';
 import { bigTentFrame, isBig, tentAxes, vehicleName, vehicleShape } from './pilotis-camp.js';
 
@@ -194,7 +194,8 @@ export function elevation(model, project, side, cfg = PILOTIS) {
       const s = side === 'front' ? 1 : -1, e = -(f.z + Math.min(f.wall, f.z2 - f.z));
       pts = f.axis === along ? [[h0, -f.z], [h1, -f.z], [h1, e], [h1 + s * Math.max(0, f.fly), e], [h1 + s * Math.max(0, f.fly), -f.z2], [h0 + s * Math.min(0, f.fly), -f.z2], [h0 + s * Math.min(0, f.fly), e], [h0, e]] : [[h0, -f.z], [h0, e], [(h0 + h1) / 2, -f.z2], [h1, e], [h1, -f.z]];
     } else if (flat) pts = [[h0, -f.z], [h1, -f.z]];
-    else if (f.type === 'wall' || f.axis === along) pts = [[h0, -f.z], [h1, -f.z], [h1, -f.z2], [h0, -f.z2]];
+    else if (f.type === 'wall') { const quads = surfaceQuads(f), P = p => [side === 'front' ? p[0] : -p[1], -p[2]]; pts = [P(quads[0][0]), P(quads[quads.length - 1][1]), ...quads.slice().reverse().flatMap(q => [P(q[2]), P(q[3])])]; }
+    else if (f.axis === along) pts = [[h0, -f.z], [h1, -f.z], [h1, -f.z2], [h0, -f.z2]];
     else if (f.type === 'roof') pts = [[h0, -f.z], [(h0 + h1) / 2, -f.z2], [h1, -f.z]];
     else pts = [[h0, -f.z], [h1, -f.z2]];
     const closed = pts.length > 2;
