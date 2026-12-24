@@ -30,37 +30,91 @@ export function absorbPosts(built) {
   return out;
 }
 
+// Un poteau trop court monte jusqu'à la perche dessinée (ou mise en pente) qui passe juste au-dessus de lui.
+export function raisePosts(built, d, reach) {
+  const lines = built.filter(p => !p.object && (p.manual || p.edited) && lies(p));
+  return built.map(p => {
+    if (p.object || p.joints?.length || !isUpright(p)) return p;
+    const high = p.a[2] < p.b[2] ? 'b' : 'a', needs = lines.map(q => { const t = along(q, p.a); return t < 0 || t > 1 || Math.hypot(p.a[0] - at(q, t)[0], p.a[1] - at(q, t)[1]) > 1.2 * d ? 0 : at(q, t)[2] + 1.5 * d; }).filter(z => z > p[high][2] && z <= p[high][2] + reach);
+    return needs.length ? { ...p, [high]: [p[high][0], p[high][1], round(Math.max(...needs))] } : p;
+  });
+}
+
 const toSegment = (v, { a, b }) => { const u = b.map((n, i) => n - a[i]), len = u.reduce((n, x) => n + x * x, 0) || 1, t = Math.min(1, Math.max(0, v.reduce((n, x, i) => n + (x - a[i]) * u[i], 0) / len)); return distance(v, a.map((n, i) => n + u[i] * t)); };
 const gap = (p, q) => { const c = closest(p, q); return c ? c[0] : Math.min(toSegment(p.a, q), toSegment(p.b, q), toSegment(q.a, p), toSegment(q.b, p)); };
-const shifted = (p, v) => ({ ...p, a: p.a.map((n, i) => n + v[i]), b: p.b.map((n, i) => n + v[i]) });
+const shifted = (p, da, db = da) => ({ ...p, a: p.a.map((n, i) => n + da[i]), b: p.b.map((n, i) => n + db[i]) });
 const apart = (p, q, reach) => [0, 1, 2].some(k => Math.min(p.a[k], p.b[k]) > Math.max(q.a[k], q.b[k]) + reach || Math.min(q.a[k], q.b[k]) > Math.max(p.a[k], p.b[k]) + reach);
+const run = p => Math.hypot(p.b[0] - p.a[0], p.b[1] - p.a[1]);
+// Perche couchée, à plat ou en pente, dans n'importe quelle direction.
+const lies = p => run(p) > 0.05 && Math.abs(p.b[2] - p.a[2]) <= 0.8 * run(p);
+const slopes = p => Math.abs(p.b[2] - p.a[2]) > 0.03 * run(p);
+const at = (p, t) => p.a.map((n, i) => n + (p.b[i] - n) * t);
+const along = (p, v) => ((v[0] - p.a[0]) * (p.b[0] - p.a[0]) + (v[1] - p.a[1]) * (p.b[1] - p.a[1])) / run(p) ** 2;
+// Croisement vu de dessus : position 0-1 sur chaque perche, ou null. `rise` = écart en hauteur qui les fait juste se toucher, pour un diamètre de 1.
+function crossing(p, q, loose = false) {
+  const u = p.b.map((n, i) => n - p.a[i]), v = q.b.map((n, i) => n - q.a[i]), det = u[0] * v[1] - u[1] * v[0];
+  if (Math.abs(det) < 0.2 * run(p) * run(q)) return null;
+  const w = [q.a[0] - p.a[0], q.a[1] - p.a[1]], t = (w[0] * v[1] - w[1] * v[0]) / det, s = (w[0] * u[1] - w[1] * u[0]) / det;
+  if (!loose && (t < 0 || t > 1 || s < 0 || s > 1)) return null;
+  return { t, s, rise: Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], det) / Math.abs(det) };
+}
 
-// Décale chaque perche dessinée qui en traverse une autre. Couches, comme pour les carrés : les horizontales portent les transversales.
+// Range chaque perche dessinée : d'abord à côté des poteaux, puis posée sur celles qui la portent. Une perche en pente repose vraiment sur ses pannes.
+// Une perche de carré mise en pente se pose aussi sur les autres, sans changer de côté.
 export function settle(built, surfaces, d) {
-  const solid = built.filter(p => !p.object), hand = solid.filter(p => p.manual && !isUpright(p)), done = solid.filter(p => !hand.includes(p)), moves = new Map(), wide = 4 * d;
-  const crossings = p => { const way = lying(p); return way ? solid.filter(q => { const other = q !== p && lying(q); if (!other || other === way || apart(p, q, d)) return false; const c = closest(p, q); return c && c[0] < 0.9 * d; }) : []; };
-  const layers = new Map(hand.map(p => {
-    const cross = crossings(p), way = lying(p); if (!cross.length) return [p, 0];
-    if (way === 'y') return [p, -0.5];
-    // Une horizontale sans poteau ni plancher au-dessus est une perche de tendeurs : elle se pose sur le bout des transversales.
-    const mid = p.a.map((v, i) => (v + p.b[i]) / 2), posts = done.some(q => isUpright(q) && !apart(p, q, d) && gap(p, q) < 0.9 * d), deck = surfaces.some(f => (f.type === 'floor' || f.type === 'weave') && Math.abs(f.z - mid[2]) < 0.1 && mid[0] > f.x0 - 0.05 && mid[0] < f.x1 + 0.05 && mid[1] > f.y0 - 0.05 && mid[1] < f.y1 + 0.05);
-    return [p, posts || deck ? -1.5 : 0.5];
-  }));
-  const placed = p => shifted(p, moves.get(p) || [0, 0, (layers.get(p) || 0) * d]);
-  for (const p of hand) {
-    const z = layers.get(p) * d, len = Math.hypot(p.b[0] - p.a[0], p.b[1] - p.a[1]), n = [-(p.b[1] - p.a[1]) / len, (p.b[0] - p.a[0]) / len], sign = (Math.abs(n[0]) > Math.abs(n[1]) ? n[0] : n[1]) < 0 ? -1 : 1, cross = crossings(p), around = done.filter(q => !apart(p, q, wide));
+  const solid = built.filter(p => !p.object), hand = solid.filter(p => (p.manual && !isUpright(p)) || (p.edited && lies(p) && slopes(p))), fixed = solid.filter(p => !hand.includes(p)), uprights = fixed.filter(isUpright), now = new Map(solid.map(p => [p, p]));
+  const NEAR = 1.75 * d, meets = new Map(hand.map(p => [p, lies(p) ? solid.flatMap(q => { if (q === p || !lies(q)) return []; const c = crossing(p, q); return c && Math.abs(at(p, c.t)[2] - at(q, c.s)[2]) <= NEAR ? [q] : []; }) : []]));
+
+  // 1. À côté des poteaux et des perches de la même file, en gardant de quoi brêler à chaque bout.
+  const done = [...fixed];
+  for (const p of hand.filter(x => x.manual)) {
+    const len = run(p) || 1, n = [-(p.b[1] - p.a[1]) / len, (p.b[0] - p.a[0]) / len], sign = (Math.abs(n[0]) > Math.abs(n[1]) ? n[0] : n[1]) < 0 ? -1 : 1, flat = lies(p), mine = meets.get(p), beside = done.filter(q => !mine.includes(q) && !(flat && lies(q) && crossing(p, q))).map(q => now.get(q)).filter(q => !apart(p, q, 4 * d)), held = uprights.filter(q => gap(p, q) < 0.9 * d);
     let best = null;
     for (const k of [0, 1, -1, 2, -2]) {
-      const v = [n[0] * k * d * sign, n[1] * k * d * sign, z], moved = shifted(p, v);
-      // Une place où l'on traverse une perche est mauvaise ; une place où il ne reste plus de bout pour le brelage aussi, mais moins.
-      const cost = 10 * around.filter(q => gap(moved, q) < 0.95 * d).length + 3 * cross.filter(q => { const o = placed(q), c = closest(moved, o); return !c || Math.min(c[2], 1 - c[2]) * distance(p.a, p.b) < 0.04 || Math.min(c[3], 1 - c[3]) * distance(q.a, q.b) < 0.04; }).length + Math.abs(k) * 0.1;
-      if (!best || cost < best.cost - 1e-9) best = { cost, v };
+      const v = [n[0] * k * d * sign, n[1] * k * d * sign, 0], moved = shifted(p, v);
+      const lost = meets.get(p).filter(q => { const o = now.get(q), c = crossing(moved, o); return !c || Math.min(c.t, 1 - c.t) * run(p) < 0.04 || Math.min(c.s, 1 - c.s) * run(o) < 0.04; }).length + held.filter(q => gap(moved, q) > 1.25 * d).length;
+      const cost = 10 * beside.filter(q => gap(moved, q) < 0.95 * d).length + 3 * lost + Math.abs(k) * 0.1;
+      if (!best || cost < best.cost - 1e-9) best = { cost, moved };
       if (cost === 0) break;
     }
-    moves.set(p, best.v); done.push(shifted(p, best.v));
+    now.set(p, best.moved); done.push(p);
   }
-  return built.map(p => { const v = moves.get(p); return v?.some(n => Math.abs(n) > 1e-6) ? { ...shifted(p, v), nudge: v.map(round) } : p; });
+  // Une perche écartée du poteau peut passer juste au-delà du bout d'une autre : celle-ci s'allonge de quelques centimètres pour garder son brelage.
+  for (const p of hand.filter(x => x.manual)) for (const q of meets.get(p)) {
+    const me = now.get(p), c = crossing(me, now.get(q), true), len = run(me), spare = 0.08 / len, most = 2.5 * d / len; if (!c) continue;
+    if (c.t < spare && c.t > -most) now.set(p, { ...me, a: at(me, c.t - spare) }); else if (c.t > 1 - spare && c.t < 1 + most) now.set(p, { ...me, b: at(me, c.t + spare) });
+  }
+
+  // 2. Qui porte qui : 0 et 1 = horizontales puis transversales d'un plancher, 2 = chevrons, 3 = perche posée par-dessus (tendeurs, lattes de toit).
+  const ranks = new Map(), rank = p => {
+    if (ranks.has(p)) return ranks.get(p);
+    const way = lying(p), post = uprights.some(q => gap(p, q) < 1.3 * d), mid = at(p, 0.5), touching = meets.get(p) || [];
+    const deck = () => surfaces.some(f => (f.type === 'floor' || f.type === 'weave') && Math.abs(f.z - mid[2]) < 0.2 && mid[0] > f.x0 - 0.05 && mid[0] < f.x1 + 0.05 && mid[1] > f.y0 - 0.05 && mid[1] < f.y1 + 0.05);
+    const r = slopes(p) ? 2 : !post && hand.includes(p) && touching.some(slopes) ? 3 : way === 'x' ? (post || !hand.includes(p) || deck() ? 0 : 3) : way === 'y' ? 1 : 1.5;
+    ranks.set(p, r); return r;
+  };
+  const order = hand.filter(lies).sort((p, q) => rank(p) - rank(q));
+  for (const p of order) {
+    const me = now.get(p), r = rank(p), under = meets.get(p).filter(q => rank(q) < r || (rank(q) === r && r >= 1.5 && order.indexOf(q) < order.indexOf(p) && order.includes(q))), over = meets.get(p).filter(q => rank(q) > r && rank(q) < 2);
+    // Plancher : le dessus des transversales arrive à la hauteur dessinée, les horizontales passent juste dessous.
+    if (r < 2) { const dz = r === 0 ? (over.length ? -1.5 : 0) : under.length || over.length ? -0.5 : 0; if (dz) now.set(p, shifted(me, [0, 0, dz * d])); if (r < 1.5) continue; }
+    const line = now.get(p), lifts = under.flatMap(q => { const c = crossing(line, now.get(q)); return c ? [{ t: c.t, up: at(now.get(q), c.s)[2] + c.rise * d - at(line, c.t)[2] }] : []; }).sort((x, y) => x.t - y.t);
+    if (!lifts.length) continue;
+    const first = lifts[0], last = lifts[lifts.length - 1]; let za = Math.max(...lifts.map(l => l.up)), zb = za;
+    // Portée à deux endroits écartés : elle prend exactement la pente de ses appuis, si ce n'est qu'un ajustement.
+    if (last.t - first.t > 0.25 && Math.abs(last.up - first.up) < 1.2 * d) { const k = (last.up - first.up) / (last.t - first.t), up = t => first.up + k * (t - first.t), more = Math.max(0, ...lifts.map(l => l.up - up(l.t))); za = up(0) + more; zb = up(1) + more; }
+    now.set(p, shifted(line, [0, 0, za], [0, 0, zb]));
+  }
+  return built.map(p => { const q = now.get(p); if (!q || q === p) return p; const nudge = { a: q.a.map((n, i) => round(n - p.a[i])), b: q.b.map((n, i) => round(n - p.b[i])) }; return [...nudge.a, ...nudge.b].some(n => Math.abs(n) > 1e-6) ? { ...p, a: q.a, b: q.b, nudge } : p; });
 }
+// Bâche plate posée sur des chevrons : hauteurs à ses deux bords et sens de la pente, ou null si rien n'est en pente dessous.
+export function pitchOf(poles, { x0, x1, y0, y1 }, d) {
+  const under = poles.filter(p => { const m = at(p, 0.5); return !p.object && lies(p) && slopes(p) && lying(p) && m[0] > x0 - 0.15 && m[0] < x1 + 0.15 && m[1] > y0 - 0.15 && m[1] < y1 + 0.15; }), way = under[0] && lying(under[0]), k = way === 'x' ? 0 : 1;
+  const climbs = under.map(p => (p.b[2] - p.a[2]) / (p.b[k] - p.a[k])); if (!under.length || under.some(p => lying(p) !== way) || Math.max(...climbs) - Math.min(...climbs) > 0.12) return null;
+  const top = v => round(Math.max(...under.map((p, i) => p.a[2] + climbs[i] * (v - p.a[k]))) + 0.7 * d); return { z: top(k ? y0 : x0), z2: top(k ? y1 : x1), axis: k ? 'x' : 'y' };
+}
+// La perche telle qu'elle a été dessinée, sans le décalage d'assemblage.
+export const drawn = p => (p.nudge ? { a: p.a.map((n, i) => n - p.nudge.a[i]), b: p.b.map((n, i) => n - p.nudge.b[i]) } : { a: [...p.a], b: [...p.b] });
 
 // Structure de tendeurs pour une tente posée sur une structure dessinée à la main : les transversales des poteaux s'avancent, une perche se pose au bout.
 export function addRails(project, f, nextId) {

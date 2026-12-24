@@ -6,7 +6,7 @@ import { optimizeCuts, orderOptions } from '../src/lib/pilotis-cuts.js';
 import { pilotisPrintHtml, pilotisSheets, cutGroups, whereOf, surfaceName } from '../src/lib/pilotis-export.js';
 import { bigTentFrame, bigTentGuys, bigTentQuads, frameText, roofAt, vehicleAt } from '../src/lib/pilotis-camp.js';
 import { mergeModel } from '../src/lib/pilotis-merge.js';
-import { addRails, mergeUprights } from '../src/lib/pilotis-joints.js';
+import { addRails, drawn, mergeUprights, pitchOf } from '../src/lib/pilotis-joints.js';
 import { zoneAt, zoneName } from '../src/lib/pilotis-zones.js';
 import { gridCenter, usedCells, gridRoom, growTo, keepCamp, resizeGrid, slideCamp, trimGrid, turnTerrain } from '../src/lib/pilotis-grid.js';
 import { areaOf, areaText, borderOf, fromMercator, imageUrl, surfaceOf, tileUrl, toMercator, boundsOf, imageSources, parseCoordinates, placeWhere, rankPlaces, slopeOf, groundOf, terrainCenter } from '../src/lib/pilotis-terrain.js';
@@ -532,4 +532,33 @@ test('toit en pente : les chevrons gardent leur lettre et se posent sur les pann
 test('plans : les étages dessinés à la main ont chacun leur plan', () => {
   const p = byHand(); p.surfaces.push({ id: nextId(p), type: 'floor', x0: 2, x1: 6, y0: 4, y1: 6, z: 2.2, z2: 2.2, axis: 'x', color: '#c9935e' }); for (const y of [4, 6]) p.poles.push({ id: nextId(p), a: [1.9, y, 2.2], b: [6.1, y, 2.2] });
   const titles = levelPlans(buildModel(p), p).map(l => l.title).join(' | '); assert.match(titles, /2,20 m/); assert.match(titles, /4,40 m/); assert.doesNotMatch(titles, /autres hauteurs/);
+});
+
+// Toits dessinés à la main : poteaux, pannes, puis chevrons d'une panne à l'autre.
+const roof = build => { const p = freshProject(), add = (a, b, o = 0.1) => { const e = o ? stretched({ a, b }, o, o) : { a, b }; p.poles.push({ id: nextId(p), a: e.a.map(v => +v.toFixed(2)), b: e.b.map(v => +v.toFixed(2)) }); }; p.stock = [{ length: 9, qty: null }]; build(add, (x, y, top) => add([x, y, -0.45], [x, y, top], 0)); return p; };
+const ROOFS = {
+  'un pan vers l’avant': roof((add, post) => { for (const x of [2, 4, 6]) for (const [y, z] of [[2, 2.2], [4, 2.6], [6, 3]]) post(x, y, z + 0.3); for (const [y, z] of [[2, 2.2], [4, 2.6], [6, 3]]) add([2, y, z], [6, y, z]); for (const x of [2, 3, 4, 5, 6]) add([x, 2, 2.2], [x, 6, 3]); }),
+  'un pan vers la droite': roof((add, post) => { for (const x of [2, 4, 6]) { for (const y of [2, 4]) post(x, y, 2.1 + 0.2 * x); add([x, 2, 1.8 + 0.2 * x], [x, 4, 1.8 + 0.2 * x]); } for (const y of [2, 3, 4]) add([2, y, 2.2], [6, y, 3]); }),
+  'deux pans': roof((add, post) => { for (const x of [2, 6]) for (const [y, z] of [[2, 2.2], [4, 3.2], [6, 2.2]]) post(x, y, z + 0.3); for (const [y, z] of [[2, 2.2], [4, 3.2], [6, 2.2]]) add([2, y, z], [6, y, z]); for (const x of [2, 4, 6]) { add([x, 2, 2.2], [x, 4, 3.2]); add([x, 6, 2.2], [x, 4, 3.2]); } }),
+  'lattes sur chevrons': roof((add, post) => { for (const x of [2, 6]) { post(x, 2, 2.5); post(x, 6, 3.3); add([x, 2, 2.2], [x, 6, 3]); } for (const y of [2, 3, 4, 5, 6]) add([2, y, 1.8 + 0.2 * y], [6, y, 1.8 + 0.2 * y]); }),
+  'poteaux trop courts': roof((add, post) => { for (const x of [2, 6]) { post(x, 2, 2.5); post(x, 6, 2.5); } for (const [y, z] of [[2, 2.2], [6, 3]]) add([2, y, z], [6, y, z]); for (const x of [2, 4, 6]) add([x, 2, 2.2], [x, 6, 3]); }),
+  'en diagonale': roof((add, post) => { post(2, 2, 2.5); post(6, 6, 3.3); add([2, 2, 2.2], [6, 6, 3]); })
+};
+test('pentes : les toits tiennent, sans perche qui en traverse une autre, et sans dériver', () => {
+  for (const [name, p] of Object.entries(ROOFS)) {
+    const m = buildModel(p); assert.deepEqual(crossed(m), [], name); assert.ok(m.coherent, `${name} : ${m.warnings.join(' ')}`);
+    const before = JSON.stringify(p.poles.filter(x => x.a[0] !== x.b[0] || x.a[1] !== x.b[1])); for (const q of m.poles.filter(x => x.direction !== 'vertical')) setPoleEnds(p, q.key, q.a, q.b, q.nudge);
+    assert.equal(JSON.stringify(p.poles.filter(x => x.a[0] !== x.b[0] || x.a[1] !== x.b[1]).map(x => ({ ...x, a: x.a.map(v => +v.toFixed(2)), b: x.b.map(v => +v.toFixed(2)) }))), before, name);
+  }
+});
+test('pentes : une perche de carré mise en pente ne traverse pas les autres, et ses poteaux montent', () => {
+  const p = fromTemplate('base'); p.stock = [{ length: 9, qty: null }];
+  for (const q of buildModel(p).poles.filter(x => x.direction === 'y')) { const e = drawn(q); setPoleEnds(p, q.key, e.a, [e.b[0], e.b[1], e.a[2] + 0.5]); }
+  const m = buildModel(p), tops = m.poles.filter(x => x.direction === 'vertical').map(x => x.b[2]); assert.deepEqual(crossed(m), []); assert.equal(m.poles.length, buildModel(fromTemplate('base')).poles.length); assert.ok(Math.max(...tops) > 2.7); assert.equal(Math.min(...tops), 2.5);
+});
+test('pentes : deux perches en pente se croisent l’une sur l’autre, et une bâche plate prend la pente des chevrons', () => {
+  const p = roof((add, post) => { for (const x of [2, 6]) { post(x, 2, 2.5); post(x, 6, 3.3); } for (const [y, z] of [[2, 2.2], [6, 3]]) add([2, y, z], [6, y, z]); add([2.5, 2, 2.2], [5.5, 6, 3]); add([5.5, 2, 2.2], [2.5, 6, 3]); });
+  assert.deepEqual(crossed(buildModel(p)), []);
+  const m = buildModel(ROOFS['un pan vers l’avant']), t = pitchOf(m.poles, { x0: 2, x1: 6, y0: 2, y1: 6 }, 0.1); assert.equal(t.axis, 'x'); assert.ok(t.z > 2.3 && t.z < 2.45 && t.z2 > 3.1 && t.z2 < 3.25);
+  assert.equal(pitchOf(buildModel(ROOFS['un pan vers la droite']).poles, { x0: 2, x1: 6, y0: 2, y1: 4 }, 0.1).axis, 'y'); assert.equal(pitchOf(buildModel(ROOFS['deux pans']).poles, { x0: 2, x1: 6, y0: 2, y1: 6 }, 0.1), null);
 });

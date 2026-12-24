@@ -11,7 +11,7 @@ import { buildModel, freshProject, fromTemplate, normalizeProject, parseProject,
 import { frameText, isBig, vehicleAt, vehicleBox, vehicleName, vehicleShape } from '../lib/pilotis-camp.js';
 import { mergeModel, modelSize } from '../lib/pilotis-merge.js';
 import { SIDES, gridCenter, gridRoom, growTo, hasCamp, keepCamp, nearGrid, resizeGrid, slideCamp, trimGrid, turnTerrain, usedCells } from '../lib/pilotis-grid.js';
-import { addRails, isUpright, mergeUprights } from '../lib/pilotis-joints.js';
+import { addRails, drawn, isUpright, pitchOf, mergeUprights } from '../lib/pilotis-joints.js';
 import { zoneAt, zoneName } from '../lib/pilotis-zones.js';
 import { areaText, borderOf, groundOf, parseCoordinates, slopeOf, surfaceOf, terrainCenter } from '../lib/pilotis-terrain.js';
 import { downloadTerrain, forgetImages, imageOf, keepImage, readPicture, restoreImage } from './pilotis-terrain.js';
@@ -37,7 +37,7 @@ const HELP = {
   turn: 'Clique dans un carré pour tourner sa perche de séparation. Ses lits tournent avec elle.',
   dish: 'Clique près du bord d’un carré, du côté où la tablette doit dépasser. Elle s’accroche aux deux poteaux, qui servent de mur.',
   post: 'Clique à l’endroit du poteau. Dans le prolongement d’un poteau déjà là, les deux n’en font qu’un.',
-  pole: 'Clique au début, puis à la fin. Le dépassement pour le brelage est ajouté à chaque bout. Pour une perche en pente, remplis « La fin monte de ». Les perches se rangent seules à côté des poteaux et les unes sur les autres.',
+  pole: 'Clique au début, puis à la fin. Le dépassement pour le brelage est ajouté à chaque bout. Clique sur une perche déjà posée pour partir de sa hauteur ou y arriver : la pente se fait toute seule. Les perches se rangent seules à côté des poteaux et les unes sur les autres.',
   tent: 'Clique au centre de la tente. Place le faîte sur une rangée de poteaux : ils s’allongent pour tenir la tente. La tente se tourne vers les perches de tendeurs ; touche R pour changer.',
   bed: 'Clique entre deux transversales pour tisser un lit. Clique à nouveau pour le retirer.',
   bunk: 'Clique près du bord d’un carré, du côté où le lit doit s’étendre. Il s’accroche aux deux poteaux.',
@@ -50,7 +50,7 @@ const HELP = {
   shift: 'Clique à la nouvelle place.', anchor: 'Clique sur le terrain, là où doit se trouver le pilotis. Zones, feuillées, grandes tentes et véhicules restent en place.',
   model: 'Clique à l’endroit où poser une copie de ce modèle. Ses perches s’ajoutent aux tiennes.',
   landing: 'Clique au centre du palier : il se pose à mi-hauteur de l’étage choisi.',
-  roof: 'Clique sur deux coins opposés.', slope: 'Clique sur deux coins opposés.', wall: 'Clique au début, puis à la fin du mur.', floor: 'Clique sur deux coins opposés.'
+  roof: 'Clique sur deux coins opposés.', slope: 'Clique sur deux coins opposés. Au-dessus de perches en pente, la bâche prend leur pente.', wall: 'Clique au début, puis à la fin du mur.', floor: 'Clique sur deux coins opposés.'
 };
 const bigOf = tool => CFG.bigTents.find(t => `tent:${t.id}` === tool);
 const helpOf = tool => (bigOf(tool) ? `Clique au centre, à côté du pilotis. La tente se monte au sol avec ses propres mâts.${bigOf(tool).owned ? ` En stock : ${bigOf(tool).owned}.` : ''}` : null) || HELP[tool.split(':')[0]] || 'Clique au centre.';
@@ -235,7 +235,7 @@ export function mountPilotis(root) {
     const poles = model.poles.filter(p => selected.has(p.key)), surfaces = model.surfaces.filter(f => !f.object && selected.has(f.key)), cars = model.vehicles.filter(v => selected.has(v.key)), zones = model.zones.filter(z => selected.has(z.key)), n = poles.length + surfaces.length + cars.length + zones.length;
     if (!n) return '';
     const remove = `<button class="button secondary small pil-remove" type="button" data-do="remove">Supprimer</button>`, step = `<label>Pas (m)<input class="field" type="number" min="0.01" step="0.05" value="${moveStep}" data-opt="step"></label>`;
-    if (n > 1) return `<div class="pil-sel"><strong>${n} éléments : ${compactLabels([...poles, ...surfaces, ...cars, ...zones].map(p => p.label))}</strong>${step}${move}${poles.length ? stretch : ''}${remove}</div>`;
+    if (n > 1) return `<div class="pil-sel"><strong>${n} éléments : ${compactLabels([...poles, ...surfaces, ...cars, ...zones].map(p => p.label))}</strong>${step}${move}${poles.length ? slopeField(poles) + stretch : ''}${remove}</div>`;
     if (zones.length) { const z = zones[0]; return `<div class="pil-sel"><label>Nom de la zone<input class="field" data-zone="name" maxlength="40" value="${esc(z.name)}"></label><div class="pil-fields">${field('Largeur', 'data-zone="w" min="0.5" max="300"', z.w, 0.5)}${field('Longueur', 'data-zone="l" min="0.5" max="300"', z.l, 0.5)}${field('Hauteur (0 = à plat)', 'data-zone="h" min="0" max="12"', z.h, 0.5)}${field('Tournée de (°)', 'data-zone="angle" min="-180" max="180"', z.angle, 5)}</div>${colors(z, CFG.zoneColors)}${shiftButton}${step}${move}${remove}</div>`; }
     if (cars.length) { const v = cars[0]; return `<div class="pil-sel"><strong>${v.label} · ${esc(vehicleName(v))}</strong><div class="pil-fields">${field('Longueur', 'data-vehicle="l" min="0.5" max="15"', v.l, 0.1)}${field('Largeur', 'data-vehicle="w" min="0.5" max="4"', v.w, 0.1)}${field('Hauteur', 'data-vehicle="h" min="0.3" max="4.5"', v.h, 0.1)}</div>${choice('Sens', 'data-vehicle="dir"', TURNS.vehicle, v.dir)}${colors(v, CFG.vehicleColors)}${shiftButton}${step}${move}${remove}</div>`; }
     if (surfaces.length) {
@@ -247,8 +247,8 @@ export function mountPilotis(root) {
         ${colors(f)}${step}${move}${remove}</div>`;
     }
     const p = poles[0], object = p.object && project.objects.find(o => o.id === p.objectId);
-    const single = `${field('Longueur (m)', 'data-length min="0.05"', p.length)}${isUpright(p) ? '' : field('Pente : la fin est plus haute de (m)', 'data-rise', r2(p.b[2] - p.a[2]), 0.1)}${stretch}
-      <details><summary>Position exacte</summary><div class="pil-fields three">${['x', 'y', 'hauteur'].map((name, i) => field(`Début ${name}`, `data-end="a${i}"`, r2(p.a[i]))).join('')}${['x', 'y', 'hauteur'].map((name, i) => field(`Fin ${name}`, `data-end="b${i}"`, r2(p.b[i]))).join('')}</div></details>`;
+    const single = `${field('Longueur (m)', 'data-length min="0.05"', p.length)}${slopeField([p])}${stretch}
+      <details><summary>Position exacte</summary><div class="pil-fields three">${['x', 'y', 'hauteur'].map((name, i) => field(`Début ${name}`, `data-end="a${i}"`, r2(drawn(p).a[i]))).join('')}${['x', 'y', 'hauteur'].map((name, i) => field(`Fin ${name}`, `data-end="b${i}"`, r2(drawn(p).b[i]))).join('')}</div></details>`;
     if (!object) return `<div class="pil-sel"><strong>${p.label} · ${usageOf(p)}</strong>${single}${step}${move}${remove}</div>`;
     const deep = !['rail', 'brace', 'gate', 'bench', 'ladder'].includes(object.type);
     return `<div class="pil-sel"><strong>${OBJECT_NAMES[object.type]}</strong><div class="pil-fields">${field('Largeur', 'data-object="w" min="0.3" max="10"', object.w, 0.1)}${deep ? field('Profondeur', 'data-object="l" min="0.3" max="10"', object.l, 0.1) : ''}${field('Hauteur', 'data-object="h" min="0.2" max="8"', object.h)}${field('Posé à', `data-object="z" min="0" max="${CFG.topFloor}"`, object.z)}</div>${['rail', 'brace'].includes(object.type) ? '' : `<button class="button secondary small" type="button" data-do="turn">${EDGE.includes(object.type) ? 'Changer de côté' : 'Tourner'}</button>`}${step}${move}<button class="button secondary small pil-remove" type="button" data-do="remove-object">Supprimer</button>
@@ -257,6 +257,16 @@ export function mountPilotis(root) {
   const colors = (f, list = CFG.tarpColors) => `<div class="pil-colors" role="group" aria-label="Couleur">${list.map(c => `<button type="button" style="background:${c}" data-color="${c}" aria-label="Couleur ${c}" aria-pressed="${c === f.color}"></button>`).join('')}</div>`;
   let moveStep = 0.1, rise = 0;
   const stretch = '<div class="pil-move" role="group" aria-label="Allonger"><button type="button" data-stretch="0,1">Fin +</button><button type="button" data-stretch="0,-1">Fin −</button><button type="button" data-stretch="1,0">Début +</button><button type="button" data-stretch="-1,0">Début −</button></div>';
+
+  // Pente comptée vers la droite ou vers l'avant, quel que soit le sens dans lequel la perche a été dessinée.
+  const climb = p => { const { a, b } = drawn(p), k = Math.abs(b[0] - a[0]) > Math.abs(b[1] - a[1]) ? 0 : 1; return b[k] >= a[k] ? b[2] - a[2] : a[2] - b[2]; };
+  function slopeField(poles) {
+    const list = poles.filter(p => !p.object && !isUpright(p)); if (!list.length) return '';
+    const ways = new Set(list.map(p => (Math.abs(p.b[0] - p.a[0]) > Math.abs(p.b[1] - p.a[1]) ? 'La droite' : 'L’avant'))), values = new Set(list.map(p => r2(climb(p))));
+    return `<label>${ways.size > 1 ? 'La droite ou l’avant' : [...ways][0]} plus haut${ways.has('La droite') && ways.size === 1 ? 'e' : ''} de (m)<input class="field" type="number" inputmode="decimal" step="0.1" value="${values.size === 1 ? [...values][0] : ''}" data-rise></label>`;
+  }
+  // Le côté bas (gauche ou arrière) garde sa hauteur.
+  const tilted = (p, up) => { const e = drawn(p), k = Math.abs(e.b[0] - e.a[0]) > Math.abs(e.b[1] - e.a[1]) ? 0 : 1; if (e.b[k] >= e.a[k]) e.b[2] = e.a[2] + up; else e.a[2] = e.b[2] + up; return { ...e, raw: true }; };
 
   const empty = '<p class="pil-empty">Rien à afficher : construis d’abord un pilotis dans l’onglet « Construire ».</p>';
   const PANELS = {
@@ -307,7 +317,19 @@ export function mountPilotis(root) {
   const cellAt = (i, j, z) => { const m = project.settings.module; return { type: 'floor', x0: i * m, y0: j * m, x1: (i + 1) * m, y1: (j + 1) * m, z, z2: z }; };
   // Aperçu des perches de séparation d'un carré, dans le sens choisi.
   function separations(i, j, z, across) { const { module: m, spacing, infill } = project.settings, n = infill ? Math.max(1, Math.round(m / spacing)) : 1; return Array.from({ length: n - 1 }, (_, k) => { const c = (k + 1) / n * m; return across ? [[i * m, j * m + c, z], [(i + 1) * m, j * m + c, z]] : [[i * m + c, j * m, z], [i * m + c, (j + 1) * m, z]]; }); }
-  function shapeAt(point) {
+  // Bout d'une perche qu'on dessine : posé sur la perche visée, à sa hauteur, sinon dans la grille.
+  function anchorAt(point, on, height) {
+    const pole = on && model.poles.find(p => p.key === on.key); if (!pole) { const p = point && snapped(point); return p && [p[0], p[1], r2(height)]; }
+    const { a, b } = drawn(pole); if (isUpright(pole)) return [r2(a[0]), r2(a[1]), r2(height)];
+    const k = Math.abs(b[0] - a[0]) > Math.abs(b[1] - a[1]) ? 0 : 1, v = Math.min(Math.max(a[k], b[k]), Math.max(Math.min(a[k], b[k]), Math.round(on.at[k] / snap) * snap)), t = (v - a[k]) / ((b[k] - a[k]) || 1), spot = a.map((n, i) => r2(n + (b[i] - n) * t));
+    return Math.abs(spot[2] - height) <= CFG.maxPick ? spot : [spot[0], spot[1], r2(height)];
+  }
+  function shapeAt(point, on = null) {
+    if (tool === 'pole') {
+      const start = anchorAt(point, on, first ? first[2] : planeOf()); if (!start) return null; if (!first) return { point: start };
+      const end = rise ? [start[0], start[1], r2(first[2] + rise)] : start; return distance(first, end) < 0.05 ? { point: end } : { add: 'pole', poles: [withOverhang(first, end)], point: end };
+    }
+    if (!point) return null;
     const s = project.settings, m = s.module, z = planeOf();
     if (tool === 'grid') return null;
     const i = Math.floor(point[0] / m), j = Math.floor(point[1] / m), inside = nearGrid(project, i, j);
@@ -328,19 +350,19 @@ export function mountPilotis(root) {
       return placed({ type: tool, x: p[0], y: p[1], dir: turn(), z: base, h, w: d.w, l: d.l }, p);
     }
     if (!first) return { point: p };
-    if (tool === 'pole') { const end = [p[0], p[1], r2(p[2] + rise)]; return distance(first, end) < 0.05 ? { point: p } : { add: 'pole', poles: [withOverhang(first, end)], point: p }; }
     const [x0, x1] = [first[0], p[0]], [y0, y1] = [first[1], p[1]], wall = tool === 'wall';
     if (wall ? x0 === x1 && y0 === y1 : x0 === x1 || y0 === y1) return { point: p };
     const w = Math.abs(x1 - x0), l = Math.abs(y1 - y0), low = tool === 'roof' ? z + s.above : wall ? floorBelow(project, z) : z;
     const f = { type: tool, x0: wall ? x0 : Math.min(x0, x1), x1: wall ? x1 : Math.max(x0, x1), y0: wall ? y0 : Math.min(y0, y1), y1: wall ? y1 : Math.max(y0, y1), z: r2(low), z2: r2(tool === 'roof' ? low + CFG.roofRise : wall ? z || project.settings.height : low), axis: w >= l ? 'x' : 'y', color: CFG.colors[tool] };
+    if (tool === 'slope') Object.assign(f, pitchOf(model.poles, f, s.diameter));
     return { add: 'surface', surfaces: [f], point: p };
   }
-  function onClick({ point, keys, shift }) {
+  function onClick({ point, on, keys, shift }) {
     // Recliquer au même endroit choisit l'élément suivant, derrière le premier (un lit sous une tente).
     const current = selected.size === 1 ? keys.indexOf([...selected][0]) : -1, key = keys[shift ? 0 : current + 1] ?? null;
     if (tool === 'select') { if (!shift) { selected.clear(); if (key) selected.add(key); } else if (key) { if (!selected.delete(key)) selected.add(key); } scene(); panel(); return; }
     if (tool === 'grid') return;
-    const shape = point && shapeAt(point); if (!shape) { if (['square', 'terrace'].includes(tool)) say('C’est trop loin de la grille. Déplace-la d’abord avec « Agrandir ou déplacer la grille ».'); return; }
+    const shape = shapeAt(point, on); if (!shape) { if (['square', 'terrace'].includes(tool)) say('C’est trop loin de la grille. Déplace-la d’abord avec « Agrandir ou déplacer la grille ».'); return; }
     if (shape.cell) {
       const [i, j, ...rest] = shape.cell; let by = null;
       change(p => { by = growTo(p, i, j); return by ? (tool === 'terrace' ? addTerrace : toggleSquare)(p, i + by[0], j + by[1], ...rest) : false; });
@@ -391,10 +413,10 @@ export function mountPilotis(root) {
     const cols = project.cols + (id === 'left' || id === 'right' ? n : 0), rows = project.rows + (id === 'back' || id === 'front' ? n : 0);
     viewer.setGhost({ outline: { x0: -pick('left'), y0: -pick('back'), x1: w + pick('right'), y1: l + pick('front'), step: m, text: `${cols} × ${rows} cases` } });
   }
-  const onHover = point => { if (!viewer || tool === 'grid') return; const shape = point && shapeAt(point); viewer.setGhost(shape); };
+  const onHover = (point, on) => { if (!viewer || tool === 'grid') return; const shape = shapeAt(point, on); viewer.setGhost(shape); };
 
   // ── Modifications de la sélection ──
-  function editSelected(fn) { change(p => { for (const pole of model.poles.filter(x => selected.has(x.key))) { const e = fn(pole); if (e) setPoleEnds(p, pole.key, e.a, e.b, pole.nudge); } }); }
+  function editSelected(fn) { change(p => { for (const pole of model.poles.filter(x => selected.has(x.key))) { const e = fn(pole); if (e) setPoleEnds(p, pole.key, e.a, e.b, e.raw ? null : pole.nudge); } }); }
   function moveSelected(d) {
     const v = d.map(n => n * moveStep), plus = (n, k) => r2(n + k);
     change(p => {
@@ -535,9 +557,9 @@ export function mountPilotis(root) {
     else if (d.grid) { if (valid && value !== project[d.grid]) { const n = Math.round(value) - project[d.grid]; if (resize(d.grid === 'cols' ? 'right' : 'front', n) !== n) say(n < 0 ? 'La grille s’arrête à ce qui est construit.' : `La grille est au maximum : ${CFG.maxGrid} cases de côté.`); } panel(); }
     else if (d.stock) change(p => { const s = p.stock[Number(d.stock)]; if (d.k === 'qty') s.qty = valid ? Math.max(0, Math.round(value)) : null; else if (valid) s.length = Math.min(20, Math.max(0.5, r2(value))); });
     else if (d.kerf !== undefined) change(p => { if (valid) p.kerf = Math.min(50, Math.max(0, Math.round(value / 10) * 10)) / 1000; });
-    else if (d.rise !== undefined) editSelected(p => (valid ? { a: [...p.a], b: [p.b[0], p.b[1], p.a[2] + value] } : null));
+    else if (d.rise !== undefined) editSelected(p => (valid && !p.object && !isUpright(p) ? tilted(p, value) : null));
     else if (d.length !== undefined) editSelected(p => (value >= 0.05 ? stretched(p, 0, value - distance(p.a, p.b)) : null));
-    else if (d.end) editSelected(p => { if (!valid) return null; const out = { a: [...p.a], b: [...p.b] }; out[d.end[0]][Number(d.end[1])] = value; return out; });
+    else if (d.end) editSelected(p => { if (!valid) return null; const out = { ...drawn(p), raw: true }; out[d.end[0]][Number(d.end[1])] = value; return out; });
     else if (d.surface) change(p => { const f = p.surfaces.find(x => selected.has(`s:${x.id}`)); if (d.surface === 'axis') f.axis = el.value; else if (valid) f[d.surface] = ['z', 'z2'].includes(d.surface) ? Math.max(0, value) : value; if (['floor', 'weave'].includes(f.type)) f.z2 = f.z; });
   });
   async function openFile(input) {

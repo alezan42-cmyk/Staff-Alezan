@@ -6,7 +6,7 @@ import { checkStructure } from './pilotis-check.js';
 import { bigTentGuys, bigTentQuads, campVehicles, campWarnings, isBig } from './pilotis-camp.js';
 import { groundOf, normalizeTerrain } from './pilotis-terrain.js';
 import { normalizeZones, zoneModel } from './pilotis-zones.js';
-import { absorbPosts, isUpright, lying, mergeUprights, settle } from './pilotis-joints.js';
+import { absorbPosts, drawn, isUpright, lying, mergeUprights, raisePosts, settle } from './pilotis-joints.js';
 import { compactLabels } from './pilotis-plans.js';
 import { postNeeds, prefabPoles, prefabSurfaces } from './pilotis-prefabs.js';
 
@@ -435,7 +435,7 @@ export function buildModel(project, cfg = PILOTIS) {
     const [low, high] = p.a[2] < p.b[2] ? ['a', 'b'] : ['b', 'a'], need = Math.max(0, ...tents.filter(f => p[low][2] < f.z - 0.3 && p[high][2] > f.z - 0.3 && holdsTent(s, f, p.a[0], p.a[1])).map(f => f.z + s.tentPost));
     return need > p[high][2] ? { ...p, [high]: [p[high][0], p[high][1], need] } : p;
   });
-  const poles = settle(raised, project.surfaces, s.diameter).map(p => {
+  const poles = settle(raisePosts(raised, s.diameter, cfg.postReach), project.surfaces, s.diameter).map(p => {
     const a = vec(p.a), b = vec(p.b), direction = directionOf({ a, b });
     return { ...p, a, b, direction, prefix: cfg.prefixes[direction === 'oblique' && !p.object ? lying({ a, b }) || direction : direction], length: Math.ceil(distance(a, b) * 100 - 0.01) / 100 };
   });
@@ -539,10 +539,10 @@ function warningsFor(project, poles, surfaces, cfg) {
 }
 
 // ── Retouches ───────────────────────────────────────────────────────────────
-// nudge : décalage d'assemblage affiché à l'écran, à retirer avant d'enregistrer une perche dessinée à la main.
-export function setPoleEnds(project, key, a, b, nudge = [0, 0, 0]) {
+// nudge : décalage d'assemblage affiché à l'écran, à retirer avant d'enregistrer.
+export function setPoleEnds(project, key, a, b, nudge = null) {
   if (distance(a, b) < 0.05) return false;
-  if (key.startsWith('m:')) { a = a.map((v, i) => v - nudge[i]); b = b.map((v, i) => v - nudge[i]); }
+  if (nudge) ({ a, b } = drawn({ a, b, nudge }));
   if (key.startsWith('m:')) { const p = project.poles.find(x => `m:${x.id}` === key); if (!p) return false; p.a = vec(a); p.b = vec(b); return true; }
   const base = [...generatePoles(project), ...objectPoles(project)].find(p => p.key === key);
   if (!base) return false;

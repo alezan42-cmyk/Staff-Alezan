@@ -211,7 +211,7 @@ export function createViewer(host, { colors, vehicleShape, nodeColor = '#1f4fa3'
     }
     if (real) { realModel(model, { diameter, hot, showSurfaces }); fitShadow(); invalidate(); return; }
     for (const p of model.poles) {
-      const mesh = poleMesh(p.a, p.b, diameter * (p.object ? 0.75 : 1), material(hot.has(p.key) ? colors.selected : model.flying.has(p.key) ? colors.flying : colors[p.prefix])), edge = outlineOf(mesh); mesh.userData.key = p.key; mesh.castShadow = mesh.receiveShadow = true; world.add(mesh); rims.add(edge);
+      const mesh = poleMesh(p.a, p.b, diameter * (p.object ? 0.75 : 1), material(hot.has(p.key) ? colors.selected : model.flying.has(p.key) ? colors.flying : colors[p.prefix])), edge = outlineOf(mesh); mesh.userData.key = p.key; mesh.userData.pole = true; mesh.castShadow = mesh.receiveShadow = true; world.add(mesh); rims.add(edge);
       if ((showLabels && p.object !== 'ladder') || selected.has(p.key)) { const s = labelSprite(p.label, colors[p.prefix]), t = p.direction === 'vertical' ? 1 : p.direction === 'x' ? Math.min(0.5, 0.75 / p.length) : p.direction === 'y' ? Math.min(0.5, 1.15 / p.length) : 0.5; s.position.copy(V(p.a.map((v, i) => v + (p.b[i] - v) * t))); s.position.y += 0.12; s.userData.first = selected.has(p.key); labels.add(s); }
     }
     if (showNodes) for (const n of model.nodes) { const s = labelSprite(n.label, nodeColor, true); s.position.copy(V(n.point)); labels.add(s); }
@@ -230,7 +230,7 @@ export function createViewer(host, { colors, vehicleShape, nodeColor = '#1f4fa3'
   function realModel(model, { diameter, hot, showSurfaces }) {
     const alert = key => (hot.has(key) ? colors.selected : model.flying.has(key) ? colors.flying : null), size = p => diameter * (p.object ? 0.75 : 1), spin = new THREE.Quaternion();
     model.poles.forEach((p, i) => {
-      const mesh = poleMesh(p.a, p.b, size(p), reality.wood(p.length, i, alert(p.key) || undefined)); mesh.geometry = reality.poleGeo; mesh.quaternion.multiply(spin.setFromAxisAngle(UP, i * 2.4)); mesh.userData.key = p.key; mesh.castShadow = mesh.receiveShadow = true; world.add(mesh);
+      const mesh = poleMesh(p.a, p.b, size(p), reality.wood(p.length, i, alert(p.key) || undefined)); mesh.geometry = reality.poleGeo; mesh.quaternion.multiply(spin.setFromAxisAngle(UP, i * 2.4)); mesh.userData.key = p.key; mesh.userData.pole = true; mesh.castShadow = mesh.receiveShadow = true; world.add(mesh);
     });
     rims.add(reality.lashings(model, size, owned));
     if (!showSurfaces) return;
@@ -271,14 +271,16 @@ export function createViewer(host, { colors, vehicleShape, nodeColor = '#1f4fa3'
     ray.setFromCamera(new THREE.Vector2((event.clientX - r.left) / r.width * 2 - 1, 1 - (event.clientY - r.top) / r.height * 2), camera);
     const hit = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -plane), new THREE.Vector3());
     const inside = hit && hit.x > -margin && hit.z > -margin && hit.x < area.w + margin && hit.z < area.l + margin;
-    return { point: inside ? [hit.x, hit.z, plane] : null, keys: placing ? [] : [...new Set(ray.intersectObjects([...world.children, ...areas.children]).map(h => h.object.userData.key).filter(Boolean))], shift: event.shiftKey || event.ctrlKey || event.metaKey };
+    // Perche sous le pointeur, pour accrocher ce qu'on dessine à sa hauteur.
+    const on = placing ? ray.intersectObjects(world.children, true).find(h => h.object.userData.pole) : null;
+    return { point: inside ? [hit.x, hit.z, plane] : null, on: on ? { key: on.object.userData.key, at: [on.point.x, on.point.z, on.point.y] } : null, keys: placing ? [] : [...new Set(ray.intersectObjects([...world.children, ...areas.children]).map(h => h.object.userData.key).filter(Boolean))], shift: event.shiftKey || event.ctrlKey || event.metaKey };
   }
   // Un clic pose ou choisit ; un glissement tourne la vue.
   let down = null;
   const canvas = renderer.domElement;
   canvas.addEventListener('pointerdown', e => { down = e.isPrimary && e.button === 0 ? { x: e.clientX, y: e.clientY } : null; });
   canvas.addEventListener('pointerup', e => { if (down && e.isPrimary && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 6) onClick(locate(e)); down = null; });
-  canvas.addEventListener('pointermove', e => { if (placing && !e.buttons) onHover(locate(e).point); });
+  canvas.addEventListener('pointermove', e => { if (placing && !e.buttons) { const l = locate(e); onHover(l.point, l.on); } });
   canvas.addEventListener('pointerleave', () => onHover(null));
 
   function frameBox(whole = false) {
