@@ -1,2 +1,7 @@
 /sw.js
   Cache-Control: no-cache
+
+/pilotis
+  X-Robots-Tag: noindex
+/pilotis-hors-ligne
+  X-Robots-Tag: noindex

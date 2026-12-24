@@ -8,8 +8,8 @@ import { groundOf, normalizeTerrain } from './pilotis-terrain.js';
 import { normalizeZones, zoneModel } from './pilotis-zones.js';
 import { absorbPosts, crossingPairs, drawn, isUpright, joinBeams, lying, mergeUprights, raisePosts, separate, settle, shareLegs } from './pilotis-joints.js';
 import { compactLabels } from './pilotis-plans.js';
-import { NETS, leanOn, netPosts } from './pilotis-roofs.js';
-import { localOf, postNeeds, prefabPoles, prefabSurfaces } from './pilotis-prefabs.js';
+import { NETS, leanOn, mergeRoofs, netPosts } from './pilotis-roofs.js';
+import { localOf, postNeeds, prefabPoles, prefabSurfaces, seatIn } from './pilotis-prefabs.js';
 
 const round = (n, d = 3) => { const f = 10 ** d, r = Math.round(n * f) / f; return r === 0 ? 0 : r; };
 const vec = v => v.map(n => round(n));
@@ -85,7 +85,7 @@ export function normalizeProject(raw, cfg = PILOTIS) {
     else { const da = point(o.da), db = point(o.db); if (da && db) overrides[key] = { da, db }; }
   }
   const stock = list(src.stock, 20).map(x => ({ length: num(x.length, 0.5, 20, 5), qty: x.qty === null || x.qty === undefined || x.qty === '' ? null : Math.round(num(x.qty, 0, 5000, 0)) }));
-  mergeUprights({ poles });
+  mergeUprights({ poles }); mergeRoofs({ settings, objects, overrides });
   return { name: text(src.name, 80), season: text(src.season, 20), cols, rows, settings, floors, squares, poles, objects, surfaces, vehicles, zones, terrain: normalizeTerrain(src.terrain), overrides, stock: stock.length ? stock : base.stock, kerf: num(src.kerf, 0, 0.05, cfg.kerf), notes: text(src.notes, 2000) };
 }
 
@@ -375,7 +375,7 @@ export function fitted(project, cfg = PILOTIS) {
 }
 export function objectPoles(project, cfg = PILOTIS) {
   const own = [...postsOf(project).values(), ...project.poles.filter(isUpright).map(p => ({ x: p.a[0], y: p.a[1] }))], tall = postsFor(project), settings = { ...project.settings, max: longestStock(project) }, up = (p, dz) => (dz ? [p[0], p[1], p[2] + dz] : p), lift = liftOf(project, cfg);
-  return fitted(project, cfg).flatMap(o => prefabPoles(o, settings, ['table', 'bench'].includes(o.type) ? tall : own, cfg).map(([a, b], n) => ({ key: `o:${o.id}:${n}`, a: up(a, lift(o)), b: up(b, lift(o)), ...(lift(o) ? { lift: lift(o) } : {}), object: o.type, objectId: o.id, ...(NETS.includes(o.type) ? { heavy: true } : {}) })));
+  return fitted(project, cfg).flatMap(o => prefabPoles(o, settings, ['table', 'bench'].includes(o.type) ? tall : own, cfg).map(([a, b], n) => ({ key: `o:${o.id}:${n}`, a: up(a, lift(o)), b: up(b, lift(o)), ...(lift(o) ? { lift: lift(o) } : {}), object: o.type, objectId: o.id, ...(NETS.includes(o.type) ? { heavy: true } : {}), ...(seatIn(o, tall, settings.module) ? { seat: true } : {}) })));
 }
 
 // Aperçu d'un objet avant de le poser : ses perches et ses planchers.

@@ -66,3 +66,15 @@ export function netAt(project, type, point, work, below, { cols, rows, dir, slop
   return o;
 }
 const inside = (o, x, y) => { const [w, l] = o.dir % 2 ? [o.l, o.w] : [o.w, o.l]; return Math.abs(x - o.x) < w / 2 && Math.abs(y - o.y) < l / 2; };
+
+// Deux toits côte à côte, à la même hauteur et dans le même sens, n'en font qu'un. Le plus récent garde son numéro.
+export function mergeRoofs(project) {
+  const m = project.settings.module, alike = (a, b) => Math.abs(a - b) < 0.06, across = o => (o.dir % 2 ? 'y' : 'x'), gone = [];
+  for (let n = project.objects.length - 1; n > 0; n--) for (let k = n - 1; k >= 0; k--) {
+    const p = project.objects[n], q = project.objects[k]; if (p?.type !== 'pitch' || q.type !== 'pitch' || p.dir !== q.dir || !['z', 'h', 'l', 'fall'].every(key => alike(p[key], q[key]))) continue;
+    const s = across(p), f = s === 'x' ? 'y' : 'x'; if (!alike(p[f], q[f]) || !alike(Math.abs(p[s] - q[s]), (p.w + q.w) / 2) || p.w + q.w > 12 * m + 0.01) continue;
+    const from = Math.min(p[s] - p.w / 2, q[s] - q.w / 2); p.w = round(p.w + q.w); p[s] = round(from + p.w / 2); gone.push(p.id, q.id); project.objects.splice(k, 1); n = project.objects.length; break;
+  }
+  // Leurs perches ne sont plus les mêmes : les retouches faites à la main sur ces toits ne valent plus.
+  if (gone.length && project.overrides) for (const key of Object.keys(project.overrides)) if (gone.some(id => key.startsWith(`o:${id}:`))) delete project.overrides[key];
+}

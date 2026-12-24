@@ -2,7 +2,7 @@
 // Réglages : src/config/pilotis.config.js. Calculs testés : src/lib/pilotis*.js. Rien n'est envoyé : sauvegarde locale + fichier de projet.
 import './pilotis.css';
 import { PILOTIS as CFG } from '../config/pilotis.config.js';
-import { config } from '../config/staff.config.js';
+import { STAFF_NAME } from '../config/staff.config.js';
 import { esc } from '../lib/escape-html.js';
 import { cleanFilePart, downloadText } from '../lib/files.js';
 import { downloadXlsx } from '../lib/xlsx-writer.js';
@@ -13,7 +13,7 @@ import { mergeModel, modelSize } from '../lib/pilotis-merge.js';
 import { SIDES, gridCenter, gridRoom, growTo, hasCamp, keepCamp, nearGrid, resizeGrid, slideCamp, trimGrid, turnTerrain, usedCells } from '../lib/pilotis-grid.js';
 import { addRails, drawn, isUpright, pitchOf, mergeUprights } from '../lib/pilotis-joints.js';
 import { snapSeat } from '../lib/pilotis-prefabs.js';
-import { NETS, netAt, onGrid, resizeNet } from '../lib/pilotis-roofs.js';
+import { NETS, mergeRoofs, netAt, onGrid, resizeNet } from '../lib/pilotis-roofs.js';
 import { zoneAt, zoneName } from '../lib/pilotis-zones.js';
 import { areaText, borderOf, groundOf, parseCoordinates, slopeOf, surfaceOf, terrainCenter } from '../lib/pilotis-terrain.js';
 import { downloadTerrain, forgetImages, imageOf, keepImage, readPicture, restoreImage } from './pilotis-terrain.js';
@@ -52,9 +52,9 @@ const HELP = {
   shift: 'Clique à la nouvelle place.', anchor: 'Clique sur le terrain, là où doit se trouver le pilotis. Zones, feuillées, grandes tentes et véhicules restent en place.',
   model: 'Clique à l’endroit où poser une copie de ce modèle. Ses perches s’ajoutent aux tiennes.',
   nook: 'Clique dans une case : un seul tissage de 2 × 2 m, à 75 cm de haut, accroché aux poteaux.',
-  pitch: 'Choisis le nombre de cases, puis clique au milieu. Sous une terrasse, le toit se glisse juste en dessous de l’étage choisi ; ailleurs, son côté haut est à cette hauteur.',
-  table: 'Clique dans un carré : la table repose sur deux traverses entre les poteaux, et les bancs sont deux perches sur les bords. Ailleurs, elle a ses propres pieds.',
-  bench: 'Clique près du bord d’un carré : le banc est une perche entre les deux poteaux. Ailleurs, il a ses propres pieds.',
+  pitch: 'Choisis le nombre de cases, puis clique au milieu. Sous une terrasse, le toit se glisse juste en dessous de l’étage choisi ; ailleurs, son côté haut est à cette hauteur. Deux toits côte à côte n’en font qu’un.',
+  table: 'Clique dans une case : la table repose sur deux traverses, et les bancs sont deux perches sur les bords. Elle se sert des poteaux déjà là et ne plante un pied que là où il en manque.',
+  bench: 'Clique près du bord d’un carré : le banc est une perche d’un poteau à l’autre. Il ne plante un pied que là où il manque un poteau.',
   landing: 'Clique au centre du palier : il se pose à mi-hauteur de l’étage choisi.',
   roof: 'Clique sur deux coins opposés.', slope: 'Clique sur deux coins opposés. Au-dessus de perches en pente, la bâche prend leur pente.', wall: 'Clique au début, puis à la fin du mur.', floor: 'Clique sur deux coins opposés.'
 };
@@ -67,13 +67,15 @@ const SETTINGS = [
 const field = (label, attrs, value, step = 0.05) => `<label>${label}<input class="field" type="number" inputmode="decimal" step="${step}" value="${value}" ${attrs}></label>`;
 const r2 = n => Math.round(n * 100) / 100;
 
+const scoutUrl = () => new URL(`/${CFG.scoutPage}`, location.origin.startsWith('http') ? location.origin : 'https://exemple.invalid').href;
 // offline = true dans la page autonome (src/offline/pilotis.js), qui n'a pas besoin de proposer sa propre copie.
+// scouts = true sur la page publique des scouts : sans les modèles réservés au staff.
 export function renderPilotis({ offline = false } = {}) {
   return `<section class="card pil" id="pil-root">
   <div class="pil-models"><label>Modèle ouvert<select class="field" data-p="models"></select></label><div class="pil-actions"><button class="button secondary small" type="button" data-do="model-new">Nouveau modèle</button><button class="button secondary small" type="button" data-do="model-copy">Dupliquer</button><button class="button secondary small" type="button" data-do="model-delete">Supprimer</button></div></div>
   <div class="pil-head"><label class="pil-name">Nom du projet<input class="field" data-p="name" maxlength="80" placeholder="Camp 2027"></label><label>Année<input class="field" data-p="season" maxlength="20" placeholder="2026-2027"></label>
     <div class="pil-actions"><button class="button secondary small" type="button" data-do="undo">Annuler</button><button class="button secondary small" type="button" data-do="redo">Rétablir</button><button class="button secondary small" type="button" data-do="open">Ouvrir un projet</button><button class="button small" type="button" data-do="save">Télécharger le projet</button><button class="button secondary small" type="button" data-do="pdf">Dossier PDF</button><button class="button secondary small" type="button" data-do="xlsx">Excel</button></div>
-    ${offline ? '' : `<details class="pil-offline"><summary>Utiliser sans wifi</summary><div><p><strong>Sur un ordinateur</strong> : télécharge l’outil, puis ouvre le fichier d’un double-clic. Rien à installer.</p><a class="button secondary small" href="${CFG.offlinePage}" download="${CFG.offlinePage}.html">Télécharger l’outil</a>
+    ${offline ? '' : `<details class="pil-offline"><summary>Lien pour les scouts</summary><div><p>Cette adresse ouvre seulement le simulateur, sans compte ni profil. Rien du site du staff n’y est visible.</p><input class="field" data-p="scoutlink" readonly aria-label="Adresse pour les scouts" value="${esc(scoutUrl())}"><button class="button small" type="button" data-do="scout-copy">Copier le lien</button><p>Leurs plans restent sur leur appareil. Pour te les envoyer : « Télécharger le projet », puis tu l’ouvres ici avec « Ouvrir un projet ».</p></div></details><details class="pil-offline"><summary>Utiliser sans wifi</summary><div><p><strong>Sur un ordinateur</strong> : télécharge l’outil, puis ouvre le fichier d’un double-clic. Rien à installer.</p><a class="button secondary small" href="${CFG.offlinePage}" download="${CFG.offlinePage}.html">Télécharger l’outil</a>
       <p><strong>Sur un téléphone ou une tablette</strong> : ouvre la page une fois avec du réseau, puis choisis « Ajouter à l’écran d’accueil » dans le menu du navigateur.</p><a class="button secondary small" href="${CFG.offlinePage}" target="_blank" rel="noopener">Ouvrir la page hors ligne</a>
       <p>Tes projets restent sur chaque appareil : passe de l’un à l’autre avec « Télécharger le projet » et « Ouvrir un projet ».</p></div></details>`}
     <input type="file" data-p="file" accept=".json,application/json" hidden></div>
@@ -87,8 +89,9 @@ export function renderPilotis({ offline = false } = {}) {
   <div class="notice" data-p="notice" role="status" aria-live="polite"></div></section>`;
 }
 
-export function mountPilotis(root) {
+export function mountPilotis(root, { scouts = false } = {}) {
   const q = name => root.querySelector(`[data-p="${name}"]`), section = root.querySelector('#pil-root');
+  const templates = CFG.templates.filter(t => !(scouts && t.staffOnly));
   let project = load(), model, cuts = null, undo = [], redo = [], tab = 'build', tool = 'select', first = null, selected = new Set(), viewer = null, closed = false;
   let work = project.settings.height, snap = CFG.snaps[1], showLabels = true, showSurfaces = true, showNodes = false, realistic = false, onlyFloor = false, noticeTimer;
   // Autres modèles gardés dans ce navigateur : { active, list: [{ id, project }] }, project = null pour celui qui est ouvert.
@@ -129,7 +132,7 @@ export function mountPilotis(root) {
   function change(fn) {
     const before = JSON.stringify(project);
     if (fn(project) === false) return;
-    mergeUprights(project);
+    mergeUprights(project); mergeRoofs(project);
     if (JSON.stringify(project) === before) { refresh(); return; }
     undo.push(before); if (undo.length > CFG.undoMax) undo.shift(); redo = [];
     refresh(); store();
@@ -219,7 +222,7 @@ export function mountPilotis(root) {
   }
   function optionsHtml() {
     if (tool === 'grid') return gridHtml();
-    const start = model.poles.length || model.surfaces.length || model.vehicles.length || model.zones.length ? '' : `<div class="pil-start"><strong>Commencer</strong><p>Pars d’un modèle, ou choisis « Carré » et clique dans la grille.</p>${CFG.templates.map(t => `<button class="button secondary small" type="button" data-template="${t.id}">${esc(t.name)}</button>`).join('')}</div>`;
+    const start = model.poles.length || model.surfaces.length || model.vehicles.length || model.zones.length ? '' : `<div class="pil-start"><strong>Commencer</strong><p>Pars d’un modèle, ou choisis « Carré » et clique dans la grille.</p>${templates.map(t => `<button class="button secondary small" type="button" data-template="${t.id}">${esc(t.name)}</button>`).join('')}</div>`;
     const chip = (z, name) => `<button type="button" data-floor="${z}" aria-pressed="${Math.abs(z - work) < 0.005}">${name}</button>`, isFloor = project.floors.includes(work), up = nextFloor(project);
     const levels = `<div class="pil-floors"><strong>Étage de travail</strong><div class="pil-chips">${chip(0, 'Sol')}${project.floors.map((z, i) => chip(z, `${project.floors.length > 1 ? `${i + 1} · ` : ''}${metres(z)}`)).join('')}</div>
       <div class="pil-actions">${up ? `<button class="button secondary small" type="button" data-do="floor-add">Ajouter un étage</button>${isFloor && project.squares.some(q => q.z === work) ? '<button class="button secondary small" type="button" data-do="floor-copy">Copier au-dessus</button>' : ''}` : ''}${isFloor && project.squares.some(q => q.z === work) ? '<button class="button secondary small" type="button" data-do="fill-beds">Remplir de lits</button><button class="button secondary small" type="button" data-do="turn-floor">Tourner les séparations</button>' : ''}${isFloor && project.floors.length > 1 ? '<button class="button secondary small" type="button" data-do="floor-remove">Supprimer l’étage</button>' : ''}</div>
@@ -305,7 +308,7 @@ export function mountPilotis(root) {
         <h3>Que commander ?</h3><p class="pil-help">Pour ce plan, si toutes les perches avaient la même longueur.</p><div class="table-wrap"><table class="pil-table"><thead><tr><th>Longueur</th><th>Nombre</th><th>Bois commandé</th><th>Chutes</th><th></th></tr></thead><tbody>${options.map(o => `<tr><td>${metres(o.length, 0)}</td><td>${o.tooLong.length ? '—' : o.count}</td><td>${o.tooLong.length ? '—' : metres(o.total, 0)}</td><td>${o.tooLong.length ? '—' : metres(o.offcuts, 1)}</td><td>${o.tooLong.length ? `trop court pour ${o.tooLong.length} perche${o.tooLong.length > 1 ? 's' : ''}` : ''}</td></tr>`).join('')}</tbody></table></div></div></div>`;
     },
     settings: () => `<div class="pil-settings"><h3>Structure</h3><div class="pil-fields">${SETTINGS.map(([k, name, step]) => field(name, `data-set="${k}"`, project.settings[k], step)).join('')}</div><label class="pil-wide">Perches horizontales<select class="field" data-set="span"><option value="pair"${project.settings.span === 'pair' ? ' selected' : ''}>Une perche pour deux carrés, ou trois en fin de file (${metres(2 * project.settings.module + 2 * project.settings.overhang)})</option><option value="square"${project.settings.span === 'square' ? ' selected' : ''}>Une perche par carré (${metres(project.settings.module + 2 * project.settings.overhang)})</option><option value="long"${project.settings.span === 'long' ? ' selected' : ''}>Les plus longues possible</option></select></label><label class="pil-wide">Poteaux qui montent sous une tente<select class="field" data-set="tentPosts"><option value="ridge"${project.settings.tentPosts === 'ridge' ? ' selected' : ''}>Ceux sous le faîte</option><option value="all"${project.settings.tentPosts === 'all' ? ' selected' : ''}>Tous ceux sous la tente</option></select></label><label class="pil-check"><input type="checkbox" data-set="splice"${project.settings.splice ? ' checked' : ''}> Accepter des poteaux en deux morceaux si mes perches sont trop courtes</label><h3>Grille</h3><p class="pil-help">Réduire la grille n’efface rien : elle s’arrête à ce qui est construit.</p><div class="pil-fields">${field('Cases en largeur', 'data-grid="cols" min="1" max="${CFG.maxGrid}"', project.cols, 1)}${field('Cases en profondeur', 'data-grid="rows" min="1" max="${CFG.maxGrid}"', project.rows, 1)}</div>
-      <h3>Remarques pour le dossier</h3><textarea class="field" rows="4" maxlength="2000" data-notes>${esc(project.notes)}</textarea><h3>Repartir d’un modèle</h3><p class="pil-help">Remplace le pilotis en cours, et garde le terrain, les zones et les véhicules. « Annuler » permet de revenir en arrière.</p><div class="pil-actions">${CFG.templates.map(t => `<button class="button secondary small" type="button" data-template="${t.id}">${esc(t.name)}</button>`).join('')}<button class="button secondary small" type="button" data-template="">Tout effacer</button></div></div>`
+      <h3>Remarques pour le dossier</h3><textarea class="field" rows="4" maxlength="2000" data-notes>${esc(project.notes)}</textarea><h3>Repartir d’un modèle</h3><p class="pil-help">Remplace le pilotis en cours, et garde le terrain, les zones et les véhicules. « Annuler » permet de revenir en arrière.</p><div class="pil-actions">${templates.map(t => `<button class="button secondary small" type="button" data-template="${t.id}">${esc(t.name)}</button>`).join('')}<button class="button secondary small" type="button" data-template="">Tout effacer</button></div></div>`
   };
 
   // ── Pose ──
@@ -325,7 +328,7 @@ export function mountPilotis(root) {
     const alongX = Math.abs(y - line(y)) < Math.abs(x - line(x)), cx = alongX ? mid(x) : line(x), cy = alongX ? line(y) : mid(y), base = tool === 'brace' ? floorBelow(project, z) : z;
     // Le lit superposé et le vaisselier s'étendent du côté du clic ; les autres n'ont pas de sens.
     const back = ['bunk', 'dish'].includes(tool) && (alongX ? y < cy : x < cx);
-    return { type: tool, x: r2(cx), y: r2(cy), dir: (alongX ? 0 : 1) + (back ? 2 : 0), z: base, h: tool === 'brace' ? r2(z - base) : d.h, w: tool === 'dish' ? Math.min(m, d.w) : m, l: d.l };
+    return { type: tool, x: r2(cx), y: r2(cy), dir: (alongX ? 0 : 1) + (back ? 2 : 0), z: base, h: tool === 'brace' ? r2(z - base) : d.h, w: m, l: d.l };
   }
   const cellAt = (i, j, z) => { const m = project.settings.module; return { type: 'floor', x0: i * m, y0: j * m, x1: (i + 1) * m, y1: (j + 1) * m, z, z2: z }; };
   // Aperçu des perches de séparation d'un carré, dans le sens choisi.
@@ -481,7 +484,7 @@ export function mountPilotis(root) {
       viewer.setModel(model, { ...options, showLabels: false, showSurfaces: false, showNodes: true }); shots.nodes = viewer.snapshot('iso', 2200, 1400);
       scene();
     }
-    printCamp(pilotisPrintHtml({ project, model, cuts: getCuts(), shots, staffName: config.staffName, terrainImage: imageOf(project.terrain?.image) }));
+    printCamp(pilotisPrintHtml({ project, model, cuts: getCuts(), shots, staffName: STAFF_NAME, terrainImage: imageOf(project.terrain?.image) }));
   }
   // ── Plein écran ──
   // La page passe en plein écran si l'appareil le permet (pas sur iPhone) ; l'outil occupe de toute façon toute la fenêtre.
@@ -497,10 +500,11 @@ export function mountPilotis(root) {
   const onFull = () => { if (!document.fullscreenElement && full) setFull(false); };
   document.addEventListener('fullscreenchange', onFull);
   const ACTIONS = {
+    'scout-copy': async () => { try { await navigator.clipboard.writeText(scoutUrl()); say('Lien copié : envoie-le aux scouts.'); } catch { q('scoutlink').select(); say('Sélectionné : copie le lien à la main.'); } },
     full: () => setFull(!full), panels: () => { panels = !panels; paintFull(); },
     undo: () => travel(undo, redo), redo: () => travel(redo, undo), open: () => q('file').click(), pdf: exportPdf, remove: removeSelected,
     save: () => { downloadText(serializeProject(project, CFG, new Date(), imageOf(project.terrain?.image)), fileName('json'), 'application/json'); say('Projet téléchargé. Garde ce fichier dans le Drive : « Ouvrir un projet » le recharge n’importe quelle année.'); },
-    xlsx: () => { if (model.poles.length) downloadXlsx(pilotisSheets({ project, model, cuts: getCuts(), staffName: config.staffName }), fileName('xlsx'), { creator: config.staffName }); else say('Construis d’abord un pilotis.'); },
+    xlsx: () => { if (model.poles.length) downloadXlsx(pilotisSheets({ project, model, cuts: getCuts(), staffName: STAFF_NAME }), fileName('xlsx'), { creator: STAFF_NAME }); else say('Construis d’abord un pilotis.'); },
     'model-new': () => openModel(freshProject()), 'model-copy': () => openModel({ ...JSON.parse(JSON.stringify(project)), name: `${project.name || 'Modèle'} (copie)`.slice(0, 80) }), 'model-delete': deleteModel,
     'land-map': pickLand, 'land-hand': () => { pickTool('grid'); viewer?.look('land'); }, 'land-anchor': () => { pickTool('anchor'); viewer?.look('land'); }, shift: () => { const key = [...selected][0]; if (!key) return; moving = key; tool = 'shift'; first = null; panel(); scene(); },
     'land-load': loadLand, 'land-picture': () => q('picture').click(), 'land-remove': () => { landNote = ''; change(p => { p.terrain = null; }); viewer?.look('iso'); },

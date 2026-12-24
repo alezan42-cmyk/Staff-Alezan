@@ -2,10 +2,13 @@
 // d'environnement (.env) ; les constantes ci-dessous ne changent que si l'organisation diffère.
 const env = import.meta.env ?? {};
 
+// Seul réglage repris par la page publique des pilotis : rien d'autre ne doit y partir.
+export const STAFF_NAME = env.VITE_STAFF_NAME || 'Staff';
+
 export const config = {
   url: env.VITE_SUPABASE_URL || '',
   key: env.VITE_SUPABASE_ANON_KEY || '',
-  staffName: env.VITE_STAFF_NAME || 'Staff',
+  staffName: STAFF_NAME,
   season: env.VITE_SEASON || '',
   googleClientId: env.VITE_GOOGLE_CLIENT_ID || '',
   googleApiKey: env.VITE_GOOGLE_API_KEY || '',
