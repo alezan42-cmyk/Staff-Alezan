@@ -41,10 +41,11 @@ export const PILOTIS = {
       { credit: '© IGN France', max: 18, url: 'https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2&STYLE=normal&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&FORMAT=image/png' },
       { credit: '© IGN Belgique', max: 17, box: [49.45, 2.5, 51.55, 6.45], url: 'https://cartoweb.wmts.ngi.be/1.0.0/topo/default/3857/{z}/{y}/{x}.png' }
     ],
-    // Recherche d'un lieu par son nom : le premier qui répond.
+    // Recherche d'un lieu par son nom : tous sont interrogés, dans cet ordre d'affichage.
     places: [
-      { type: 'nominatim', url: 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&countrycodes=be,fr,lu,nl,de&accept-language=fr&q={q}' },
-      { type: 'geojson', url: 'https://data.geopf.fr/geocodage/search?limit=5&q={q}' }
+      { type: 'geojson', url: 'https://geoservices.wallonie.be/geocodeWS/searchAll?levels=1,2,3&crs=EPSG:4326&geom=true&lang=fr&address={q}' },
+      { type: 'nominatim', url: 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=4&countrycodes=be,fr,lu,nl,de&accept-language=fr&q={q}' },
+      { type: 'geojson', url: 'https://data.geopf.fr/geocodage/search?limit=3&q={q}' }
     ],
     images: [
       { name: 'Wallonie', box: [49.45, 2.8, 50.82, 6.45], credit: 'Orthophoto © SPW', url: 'https://geoservices.wallonie.be/arcgis/rest/services/IMAGERIE/ORTHO_LAST/MapServer/export?bbox={bbox}&bboxSR=3857&imageSR=3857&size={w},{h}&format=jpg&f=image' },

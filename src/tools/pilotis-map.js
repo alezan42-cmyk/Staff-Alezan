@@ -10,15 +10,15 @@ const Aerial = TileLayer.extend({ initialize(source, options) { this.source = so
 
 async function findPlace(text) {
   const at = parseCoordinates(text); if (at) return [{ name: 'Coordonnées', ...at }];
-  for (const s of CFG.terrain.places) {
-    const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 7000);
+  const lists = await Promise.all(CFG.terrain.places.map(async s => {
+    const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 6000);
     try {
-      const r = await fetch(s.url.replace('{q}', encodeURIComponent(text)), { signal: stop.signal, credentials: 'omit', referrerPolicy: 'strict-origin-when-cross-origin' }); if (!r.ok) continue;
-      const raw = await r.json(), list = s.type === 'nominatim' ? raw.map(p => ({ name: p.display_name, lat: Number(p.lat), lng: Number(p.lon) })) : (raw.features || []).map(f => ({ name: `${f.properties.label} (${f.properties.context || 'France'})`, lat: f.geometry.coordinates[1], lng: f.geometry.coordinates[0] }));
-      if (list.length) return list.filter(p => Number.isFinite(p.lat) && Number.isFinite(p.lng));
-    } catch { /* service suivant */ } finally { clearTimeout(timer); }
-  }
-  return [];
+      const r = await fetch(s.url.replace('{q}', encodeURIComponent(text)), { signal: stop.signal, credentials: 'omit', referrerPolicy: 'strict-origin-when-cross-origin' }); if (!r.ok) return [];
+      const raw = await r.json();
+      return s.type === 'nominatim' ? raw.map(p => ({ name: p.display_name, lat: Number(p.lat), lng: Number(p.lon) })) : (raw.features || []).slice(0, 5).map(f => ({ name: f.properties.tagtxt || `${f.properties.label}, France`, lat: f.geometry.coordinates[1], lng: f.geometry.coordinates[0] }));
+    } catch { return []; } finally { clearTimeout(timer); }
+  }));
+  return lists.flat().filter(p => Number.isFinite(p.lat) && Number.isFinite(p.lng)).slice(0, 9);
 }
 
 // start : { lat, lng } du terrain déjà choisi, ou null. onPick reçoit { at, w, h, border }. Rend une fonction qui ferme la carte.
