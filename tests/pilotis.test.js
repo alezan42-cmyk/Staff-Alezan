@@ -7,7 +7,8 @@ import { pilotisPrintHtml, pilotisSheets, cutGroups, whereOf, surfaceName } from
 import { bigTentFrame, bigTentGuys, bigTentQuads, frameText, roofAt, vehicleAt } from '../src/lib/pilotis-camp.js';
 import { mergeModel } from '../src/lib/pilotis-merge.js';
 import { zoneAt, zoneName } from '../src/lib/pilotis-zones.js';
-import { areaOf, areaText, borderOf, fromMercator, imageUrl, surfaceOf, tileUrl, toMercator, boundsOf, imageSources, parseCoordinates, placeWhere, rankPlaces, slopeOf } from '../src/lib/pilotis-terrain.js';
+import { gridCenter, gridRoom, growTo, keepCamp, resizeGrid, slideCamp, trimGrid, turnTerrain } from '../src/lib/pilotis-grid.js';
+import { areaOf, areaText, borderOf, fromMercator, imageUrl, surfaceOf, tileUrl, toMercator, boundsOf, imageSources, parseCoordinates, placeWhere, rankPlaces, slopeOf, groundOf, terrainCenter } from '../src/lib/pilotis-terrain.js';
 import { readFileSync } from 'node:fs';
 import { groundPlan, levelPlans, elevation } from '../src/lib/pilotis-plans.js';
 
@@ -452,4 +453,30 @@ test('terrain : un village se trouve sans accents, avec son code postal, et le n
   const list = ['Liège', 'Angleur', 'Saint-Liège', 'Liégeois'].map(name => ({ name }));
   assert.deepEqual(rankPlaces('liege', list).map(p => p.name), ['Liège', 'Liégeois', 'Saint-Liège']);
   assert.deepEqual(rankPlaces('Macon, Momignies', [{ name: 'Macon' }, { name: 'Maçonnerie' }]).map(p => p.name), ['Macon', 'Maçonnerie']);
+});
+
+const landed = () => { const p = fromTemplate('base'); p.terrain = { image: '', lat: 50, lng: 5, w: 100, h: 80, x: 7, y: -3, angle: 20, heights: [0, 3, 6, 1, 4, 7, 2, 5, 8], coarse: false, relief: true, credit: '' }; p.zones.push({ id: 1, ...zoneAt('patrol', -5, 4) }); return p; };
+const bars = p => buildModel(p).poles.map(x => `${x.label} ${x.length.toFixed(2)}`);
+test('grille : agrandir de chaque côté garde le pilotis, ses retouches et sa place sur le terrain', () => {
+  for (const [side, n, di, dj] of [['left', 3, 3, 0], ['back', 1, 0, 1], ['right', 5, 0, 0], ['front', 2, 0, 0]]) {
+    const p = landed(), pole = buildModel(p).poles.find(x => x.direction === 'x'); setPoleEnds(p, pole.key, [pole.a[0] - 0.3, pole.a[1], pole.a[2]], pole.b);
+    const before = bars(p), m = p.settings.module, [cx, cy] = terrainCenter(p), [zx, zy] = [p.zones[0].x, p.zones[0].y];
+    assert.equal(resizeGrid(p, side, n), n); assert.deepEqual(bars(p), before, side);
+    const [nx, ny] = terrainCenter(p); assert.ok(Math.abs(nx - cx - di * m) < 0.01 && Math.abs(ny - cy - dj * m) < 0.01, side);
+    assert.deepEqual([p.zones[0].x, p.zones[0].y], [zx + di * m, zy + dj * m]); assert.deepEqual(normalizeProject(p).squares, p.squares);
+  }
+});
+test('grille : réduire s’arrête aux carrés construits', () => {
+  const p = landed(), n = p.squares.length; for (const side of ['left', 'right', 'back', 'front']) resizeGrid(p, side, -50);
+  assert.equal(p.squares.length, n); assert.ok(['left', 'right', 'back', 'front'].every(s => gridRoom(p, s).less === 0)); assert.deepEqual(trimGrid(p), [0, 0]);
+  assert.equal(normalizeProject(p).squares.length, n); const empty = freshProject(); resizeGrid(empty, 'right', -50); assert.equal(empty.cols, 1);
+});
+test('grille : un carré posé à côté l’agrandit, sans dépasser le maximum', () => {
+  const p = freshProject(), { cols, rows } = p; assert.deepEqual(growTo(p, -2, rows), [2, 0]); assert.deepEqual([p.cols, p.rows], [cols + 2, rows + 1]);
+  assert.ok(toggleSquare(p, 0, rows, 2.2)); const copy = JSON.stringify(p); assert.equal(growTo(p, 0, PILOTIS.maxGrid), null); assert.equal(JSON.stringify(p), copy);
+});
+test('terrain : tourner garde le pilotis au même endroit de la prairie ; changer de modèle garde le terrain', () => {
+  const p = landed(), [x, y] = gridCenter(p), low = groundOf({ ...p, squares: [] }), spot = q => { const [cx, cy] = terrainCenter(q), a = -q.terrain.angle * Math.PI / 180, dx = x - cx, dy = y - cy; return [dx * Math.cos(a) - dy * Math.sin(a), dx * Math.sin(a) + dy * Math.cos(a)].map(v => Math.round(v * 100) / 100); };
+  assert.ok(low); const before = spot(p); turnTerrain(p, 75); assert.equal(p.terrain.angle, 75); spot(p).forEach((v, i) => assert.ok(Math.abs(v - before[i]) < 0.02));
+  slideCamp(p, 2, -1); assert.equal(p.zones[0].x, -3); const next = keepCamp(p, fromTemplate(PILOTIS.templates.at(-1).id)); assert.equal(next.terrain.w, 100); assert.equal(next.zones.length, 1);
 });

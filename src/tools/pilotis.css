@@ -71,6 +71,9 @@
 .pil-tools details button{display:block;width:100%;margin-bottom:4px;line-height:1.25}
 .pil-floors{display:grid;gap:8px;margin-bottom:12px;padding:10px;border:1px solid var(--edge);border-radius:10px}
 .pil-floors strong{font-size:13px}
+.pil-sides{display:grid;grid-template-columns:1fr 44px 44px;gap:5px;align-items:center;font-size:13px}
+.pil-sides button{height:40px;border:1px solid var(--edge);border-radius:8px;background:#fff;color:var(--ink);font:700 18px 'DM Sans',sans-serif;cursor:pointer}
+.pil-sides button:disabled{opacity:.35;cursor:default}
 .pil-chips{display:flex;flex-wrap:wrap;gap:5px}
 .pil-chips button{border:1px solid var(--edge);border-radius:99px;background:#fff;color:var(--ink);font:600 12px 'DM Sans',sans-serif;padding:6px 11px;cursor:pointer}
 .pil-chips button[aria-pressed=true]{background:var(--green);border-color:var(--green);color:#fff}

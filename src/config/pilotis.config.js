@@ -27,7 +27,8 @@ export const PILOTIS = {
   // Seulement si « poteaux en deux morceaux » est accepté : deux morceaux bout à bout, tenus par deux attelles, au-dessus d'un plancher.
   splice: { above: 0.55, splint: 1 },
   grid: { cols: 8, rows: 6 },
-  maxGrid: 60,          // taille maximale du terrain, en cases
+  maxGrid: 60,          // taille maximale de la grille, en cases
+  gridReach: 5,         // un clic jusqu'à X cases à côté de la grille l'agrandit
   // Terrain importé. box = zone couverte [lat min, lng min, lat max, lng max]. Un nouveau serveur doit aussi être autorisé dans index.html et pilotis-hors-ligne.html (connect-src).
   terrain: {
     sizes: [100, 200, 400, 600], size: 200, // côté du carré chargé, en mètres
