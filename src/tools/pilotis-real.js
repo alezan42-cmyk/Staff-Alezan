@@ -100,7 +100,7 @@ export function createReality(renderer) {
     const pegs = list.filter(g => g.b[2] < 0.05).map(g => { const dx = g.b[0] - g.a[0], dy = g.b[1] - g.a[1], n = Math.hypot(dx, dy) || 1; return [[g.b[0] - dx / n * 0.03, g.b[1] - dy / n * 0.03, -0.1], [g.b[0] + dx / n * 0.05, g.b[1] + dy / n * 0.05, 0.12]]; });
     return [sticks(list.map(g => [g.a, g.b]), 0.006, twine, bin), sticks(pegs, 0.012, metal, bin)];
   }
-  const frame = (f, bin) => sticks([...f.masts.map(([a, b]) => [a, [b[0], b[1], b[2] + 0.15], 0.03]), ...(f.ridge ? [[...f.ridge, 0.03]] : []), ...f.posts.map(p => [p.line[0], [p.line[1][0], p.line[1][1], p.line[1][2] + 0.1], 0.013])], 0.013, metal, bin);
+  const frame = (f, bin) => sticks([...f.rafters.map(r => [...r, 0.024]), ...f.masts.map(([a, b]) => [a, [b[0], b[1], b[2] + 0.15], 0.03]), ...(f.ridge ? [[...f.ridge, 0.03]] : []), ...f.posts.map(p => [p.line[0], [p.line[1][0], p.line[1][1], p.line[1][2] + 0.1], 0.013])], 0.013, metal, bin);
 
   // ── Décor ──
   const world = new THREE.Group();
@@ -119,16 +119,18 @@ export function createReality(renderer) {
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }` }));
-  const sky = new THREE.Mesh(keep(new THREE.SphereGeometry(240, 32, 20)), skyMat); sky.raycast = () => {}; world.add(sky);
+  const sky = new THREE.Mesh(keep(new THREE.SphereGeometry(700, 32, 20)), skyMat); sky.raycast = () => {}; world.add(sky);
   const field = keep(new THREE.PlaneGeometry(420, 420, 140, 140)); field.rotateX(-Math.PI / 2);
   { const p = field.attributes.position, col = new Float32Array(p.count * 3), r = seeded(3); for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), far = Math.max(0, Math.hypot(x, z) - 48), k = wave(x, z) * 0.45 + 0.68 + r() * 0.05; p.setY(i, far * far * 0.0006 * (0.6 + 0.8 * wave(x * 0.12 + 9, z * 0.12))); col.set([k * 1.03, k, k * 0.86], i * 3); } field.setAttribute('color', new THREE.BufferAttribute(col, 3)); field.computeVertexNormals(); }
+  const flat = field.attributes.position.array.slice(), moved = []; // moved : herbe et arbres, à replacer quand le terrain change
   grass.repeat.set(110, 110);
   const ground = new THREE.Mesh(field, std({ map: grass, vertexColors: true, roughness: 1 })); ground.receiveShadow = true; ground.position.y = -0.01; ground.raycast = () => {}; world.add(ground);
   const small = window.matchMedia?.('(pointer: coarse)').matches ? 0.45 : 1;
   // Touffes : cinq brins croisés, plus serrés près du camp.
   const tuft = (() => { const pos = [], r = seeded(13); for (let k = 0; k < 6; k++) { const a = r() * 6.28, lean = 0.25 + r() * 0.5, w = 0.05, cx = (r() - 0.5) * 0.5, cz = (r() - 0.5) * 0.5, dx = Math.cos(a), dz = Math.sin(a), t = 0.6 + r() * 0.5; pos.push(cx - dz * w, 0, cz + dx * w, cx + dz * w, 0, cz - dx * w, cx + dx * lean, t, cz + dz * lean); } const g = keep(new THREE.BufferGeometry()); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); const up = new Float32Array(pos.length); for (let i = 1; i < up.length; i += 3) up[i] = 1; g.setAttribute('normal', new THREE.BufferAttribute(up, 3)); return g; })();
   { const r = seeded(21), spots = Array.from({ length: Math.round(42000 * small) }, () => { const a = r() * 6.2832, d = 42 * Math.pow(r(), 0.75); return [Math.cos(a) * d, Math.sin(a) * d, r(), r()]; }), tint = new THREE.Color();
-    const blades = repeat(tuft, std({ side: THREE.DoubleSide, roughness: 1 }), spots, (o, [x, z, a, b], i, mesh) => { const s = 0.07 + 0.1 * b * wave(x, z) * 1.4; o.position.set(x, -0.012, z); o.rotation.y = a * 6.28; o.scale.set(s, s, s); mesh.setColorAt(i, tint.setHSL(0.2 + a * 0.05, 0.3 + b * 0.1, 0.27 + wave(x, z) * 0.11 + a * 0.06)); }, made); blades.receiveShadow = true; world.add(blades); }
+    const sow = (o, [x, z, a, b], g = 0) => { const s = 0.07 + 0.1 * b * wave(x, z) * 1.4; o.position.set(x, g - 0.012, z); o.rotation.y = a * 6.28; o.scale.set(s, s, s); };
+    const blades = repeat(tuft, std({ side: THREE.DoubleSide, roughness: 1 }), spots, (o, s, i, mesh) => { const [x, z, a, b] = s; sow(o, s); mesh.setColorAt(i, tint.setHSL(0.2 + a * 0.05, 0.3 + b * 0.1, 0.27 + wave(x, z) * 0.11 + a * 0.06)); }, made); blades.receiveShadow = true; world.add(blades); moved.push({ mesh: blades, list: spots, place: (o, s, h) => sow(o, s, h(s[0], s[1])) }); }
   // Lisière : chaque arbre est un bouquet de petites cartes de feuillage, éclairées comme une boule.
   { const r = seeded(55);
     const foliage = needles => texture(256, 256, (x, w, h) => { x.clearRect(0, 0, w, h); const q = seeded(needles ? 41 : 42);
@@ -141,11 +143,21 @@ export function createReality(renderer) {
     const place = (o, s) => { o.position.set(s.x, s.y, s.z); o.rotation.y = s.a; o.scale.set(s.h * (0.85 + s.t * 0.4), s.h, s.h * (0.85 + s.t * 0.4)); }, leaves = needles => std({ map: foliage(needles), alphaTest: 0.4, side: THREE.DoubleSide, vertexColors: true, roughness: 1 });
     // Une carte vue de dos garde la lumière de la face avant.
     const both = m => { m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 normal = normalize( vNormal ); vec3 nonPerturbedNormal = normal;'); }; return m; };
-    world.add(repeat(fir, both(leaves(true)), spots.filter(s => s.fir), (o, s, i, m) => { place(o, s); m.setColorAt(i, tint.setHSL(0.32 + s.t * 0.05, 0.27, 0.27 + s.t * 0.07)); }, made), repeat(oak, both(leaves(false)), spots.filter(s => !s.fir), (o, s, i, m) => { place(o, s); m.setColorAt(i, tint.setHSL(0.23 + s.t * 0.07, 0.34, 0.34 + s.t * 0.1)); }, made), repeat(trunk, std({ color: '#4a3a2b' }), spots, place, made)); }
+    const wood3 = [repeat(fir, both(leaves(true)), spots.filter(s => s.fir), (o, s, i, m) => { place(o, s); m.setColorAt(i, tint.setHSL(0.32 + s.t * 0.05, 0.27, 0.27 + s.t * 0.07)); }, made), repeat(oak, both(leaves(false)), spots.filter(s => !s.fir), (o, s, i, m) => { place(o, s); m.setColorAt(i, tint.setHSL(0.23 + s.t * 0.07, 0.34, 0.34 + s.t * 0.1)); }, made), repeat(trunk, std({ color: '#4a3a2b' }), spots, place, made)];
+    world.add(...wood3); [spots.filter(s => s.fir), spots.filter(s => !s.fir), spots].forEach((list, k) => moved.push({ mesh: wood3[k], list, place: (o, s, h, wide) => { place(o, s); o.position.set(s.x * wide, (wide > 1 ? 0 : s.y) + h(s.x * wide, s.z * wide), s.z * wide); } })); }
+  const fog = new THREE.Fog(HAZE, 55, 210);
+  // Prairie et arbres suivent le relief ; la lisière recule derrière la photo du terrain.
+  let last = '';
+  function settle(land) {
+    const wide = land ? Math.max(1, (land.reach + 4) / 52) : 1, h = land?.ground ? (x, z) => land.ground(x + land.x, z + land.y) : () => 0, tag = land ? [wide, land.x, land.y, ...[0, 1, 2, 3, 4].map(k => h(k * 9 - 18, 14 - k * 11))].join() : ''; if (tag === last) return; last = tag;
+    const p = field.attributes.position; for (let i = 0; i < p.count; i++) { const x = flat[i * 3] * wide, z = flat[i * 3 + 2] * wide; p.setXYZ(i, x, h(x, z) + (land ? -0.05 : flat[i * 3 + 1]), z); } p.needsUpdate = true; field.computeVertexNormals(); grass.repeat.set(110 * wide, 110 * wide);
+    for (const { mesh, list, place } of moved) { list.forEach((s, i) => { dummy.position.set(0, 0, 0); dummy.quaternion.identity(); dummy.scale.set(1, 1, 1); place(dummy, s, h, wide); dummy.updateMatrix(); mesh.setMatrixAt(i, dummy.matrix); }); mesh.instanceMatrix.needsUpdate = true; }
+    fog.near = 55 * wide; fog.far = 210 * wide;
+  }
   // Le ciel éclaire aussi les objets.
-  const pmrem = new THREE.PMREMGenerator(renderer), probe = new THREE.Scene(), dome = new THREE.Mesh(sky.geometry, skyMat), floor = new THREE.Mesh(keep(new THREE.CircleGeometry(230, 24).rotateX(-Math.PI / 2)), keep(new THREE.MeshBasicMaterial({ color: '#56682f' }))); floor.position.y = -2; probe.add(dome, floor);
-  const target = pmrem.fromScene(probe, 0, 0.1, 500); pmrem.dispose();
+  const pmrem = new THREE.PMREMGenerator(renderer), probe = new THREE.Scene(), dome = new THREE.Mesh(sky.geometry, skyMat), floor = new THREE.Mesh(keep(new THREE.CircleGeometry(690, 24).rotateX(-Math.PI / 2)), keep(new THREE.MeshBasicMaterial({ color: '#56682f' }))); floor.position.y = -2; probe.add(dome, floor);
+  const target = pmrem.fromScene(probe, 0, 0.1, 900); pmrem.dispose();
 
-  return { world, environment: target.texture, fog: new THREE.Fog(HAZE, 55, 210), sun: SUN, wood, poleGeo, canvas, clothMesh, deck, weave, lashings, guys, frame, pane,
+  return { world, environment: target.texture, fog, settle, sun: SUN, wood, poleGeo, canvas, clothMesh, deck, weave, lashings, guys, frame, pane,
     dispose() { made.forEach(x => x.dispose()); target.dispose(); } };
 }

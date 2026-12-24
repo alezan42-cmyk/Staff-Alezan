@@ -27,6 +27,22 @@ export const PILOTIS = {
   // Seulement si « poteaux en deux morceaux » est accepté : deux morceaux bout à bout, tenus par deux attelles, au-dessus d'un plancher.
   splice: { above: 0.55, splint: 1 },
   grid: { cols: 8, rows: 6 },
+  maxGrid: 60,          // taille maximale du terrain, en cases
+  // Terrain importé. box = zone couverte [lat min, lng min, lat max, lng max]. Un nouveau serveur doit aussi être autorisé dans index.html et pilotis-hors-ligne.html (connect-src).
+  terrain: {
+    sizes: [60, 100, 150, 200], size: 100, // côté du carré chargé, en mètres
+    postStep: 0.1,                         // sur une pente, les poteaux s'allongent par pas de X m, pour couper en série
+    pixels: 1100, grid: 9,                 // image de 1100 px, relief mesuré en 9 × 9 points
+    images: [
+      { name: 'Wallonie', box: [49.45, 2.8, 50.82, 6.45], credit: 'Orthophoto © SPW', url: 'https://geoservices.wallonie.be/arcgis/rest/services/IMAGERIE/ORTHO_LAST/MapServer/export?bbox={bbox}&bboxSR=3857&imageSR=3857&size={px},{px}&format=jpg&f=image' },
+      { name: 'Flandre et Bruxelles', box: [50.65, 2.5, 51.52, 5.95], credit: 'Orthophoto © Digitaal Vlaanderen', url: 'https://geo.api.vlaanderen.be/OMWRGBMRVL/wms?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=Ortho&STYLES=&CRS=EPSG:3857&BBOX={bbox}&WIDTH={px}&HEIGHT={px}&FORMAT=image/jpeg' },
+      { name: 'France', box: [41.3, -5.2, 51.1, 9.6], credit: 'Orthophoto © IGN', url: 'https://data.geopf.fr/wms-r?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=ORTHOIMAGERY.ORTHOPHOTOS&STYLES=&CRS=EPSG:3857&BBOX={bbox}&WIDTH={px}&HEIGHT={px}&FORMAT=image/jpeg' }
+    ],
+    reliefs: [
+      { name: 'Wallonie', type: 'arcgis', box: [49.45, 2.8, 50.82, 6.45], credit: 'relief lidar © SPW', url: 'https://geoservices.wallonie.be/arcgis/rest/services/RELIEF/WALLONIE_MNT_2021_2022/MapServer/identify' },
+      { name: 'Monde', type: 'terrarium', coarse: true, zoom: 14, credit: 'relief Terrain Tiles', url: 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png' }
+    ]
+  },
   snaps: [2, 1, 0.5, 0.1],
   defaultStock: [{ length: 5, qty: null }], // qty null = quantité inconnue : l'outil dit combien commander
   orderLengths: [4, 5, 6, 7],               // longueurs comparées dans « Que commander ? »
@@ -44,10 +60,15 @@ export const PILOTIS = {
   // hip = recul du faîte à chaque bout (toit à quatre pans ; 0 = deux pans), open = sans murs, masts = mâts, posts = poteaux de côté, owned = nombre en stock.
   // Chapiteau : le contrat de location compte 3 mâts, 20 poteaux et 20 sardines, comme la fiche T-Event du 10 × 5 m (le 16 × 6 m en a 4, 30 et 26).
   // Shelters : dimensions données par le staff, 2 mâts et 8 poteaux d'après le contrat ; hauteurs estimées sur photo, à mesurer.
+  // arch = tente à armature (SNJ) : pas de mât, des arceaux, pignons ouverts ou fermés. Elles se touchent pour s'assembler.
+  // Senior et Polyservice : dimensions du revendeur. T-Event 5 × 5,5 m : hauteurs non indiquées, reprises de la SNJ Castor de même taille.
   bigTents: [
     { id: 'chapiteau10', name: 'Chapiteau 10 × 5 m', width: 5, length: 10, ridge: 3.5, wall: 1.9, fly: 0, hip: 2.5, open: false, masts: 3, posts: 20, owned: 1, color: '#b7a27a' },
     { id: 'shelter68', name: 'Shelter 6 × 8 m', width: 6, length: 8, ridge: 2.7, wall: 1.3, fly: 0, hip: 0, open: true, masts: 2, posts: 8, owned: 1, color: '#4d5f45' },
-    { id: 'shelter56', name: 'Shelter 5 × 6 m', width: 5, length: 6, ridge: 2.7, wall: 1.3, fly: 0, hip: 0, open: true, masts: 2, posts: 8, owned: 2, color: '#4d5f45' }
+    { id: 'shelter56', name: 'Shelter 5 × 6 m', width: 5, length: 6, ridge: 2.7, wall: 1.3, fly: 0, hip: 0, open: true, masts: 2, posts: 8, owned: 2, color: '#4d5f45' },
+    { id: 'snjsenior', name: 'SNJ Senior 5 × 5,25 m', width: 5, length: 5.25, ridge: 3, wall: 1.85, fly: 0, hip: 0, open: false, arch: true, masts: 0, posts: 6, owned: null, color: '#46593c' },
+    { id: 'snjpoly', name: 'SNJ Polyservice 5 × 5 m', width: 5, length: 5, ridge: 2.5, wall: 1.8, fly: 0, hip: 0, open: false, arch: true, masts: 0, posts: 6, owned: null, color: '#46593c' },
+    { id: 'snj55', name: 'SNJ 5 × 5,5 m (T-Event, Castor)', width: 5, length: 5.5, ridge: 2.5, wall: 1.8, fly: 0, hip: 0, open: false, arch: true, masts: 0, posts: 6, owned: null, color: '#46593c' }
   ],
   bigTentDoor: 2,       // largeur de la porte du chapiteau, au milieu du côté avant
   // Véhicules : pour l'échelle et l'implantation. shape = dessin utilisé (car, van ou trailer).
@@ -91,6 +112,8 @@ export const PILOTIS = {
     { id: 'staff', name: 'Pilotis staff en U, d’après les plans 2016-2023 (29 poteaux)', cols: 8, rows: 6, squares: [[1, 1], [2, 1], [1, 2], [2, 2], [1, 3], [2, 3], [5, 1], [6, 1], [5, 2], [6, 2], [5, 3], [6, 3], [3, 3], [4, 3], [3, 4], [4, 4]] }
   ],
   undoMax: 60,
+  modelsKey: 'staff-pilotis-modeles-v1', // les autres modèles gardés dans ce navigateur
+  terrainKey: 'staff-pilotis-terrain-',  // une photo de terrain par clé
   storageKey: 'staff-pilotis-v1', // sauvegarde de ce navigateur (aucune donnée personnelle)
   fileFormat: 'staff-pilotis'
 };

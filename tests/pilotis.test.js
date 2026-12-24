@@ -1,10 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PILOTIS } from '../src/config/pilotis.config.js';
-import { nextId, freshProject, fromTemplate, buildModel, serializeProject, parseProject, normalizeProject, toggleSquare, setPoleEnds, removePole, splitRun, surfaceSize, surfaceQuads, directionOf, stretched, moveFloor, removeFloor, copyFloor, nextFloor, bedAt, toggleBed, fillBeds, addTerrace, tentAt, turnTent, ladderAt, guyText, turnSquare, turnFloor, tentTurn, setTentTurn } from '../src/lib/pilotis.js';
+import { nextId, parseImage, freshProject, fromTemplate, buildModel, serializeProject, parseProject, normalizeProject, toggleSquare, setPoleEnds, removePole, splitRun, surfaceSize, surfaceQuads, directionOf, stretched, moveFloor, removeFloor, copyFloor, nextFloor, bedAt, toggleBed, fillBeds, addTerrace, tentAt, turnTent, ladderAt, guyText, turnSquare, turnFloor, tentTurn, setTentTurn } from '../src/lib/pilotis.js';
 import { optimizeCuts, orderOptions } from '../src/lib/pilotis-cuts.js';
-import { pilotisPrintHtml, pilotisSheets, whereOf, surfaceName } from '../src/lib/pilotis-export.js';
+import { pilotisPrintHtml, pilotisSheets, cutGroups, whereOf, surfaceName } from '../src/lib/pilotis-export.js';
 import { bigTentFrame, bigTentGuys, bigTentQuads, frameText, roofAt, vehicleAt } from '../src/lib/pilotis-camp.js';
+import { mergeModel } from '../src/lib/pilotis-merge.js';
+import { boundsOf, imageSources, parseCoordinates, slopeOf } from '../src/lib/pilotis-terrain.js';
+import { readFileSync } from 'node:fs';
 import { groundPlan, levelPlans, elevation } from '../src/lib/pilotis-plans.js';
 
 const near = (a, b) => assert.ok(Math.abs(a - b) < 0.011, `${a} ≠ ${b}`);
@@ -329,7 +332,7 @@ test('exports : dossier et classeur complets avec tentes, lits, étages et préf
   assert.ok(!/undefined|NaN|<b>Camp/.test(html)); assert.ok(!/undefined|NaN/.test(JSON.stringify(sheets)));
   for (const n of model.nodes) assert.ok(html.includes(n.label) && whereOf(n));
   for (const f of model.surfaces) assert.ok(html.includes(f.label) && surfaceName(f));
-  assert.deepEqual(sheets.map(s => s.title), ['Perches', 'Récapitulatif', 'Découpe', 'Nœuds', 'Tentes, bâches, lits']);
+  assert.deepEqual(sheets.map(s => s.title), ['Perches', 'Récapitulatif', 'Découpe résumée', 'Découpe', 'Nœuds', 'Tentes, bâches, lits']);
 });
 
 const [chapi, shelterBig, shelterSmall] = PILOTIS.bigTents;
@@ -364,6 +367,52 @@ test('camp autour : chevauchements, tente en hauteur et stock dépassé sont sig
   says({ tents: [tentAt(chapi, 16, 4, 0), tentAt(chapi, 16, 14, 0)] }, /2 posés, mais 1 en stock/);
   // Une voiture passe entre deux poteaux, sous le plancher.
   const p = fromTemplate('base'); assert.deepEqual(camp(p, { cars: [vehicleAt('car', 3, 4, 1)] }).warnings.length > 0, false);
+});
+
+test('SNJ : arceaux, tendeurs de côté, pignons ouverts ou fermés, et deux tentes jointes sans alerte', () => {
+  for (const t of PILOTIS.bigTents.filter(x => x.arch)) {
+    const f = tentAt(t, 10, 10, 0), frame = bigTentFrame(f); assert.deepEqual([frame.masts.length, frame.rafters.length, bigTentGuys(f).length], [0, 6, 6]); near(roofAt(f, 10, 10), t.ridge);
+    const open = bigTentQuads(f).length; f.shut = true; assert.equal(bigTentQuads(f).length, open + 4);
+    const p = fromTemplate('base'), m = camp(p, { tents: [tentAt(t, 16, 4, 0), tentAt(t, 16 + t.length, 4, 0)] }); assert.deepEqual(m.warnings, []); assert.match(frameText(m.surfaces[0]), /3 arceaux, 6 tendeurs/); assert.deepEqual(parseProject(serializeProject(p)), p);
+  }
+});
+
+test('plusieurs modèles : le modèle ajouté garde ses perches, ses retouches et ses meubles', () => {
+  const src = fromTemplate('base'); src.squares[0].dir = 'x'; fillBeds(src, 2.2); src.surfaces.push({ id: 90, ...tentAt(PILOTIS.tents[0], 4, 4, 2.2) }); src.objects.push(obj('dish', { id: 91, x: 6, y: 3, dir: 3, w: 2, l: 1, h: 1, z: 0 }), obj('table', { id: 92, x: 4, y: 4 })); src.vehicles.push({ id: 93, ...vehicleAt('car', 3, 12) });
+  for (const pole of buildModel(src).poles) setPoleEnds(src, pole.key, pole.a, pole.b.map((v, i) => v + (pole.b[i] - pole.a[i]) * 0.02));
+  const alone = buildModel(src), count = Object.keys(src.overrides).length, before = JSON.stringify(src), t = fromTemplate('base'), mine = buildModel(t);
+  assert.equal(mergeModel(t, src, 6, 3), null); const m = buildModel(t);
+  assert.equal(JSON.stringify(src), before); assert.equal(Object.keys(t.overrides).length, count, 'retouches suivies'); assert.equal(m.poles.length, mine.poles.length + alone.poles.length); near(m.wood, mine.wood + alone.wood); assert.ok(m.coherent, m.warnings.join());
+  assert.deepEqual(parseProject(serializeProject(t)), t); assert.match(mergeModel(t, src, 6, 3), /déjà un pilotis/); assert.match(mergeModel(t, src, 59, 0), /place/); assert.match(mergeModel(t, freshProject(), 0, 0), /aucun carré/);
+  const wideModel = fromTemplate('base'); wideModel.settings.module = 1.5; assert.match(mergeModel(t, wideModel, 20, 20), /autre taille/);
+});
+
+test('découpe résumée : toutes les perches y sont, en moins de lignes', () => {
+  const m = buildModel(fromTemplate('staff')), cuts = optimizeCuts(m.poles, [{ length: 5, qty: null }]), groups = cutGroups(cuts);
+  assert.equal(groups.reduce((n, g) => n + g.count, 0), cuts.bars.length); assert.equal(groups.reduce((n, g) => n + g.count * g.items.length, 0), m.poles.length); assert.ok(groups.length < cuts.bars.length / 3, `${groups.length} lignes pour ${cuts.bars.length} perches`);
+});
+
+test('terrain : coordonnées sous toutes leurs formes', () => {
+  const at = { lat: 50.407222, lng: 5.397778 };
+  for (const s of ['50.407222, 5.397778', '50.407222 5.397778', '50,407222; 5,397778', '50°24\'26.0"N 5°23\'52.0"E', '50°24′26.0″N, 5°23′52.0″E', 'https://www.google.com/maps/place/A/@50.4,5.3,17z/data=!3d50.407222!4d5.397778', 'https://www.google.com/maps/@50.407222,5.397778,18z', 'https://maps.google.com/?q=50.407222,5.397778']) assert.deepEqual(parseCoordinates(s), at, s);
+  for (const s of ['', 'Ocquier', '91.5, 5.2', 'https://maps.app.goo.gl/abc123']) assert.equal(parseCoordinates(s), null, s);
+  assert.deepEqual(imageSources(at).map(s => s.name)[0], 'Wallonie'); const b = boundsOf(at, 100); near((b[2] - b[0]) * Math.cos(at.lat * Math.PI / 180), 100);
+});
+
+test('terrain : la pente allonge les poteaux du bas, jamais le plancher', () => {
+  const n = PILOTIS.terrain.grid, slope = angle => ({ image: '', lat: 50.4, lng: 5.4, w: 80, h: 80, x: 0, y: 0, angle, heights: Array.from({ length: n * n }, (_, k) => 200 + (k % n) * 1), coarse: false, relief: true, credit: '' }); // 10 % : monte vers l'est
+  const p = fromTemplate('base'), flat = buildModel(fromTemplate('base')); p.terrain = slope(0); const m = buildModel(p), posts = m.poles.filter(x => x.prefix === 'V').sort((a, b) => a.a[0] - b.a[0]);
+  assert.deepEqual(slopeOf(p), { percent: 10, under: 0.4, range: 8 }); near(posts[0].length, 3.35); near(posts[8].length, 2.95); assert.ok(m.coherent); near(Math.max(...m.poles.map(x => x.b[2])), Math.max(...flat.poles.map(x => x.b[2])));
+  p.terrain = slope(180); near(buildModel(p).poles.filter(x => x.prefix === 'V').sort((a, b) => a.a[0] - b.a[0])[0].length, 2.95);
+  p.terrain = slope(90); const front = buildModel(p).poles.filter(x => x.prefix === 'V').sort((a, b) => a.a[1] - b.a[1]); near(front[0].length, 3.35); near(front[8].length, 2.95);
+  p.terrain.relief = false; near(buildModel(p).wood, flat.wood); assert.deepEqual(parseProject(serializeProject(p)), p);
+  assert.equal(normalizeProject({ terrain: { heights: [1, 'x'], relief: true, image: '../x', angle: 1e9 } }).terrain.relief, false);
+  const image = 'data:image/jpeg;base64,AAAA'; assert.equal(parseImage(serializeProject(p, PILOTIS, new Date(), image)), image); assert.equal(parseImage('{"image":"javascript:1"}'), '');
+  p.terrain.image = 'a'; assert.ok(levelPlans(buildModel(p), p, PILOTIS, image).at(-1).svg.includes(image));
+});
+
+test('terrain : chaque serveur de la config est autorisé par les deux pages', () => {
+  for (const page of ['index.html', 'pilotis-hors-ligne.html']) { const rule = readFileSync(new URL(`../${page}`, import.meta.url), 'utf8').match(/connect-src[^;]*/)[0]; for (const s of [...PILOTIS.terrain.images, ...PILOTIS.terrain.reliefs]) assert.ok(rule.includes(new URL(s.url.replace(/[{}]/g, '')).origin), `${page} ${s.url}`); }
 });
 
 test('camp autour : un fichier abîmé est nettoyé', () => {

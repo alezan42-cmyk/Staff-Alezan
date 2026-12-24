@@ -17,6 +17,11 @@ export function bigTentQuads(f, cfg = PILOTIS) {
   const { a0, a1, b0, b1, c, r0, r1, eave: e, P } = tentAxes(f), z = f.z, out = [b0, b1].map(b => [P(a0, b, e), P(a1, b, e), P(r1, c, f.z2), P(r0, c, f.z2)]);
   if (f.hip > 0) for (const [a, r] of [[a0, r0], [a1, r1]]) out.push([P(a, b0, e), P(a, b1, e), P(r, c, f.z2), P(r, c, f.z2)]);
   if (f.open) return out;
+  if (f.arch) {
+    for (const b of [b0, b1]) out.push([P(a0, b, z), P(a1, b, z), P(a1, b, e), P(a0, b, e)]);
+    if (f.shut) for (const a of [a0, a1]) out.push([P(a, b0, z), P(a, b1, z), P(a, b1, e), P(a, b0, e)], [P(a, b0, e), P(a, b1, e), P(a, c, f.z2), P(a, c, f.z2)]);
+    return out;
+  }
   const wall = (p, q) => out.push([P(...p, z), P(...q, z), P(...q, e), P(...p, e)]), door = Math.min(cfg.bigTentDoor, (a1 - a0) / 2) / 2, mid = (a0 + a1) / 2;
   wall([a0, b0], [a1, b0]); wall([a0, b0], [a0, b1]); wall([a1, b0], [a1, b1]); wall([a0, b1], [mid - door, b1]); wall([mid + door, b1], [a1, b1]);
   if (!(f.hip > 0)) for (const a of [a0, a1]) out.push([P(a, b0, e), P(a, b1, e), P(a, c, f.z2), P(a, c, f.z2)]);
@@ -26,21 +31,22 @@ export function bigTentQuads(f, cfg = PILOTIS) {
 // Mâts, faîtière et poteaux de côté, avec la direction vers laquelle tire chaque tendeur.
 export function bigTentFrame(f) {
   const { a0, a1, b0, b1, c, r0, r1, eave: e, P } = tentAxes(f), z = f.z, half = Math.max(2, Math.round(f.posts / 2)), L = a1 - a0, W = b1 - b0, posts = [];
-  const side = f.open ? half - 1 : Math.min(half - 1, Math.max(1, Math.round(half * L / (L + W)))), end = f.open ? 0 : half - side;
-  for (const [b, t] of [[b0, -1], [b1, 1]]) for (let i = 0; i <= side; i++) posts.push({ a: a0 + L * i / side, b, pull: [i === 0 ? -1 : i === side ? 1 : 0, t] });
+  const sides = f.open || f.arch, side = sides ? half - 1 : Math.min(half - 1, Math.max(1, Math.round(half * L / (L + W)))), end = sides ? 0 : half - side;
+  for (const [b, t] of [[b0, -1], [b1, 1]]) for (let i = 0; i <= side; i++) posts.push({ a: a0 + L * i / side, b, pull: [f.arch ? 0 : i === 0 ? -1 : i === side ? 1 : 0, t] });
   for (const [a, t] of [[a0, -1], [a1, 1]]) for (let i = 1; i < end; i++) posts.push({ a, b: b0 + W * i / end, pull: [t, 0] });
   const masts = Array.from({ length: f.masts }, (_, i) => (f.masts === 1 ? (r0 + r1) / 2 : r0 + (r1 - r0) * i / (f.masts - 1)));
-  return { masts: masts.map(a => [P(a, c, z), P(a, c, f.z2)]), ridge: r1 - r0 > 0.05 ? [P(r0, c, f.z2), P(r1, c, f.z2)] : null, posts: posts.map(p => ({ line: [P(p.a, p.b, z), P(p.a, p.b, e)], at: [p.a, p.b], pull: p.pull })) };
+  const rafters = f.arch ? posts.map(p => [P(p.a, p.b, e), P(p.a, c, f.z2)]) : [];
+  return { rafters, masts: masts.map(a => [P(a, c, z), P(a, c, f.z2)]), ridge: r1 - r0 > 0.05 ? [P(r0, c, f.z2), P(r1, c, f.z2)] : null, posts: posts.map(p => ({ line: [P(p.a, p.b, z), P(p.a, p.b, e)], at: [p.a, p.b], pull: p.pull })) };
 }
 // Un tendeur et une sardine par poteau ; un toit à deux pans en a un de plus à chaque bout du faîte.
 export function bigTentGuys(f) {
   const { a0, a1, c, eave, P } = tentAxes(f), out = [], add = (kind, a, b) => out.push({ kind, awning: false, a, b, length: Math.ceil(len(a, b) * 10) / 10 }), reach = Math.max(1, (eave - f.z) * 0.8);
   for (const { line, at, pull } of bigTentFrame(f).posts) { const corner = pull[0] && pull[1], r = reach * (corner ? Math.SQRT1_2 : 1); add(corner ? 'corner' : 'ground', line[1], P(at[0] + pull[0] * r, at[1] + pull[1] * r, 0)); }
-  if (!(f.hip > 0)) for (const [a, t] of [[a0, -1], [a1, 1]]) add('end', P(a, c, f.z2), P(a + t * Math.max(1.2, (f.z2 - f.z) * 0.7), c, 0));
+  if (!(f.hip > 0) && !f.arch) for (const [a, t] of [[a0, -1], [a1, 1]]) add('end', P(a, c, f.z2), P(a + t * Math.max(1.2, (f.z2 - f.z) * 0.7), c, 0));
   return out;
 }
 const plural = (n, one, many) => `${n} ${n > 1 ? many : one}`;
-export const frameText = f => (isBig(f) ? `${plural(f.masts, 'mât', 'mâts')}, ${f.posts} poteaux de côté, ${f.guys.length} sardines` : '');
+export const frameText = f => (!isBig(f) ? '' : f.arch ? `${f.posts / 2} arceaux, ${f.guys.length} tendeurs` : `${plural(f.masts, 'mât', 'mâts')}, ${f.posts} poteaux de côté, ${f.guys.length} sardines`);
 
 // Hauteur de la toile au-dessus d'un point, ou null en dehors.
 export function roofAt(f, x, y) {
