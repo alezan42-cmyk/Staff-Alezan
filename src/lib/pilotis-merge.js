@@ -32,7 +32,7 @@ export function mergeModel(target, source, i, j, cfg = PILOTIS) {
   for (const p of source.poles) target.poles.push({ ...p, id: fresh(p.id), a: at(p.a), b: at(p.b) });
   for (const o of source.objects) target.objects.push({ ...o, id: fresh(o.id), x: round(o.x + dx), y: round(o.y + dy) });
   for (const f of source.surfaces) target.surfaces.push({ ...f, id: fresh(f.id), x0: round(f.x0 + dx), x1: round(f.x1 + dx), y0: round(f.y0 + dy), y1: round(f.y1 + dy) });
-  for (const v of source.vehicles || []) target.vehicles.push({ ...v, id: fresh(v.id), x: round(v.x + dx), y: round(v.y + dy) });
+  for (const k of ['vehicles', 'people']) for (const v of source[k] || []) target[k].push({ ...v, id: fresh(v.id), x: round(v.x + dx), y: round(v.y + dy) });
   for (const z of source.zones || []) target.zones.push({ ...z, id: fresh(z.id), x: round(z.x + dx), y: round(z.y + dy) });
   for (const [key, o] of Object.entries(source.overrides)) { const k = moveKey(key, di, dj, m, ids); if (k) target.overrides[k] = JSON.parse(JSON.stringify(o)); }
   pruneOverrides(target);

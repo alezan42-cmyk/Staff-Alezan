@@ -22,7 +22,7 @@ function shiftAll(p, di, dj) {
   const m = p.settings.module, dx = di * m, dy = dj * m, same = { get: id => id };
   p.squares.forEach(q => { q.i += di; q.j += dj; });
   for (const o of p.poles) { o.a = [round(o.a[0] + dx), round(o.a[1] + dy), o.a[2]]; o.b = [round(o.b[0] + dx), round(o.b[1] + dy), o.b[2]]; }
-  for (const o of [...p.objects, ...p.vehicles, ...p.zones]) slide(o, dx, dy);
+  for (const o of [...p.objects, ...p.vehicles, ...p.people, ...p.zones]) slide(o, dx, dy);
   p.surfaces.forEach(f => slideSheet(f, dx, dy));
   p.overrides = Object.fromEntries(Object.entries(p.overrides).map(([k, o]) => [moveKey(k, di, dj, m, same), o]));
 }

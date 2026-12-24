@@ -3,6 +3,7 @@
 import { PILOTIS } from '../config/pilotis.config.js';
 import { esc } from './escape-html.js';
 import { metres, OBJECT_NAMES, regionsOf, surfaceQuads } from './pilotis.js';
+import { figure } from './pilotis-lessons.js';
 import { areaText, borderOf, surfaceOf, terrainCenter } from './pilotis-terrain.js';
 import { bigTentFrame, isBig, tentAxes, vehicleName, vehicleShape } from './pilotis-camp.js';
 
@@ -201,8 +202,10 @@ export function elevation(model, project, side, cfg = PILOTIS) {
     const closed = pts.length > 2;
     return { pts, body: `<${closed ? 'polygon' : 'polyline'} points="${pts.map(([x, y]) => `${n1(x)},${n1(y)}`).join(' ')}" fill="${closed ? f.color : 'none'}" fill-opacity=".25" stroke="${f.color}" stroke-width="${closed ? 1.5 : 4}"/>` + text(pts.reduce((n, p) => n + p[0], 0) / pts.length, pts.reduce((n, p) => n + p[1], 0) / pts.length, f.label, { color: f.color, size: 12 }) };
   });
+  // Personnages debout près du pilotis, pour l'échelle.
+  const people = model.people || [];
   const guys = own.flatMap(f => f.guys || []).map(g => [X(g.a), Y(g.a), X(g.b), Y(g.b)]);
-  const xs = [...guys.flatMap(g => [g[0], g[2]]), ...poles.flatMap(p => [p.a[0], p.b[0]]), ...shapes.flatMap(s => s.pts.map(p => p[0]))], ys = [...poles.flatMap(p => [p.a[1], p.b[1]]), ...shapes.flatMap(s => s.pts.map(p => p[1])), 0];
+  const xs = [...guys.flatMap(g => [g[0], g[2]]), ...poles.flatMap(p => [p.a[0], p.b[0]]), ...shapes.flatMap(s => s.pts.map(p => p[0])), ...people.flatMap(h => [X([h.x, h.y]) - 0.3, X([h.x, h.y]) + 0.3])], ys = [...poles.flatMap(p => [p.a[1], p.b[1]]), ...shapes.flatMap(s => s.pts.map(p => p[1])), ...people.map(h => -h.z - h.h), 0];
   if (!xs.length) { xs.push(0, 4); ys.push(-3); }
   // Les perches cachées l'une derrière l'autre partagent une étiquette ; les noms des poteaux s'empilent au-dessus.
   const same = new Map();
@@ -220,7 +223,7 @@ export function elevation(model, project, side, cfg = PILOTIS) {
   const marks = [...new Set([...heights, Math.round(top * 100) / 100])].filter(Boolean).map(cote).join('');
   const body = `<rect x="${n1(box.x0)}" y="0" width="${n1(box.x1 - box.x0)}" height="${n1(box.y1)}" fill="#ece5d6"/>` + line(box.x0, 0, box.x1, 0, '#8c7a58', 2)
     + poles.map(p => (Math.hypot(p.b[0] - p.a[0], p.b[1] - p.a[1]) < 0.02 ? `<circle cx="${n1(p.a[0])}" cy="${n1(p.a[1])}" r="${n1(d / 2)}" fill="${cfg.colors[p.prefix]}" stroke="${INK}" stroke-width=".8"/>` : line(p.a[0], p.a[1], p.b[0], p.b[1], INK, d * S + 1.6) + line(p.a[0], p.a[1], p.b[0], p.b[1], cfg.colors[p.prefix], d * S - 0.4))).join('')
-    + guys.map(g => line(...g, INK, 1)).join('') + shapes.map(s => s.body).join('') + marks;
+    + guys.map(g => line(...g, INK, 1)).join('') + shapes.map(s => s.body).join('') + people.map(h => figure(X([h.x, h.y]) * S, -h.z * S, h.h * S, h.color)).join('') + marks;
   // Noms des horizontales sous la perche, entre deux poteaux.
   const labels = stacks.filter(s => s.below).map(s => s.below.map((l, i) => text(s.x, s.y + 0.24 + i * 0.19, l, { size: 11 })).join('')).join('')
     + stacks.filter(s => s.lines).map(s => s.lines.map((l, i) => text(s.x, s.y - 0.18 - (s.lines.length - 1 - i) * 0.19, l, { size: 11 })).join('')).join('');
