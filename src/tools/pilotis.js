@@ -397,7 +397,7 @@ export function mountPilotis(root, { scouts = false } = {}) {
     if (kind() === 'vehicle') { const v = vehicleAt(tool.split(':')[1], p[0], p[1], turn()); return { add: 'vehicle', vehicle: v, vehicles: [vehicleBox(v)], point: p }; }
     if (kind() === 'person') { const h = personAt(project, model, tool.split(':')[1], point[0], point[1], work, turn()); return { add: 'person', person: h, people: [h] }; }
     if (tool === 'ladder') return placed(ladderAt(model, project, point[0], point[1], z), p);
-    if (NETS.includes(tool)) { const o = netAt(project, tool, point, work, floorBelow(project, work), { ...nets[tool], dir: tool === 'pitch' ? turn() % 4 : 0 }, CFG); return placed(o, [o.x, o.y, z]); }
+    if (NETS.includes(tool)) { const o = netAt(project, tool, point, work, floorBelow(project, work), { ...nets[tool], dir: tool === 'pitch' ? turn() % 4 : 0 }, CFG, model.poles); return placed(o, [o.x, o.y, z]); }
     if (PREFABS.includes(tool)) {
       const d = CFG.prefabs[tool], base = z, h = tool === 'landing' ? r2((work - z) / 2) : d.h;
       const o = snapSeat({ type: tool, x: p[0], y: p[1], dir: turn(), z: base, h, w: d.w, l: d.l }, postsFor(project), m); return placed(o, [o.x, o.y, z]);
