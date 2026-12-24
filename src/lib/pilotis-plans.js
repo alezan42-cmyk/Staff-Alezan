@@ -24,7 +24,7 @@ function dimensions(values, at, vertical, outward = 1) {
 }
 
 // Emprise au sol d'une surface, avancée du double toit comprise.
-const reachOf = f => { const x = f.fly && f.axis === 'x' ? f.fly : 0, y = f.fly && f.axis === 'y' ? f.fly : 0; return { ...f, x0: f.x0 + Math.min(0, x), x1: f.x1 + Math.max(0, x), y0: f.y0 + Math.min(0, y), y1: f.y1 + Math.max(0, y) }; };
+const reachOf = f => { const x = f.fly && f.axis === 'x' ? f.fly : 0, y = f.fly && f.axis === 'y' ? f.fly : 0; const gx = (f.guys || []).map(g => g.b[0]), gy = (f.guys || []).map(g => g.b[1]); return { ...f, x0: Math.min(f.x0 + Math.min(0, x), ...gx), x1: Math.max(f.x1 + Math.max(0, x), ...gx), y0: Math.min(f.y0 + Math.min(0, y), ...gy), y1: Math.max(f.y1 + Math.max(0, y), ...gy) }; };
 
 function bounds(poles, list, ax, ay, margin) {
   const surfaces = list.map(reachOf);
@@ -94,7 +94,8 @@ function weaving(x, y, w, h, color) {
 }
 function tentTop(f, x, y, w, h) {
   const along = f.axis === 'x', back = Math.min(0, f.fly), ahead = Math.max(0, f.fly), rx = along ? x + back : x, ry = along ? y : y + back, rw = along ? w + ahead - back : w, rh = along ? h : h + ahead - back;
-  return `<rect x="${n1(rx)}" y="${n1(ry)}" width="${n1(rw)}" height="${n1(rh)}" fill="${f.color}" fill-opacity=".16" stroke="${f.color}" stroke-width="1.2" stroke-dasharray="7 4"/><rect x="${n1(x)}" y="${n1(y)}" width="${n1(w)}" height="${n1(h)}" fill="none" stroke="${f.color}" stroke-width="2.2"/>`
+  const guys = (f.guys || []).map(g => line(g.a[0], g.a[1], g.b[0], g.b[1], INK, 1, g.kind === 'rail' ? '' : 'stroke-dasharray="4 3"') + (g.kind === 'rail' ? `<circle cx="${n1(g.b[0])}" cy="${n1(g.b[1])}" r="3" fill="${INK}"/>` : `<path d="M${n1(g.b[0] - 0.06)} ${n1(g.b[1] - 0.06)}L${n1(g.b[0] + 0.06)} ${n1(g.b[1] + 0.06)}M${n1(g.b[0] + 0.06)} ${n1(g.b[1] - 0.06)}L${n1(g.b[0] - 0.06)} ${n1(g.b[1] + 0.06)}" stroke="${INK}" stroke-width="1.6"/>`)).join('');
+  return guys + `<rect x="${n1(rx)}" y="${n1(ry)}" width="${n1(rw)}" height="${n1(rh)}" fill="${f.color}" fill-opacity=".16" stroke="${f.color}" stroke-width="1.2" stroke-dasharray="7 4"/><rect x="${n1(x)}" y="${n1(y)}" width="${n1(w)}" height="${n1(h)}" fill="none" stroke="${f.color}" stroke-width="2.2"/>`
     + (along ? line(rx, y + h / 2, rx + rw, y + h / 2, f.color, 1.6) : line(x + w / 2, ry, x + w / 2, ry + rh, f.color, 1.6)) + text(x + w / 2, y + h / 2 + 0.3, `${f.label} · ${metres(f.width, 0)} × ${metres(f.length, 0)}`, { size: 14, color: f.color });
 }
 
@@ -138,7 +139,7 @@ export function levelPlans(model, project, cfg = PILOTIS) {
   if (groups.get('other')) out.push(draw('Perches à d’autres hauteurs', groups.get('other'), []));
   if (groups.get('objects')) out.push(draw('Préfabriqués (échelles, tables, paliers…)', groups.get('objects'), covers));
   const lost = flats.filter(f => !floors.some(z => Math.abs(f.z - z) < 0.3));
-  if (tarps.length || lost.length) out.push(draw('Tentes et bâches (vue de dessus)', [], [...lost, ...tarps]));
+  if (tarps.length || lost.length) out.push({ ...draw('Tentes et bâches (vue de dessus)', model.poles.filter(p => p.rail), [...lost, ...tarps]), note: tarps.some(f => f.guys) ? 'Point : tendeur attaché à la structure. Croix : tendeur attaché au sol.' : '' });
   return out;
 }
 
@@ -166,7 +167,8 @@ export function elevation(model, project, side, cfg = PILOTIS) {
     const closed = pts.length > 2;
     return { pts, body: `<${closed ? 'polygon' : 'polyline'} points="${pts.map(([x, y]) => `${n1(x)},${n1(y)}`).join(' ')}" fill="${closed ? f.color : 'none'}" fill-opacity=".25" stroke="${f.color}" stroke-width="${closed ? 1.5 : 4}"/>` + text(pts.reduce((n, p) => n + p[0], 0) / pts.length, pts.reduce((n, p) => n + p[1], 0) / pts.length, f.label, { color: f.color, size: 12 }) };
   });
-  const xs = [...poles.flatMap(p => [p.a[0], p.b[0]]), ...shapes.flatMap(s => s.pts.map(p => p[0]))], ys = [...poles.flatMap(p => [p.a[1], p.b[1]]), ...shapes.flatMap(s => s.pts.map(p => p[1])), 0];
+  const guys = model.surfaces.flatMap(f => f.guys || []).map(g => [X(g.a), Y(g.a), X(g.b), Y(g.b)]);
+  const xs = [...guys.flatMap(g => [g[0], g[2]]), ...poles.flatMap(p => [p.a[0], p.b[0]]), ...shapes.flatMap(s => s.pts.map(p => p[0]))], ys = [...poles.flatMap(p => [p.a[1], p.b[1]]), ...shapes.flatMap(s => s.pts.map(p => p[1])), 0];
   if (!xs.length) { xs.push(0, 4); ys.push(-3); }
   // Les perches cachées l'une derrière l'autre partagent une étiquette ; les noms des poteaux s'empilent au-dessus.
   const same = new Map();
@@ -184,7 +186,7 @@ export function elevation(model, project, side, cfg = PILOTIS) {
   const marks = [...new Set([...heights, Math.round(top * 100) / 100])].filter(Boolean).map(cote).join('');
   const body = `<rect x="${n1(box.x0)}" y="0" width="${n1(box.x1 - box.x0)}" height="${n1(box.y1)}" fill="#ece5d6"/>` + line(box.x0, 0, box.x1, 0, '#8c7a58', 2)
     + poles.map(p => (Math.hypot(p.b[0] - p.a[0], p.b[1] - p.a[1]) < 0.02 ? `<circle cx="${n1(p.a[0])}" cy="${n1(p.a[1])}" r="${n1(d / 2)}" fill="${cfg.colors[p.prefix]}" stroke="${INK}" stroke-width=".8"/>` : line(p.a[0], p.a[1], p.b[0], p.b[1], INK, d * S + 1.6) + line(p.a[0], p.a[1], p.b[0], p.b[1], cfg.colors[p.prefix], d * S - 0.4))).join('')
-    + shapes.map(s => s.body).join('') + marks;
+    + guys.map(g => line(...g, INK, 1)).join('') + shapes.map(s => s.body).join('') + marks;
   // Noms des horizontales sous la perche, entre deux poteaux.
   const labels = stacks.filter(s => s.below).map(s => s.below.map((l, i) => text(s.x, s.y + 0.24 + i * 0.19, l, { size: 11 })).join('')).join('')
     + stacks.filter(s => s.lines).map(s => s.lines.map((l, i) => text(s.x, s.y - 0.18 - (s.lines.length - 1 - i) * 0.19, l, { size: 11 })).join('')).join('');
