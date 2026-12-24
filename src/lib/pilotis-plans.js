@@ -2,6 +2,7 @@
 // Même dessin à l'écran et dans le PDF. Entrée : le modèle calculé par buildModel().
 import { PILOTIS } from '../config/pilotis.config.js';
 import { metres } from './pilotis.js';
+import { bigTentFrame, isBig, tentAxes, vehicleName, vehicleShape } from './pilotis-camp.js';
 
 const S = 80; // pixels par mètre
 const n1 = v => Math.round(v * S * 10) / 10;
@@ -12,7 +13,7 @@ const line = (x1, y1, x2, y2, color, width, extra = '') => `<line x1="${n1(x1)}"
 const svg = (box, body, title) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${n1(box.x0)} ${n1(box.y0)} ${n1(box.x1 - box.x0)} ${n1(box.y1 - box.y0)}" role="img" aria-label="${title}" font-family="'DM Sans',Arial,sans-serif">${body}</svg>`;
 
 // Cotes : un trait par intervalle et le total, le long de x (vertical = false) ou de y.
-function dimensions(values, at, vertical, outward = 1) {
+function dimensions(values, at, vertical, outward = 1, gap = 0.35) {
   const v = [...new Set(values.map(n => Math.round(n * 100) / 100))].sort((a, b) => a - b);
   if (v.length < 2) return '';
   const row = (points, offset) => points.slice(1).map((p, i) => {
@@ -20,7 +21,7 @@ function dimensions(values, at, vertical, outward = 1) {
     const seg = vertical ? line(o, q, o, p, SOFT, 1.2) + line(o - tick, q, o + tick, q, SOFT, 1.2) + line(o - tick, p, o + tick, p, SOFT, 1.2) : line(q, o, p, o, SOFT, 1.2) + line(q, o - tick, q, o + tick, SOFT, 1.2) + line(p, o - tick, p, o + tick, SOFT, 1.2);
     return seg + (vertical ? text(o, (p + q) / 2, metres(p - q), { size: 12, color: '#4c5a52', rotate: -90 }) : text((p + q) / 2, o, metres(p - q), { size: 12, color: '#4c5a52' }));
   }).join('');
-  return row(v, 0) + (v.length > 2 ? row([v[0], v[v.length - 1]], 0.35) : '');
+  return row(v, 0) + (v.length > 2 ? row([v[0], v[v.length - 1]], gap) : '');
 }
 
 // Emprise au sol d'une surface, avancée du double toit comprise.
@@ -92,11 +93,21 @@ function weaving(x, y, w, h, color) {
   for (let a = 0.2; a < h - 0.05; a += 0.2) out += line(x, y + a, x + w, y + a, '#b08f35', 0.7);
   return out;
 }
+// Faîte, arêtes, mâts et poteaux d'une grande tente.
+function bigTentLines(f) {
+  const { a0, a1, b0, b1, c, r0, r1, P } = tentAxes(f), frame = bigTentFrame(f), seg = (p, q) => line(p[0], p[1], q[0], q[1], f.color, 1.6), dot = ([x, y], r) => `<circle cx="${n1(x)}" cy="${n1(y)}" r="${r}" fill="${INK}"/>`;
+  return seg(P(r0, c, 0), P(r1, c, 0)) + (f.hip > 0 ? [[a0, r0], [a1, r1]].flatMap(([a, r]) => [b0, b1].map(b => seg(P(a, b, 0), P(r, c, 0)))).join('') : '') + frame.masts.map(m => dot(m[0], 5)).join('') + frame.posts.map(p => dot(p.line[0], 2.5)).join('');
+}
+// Véhicule vu de dessus : le pare-brise montre le sens.
+function vehicleTop(v) {
+  const w = v.x1 - v.x0, h = v.y1 - v.y0, long = v.dir % 2 ? h : w, at = (0.5 + (v.dir < 2 ? 1 : -1) * 0.2) * long, mark = v.dir % 2 ? line(v.x0 + 0.15, v.y0 + at, v.x1 - 0.15, v.y0 + at, INK, 3) : line(v.x0 + at, v.y0 + 0.15, v.x0 + at, v.y1 - 0.15, INK, 3);
+  return `<rect x="${n1(v.x0)}" y="${n1(v.y0)}" width="${n1(w)}" height="${n1(h)}" rx="${n1(0.25)}" fill="${v.color}" fill-opacity=".35" stroke="${INK}" stroke-width="1.6"/>` + (vehicleShape(v) === 'trailer' ? '' : mark) + text(v.x, v.y, `${v.label} · ${vehicleName(v)}`, { size: 13, rotate: v.dir % 2 ? -90 : 0 });
+}
 function tentTop(f, x, y, w, h) {
   const along = f.axis === 'x', back = Math.min(0, f.fly), ahead = Math.max(0, f.fly), rx = along ? x + back : x, ry = along ? y : y + back, rw = along ? w + ahead - back : w, rh = along ? h : h + ahead - back;
   const guys = (f.guys || []).map(g => line(g.a[0], g.a[1], g.b[0], g.b[1], INK, 1, g.kind === 'rail' ? '' : 'stroke-dasharray="4 3"') + (g.kind === 'rail' ? `<circle cx="${n1(g.b[0])}" cy="${n1(g.b[1])}" r="3" fill="${INK}"/>` : `<path d="M${n1(g.b[0] - 0.06)} ${n1(g.b[1] - 0.06)}L${n1(g.b[0] + 0.06)} ${n1(g.b[1] + 0.06)}M${n1(g.b[0] + 0.06)} ${n1(g.b[1] - 0.06)}L${n1(g.b[0] - 0.06)} ${n1(g.b[1] + 0.06)}" stroke="${INK}" stroke-width="1.6"/>`)).join('');
   return guys + `<rect x="${n1(rx)}" y="${n1(ry)}" width="${n1(rw)}" height="${n1(rh)}" fill="${f.color}" fill-opacity=".16" stroke="${f.color}" stroke-width="1.2" stroke-dasharray="7 4"/><rect x="${n1(x)}" y="${n1(y)}" width="${n1(w)}" height="${n1(h)}" fill="none" stroke="${f.color}" stroke-width="2.2"/>`
-    + (along ? line(rx, y + h / 2, rx + rw, y + h / 2, f.color, 1.6) : line(x + w / 2, ry, x + w / 2, ry + rh, f.color, 1.6)) + text(x + w / 2, y + h / 2 + 0.3, `${f.label} · ${metres(f.width, 0)} × ${metres(f.length, 0)}`, { size: 14, color: f.color });
+    + (isBig(f) ? bigTentLines(f) : along ? line(rx, y + h / 2, rx + rw, y + h / 2, f.color, 1.6) : line(x + w / 2, ry, x + w / 2, ry + rh, f.color, 1.6)) + text(x + w / 2, y + h / 2 + 0.3, `${f.label} · ${metres(f.width, 0)} × ${metres(f.length, 0)}`, { size: 14, color: f.color });
 }
 
 function flatSurfaces(surfaces) {
@@ -124,12 +135,15 @@ export function levelPlans(model, project, cfg = PILOTIS) {
   const groups = new Map();
   for (const p of model.poles) { if (isPost(p) || isUpper(p)) continue; const k = levelOf(p, floors); groups.set(k, [...(groups.get(k) || []), p]); }
   const flats = model.surfaces.filter(f => !f.object && (f.type === 'floor' || f.type === 'weave')), covers = model.surfaces.filter(f => f.object), tarps = model.surfaces.filter(f => !flats.includes(f) && !f.object);
-  const draw = (title, poles, surfaces) => {
-    const sorted = [...poles].sort((p, q) => Math.max(p.a[2], p.b[2]) - Math.max(q.a[2], q.b[2])), all = [...posts, ...poles], box = bounds(all, surfaces, 0, 1, 1.15);
+  const vehicles = model.vehicles || [], camp = vehicles.length > 0 || tarps.some(isBig);
+  const draw = (title, poles, surfaces, cars = []) => {
+    const sorted = [...poles].sort((p, q) => Math.max(p.a[2], p.b[2]) - Math.max(q.a[2], q.b[2])), all = [...posts, ...poles], box = bounds(all, [...surfaces, ...cars], 0, 1, 1.15), zoom = Math.min(2.6, Math.max(1, (box.x1 - box.x0) / 12));
     const xs = posts.map(p => p.a[0]), ys = posts.map(p => p.a[1]);
-    const inner = { x: Math.min(...all.flatMap(p => [p.a[0], p.b[0]]), ...surfaces.map(reachOf).flatMap(f => [f.x0, f.x1])), y: Math.min(...all.flatMap(p => [p.a[1], p.b[1]]), ...surfaces.map(reachOf).flatMap(f => [f.y0, f.y1])) };
-    const dims = posts.length ? dimensions(xs, inner.y - 0.4, false, -1) + dimensions(ys, inner.x - 0.4, true, -1) : '';
-    return { title, svg: svg(box, dims + sorted.map(p => topPole(p, d, cfg)).join('') + flatSurfaces(surfaces) + posts.map(p => topPole(p, d, cfg, true)).join('') + poles.filter(p => p.object !== 'ladder').map(topLabel).join('') + ladderLabels(poles) + front(box), title) };
+    const inner = { x: Math.min(...all.flatMap(p => [p.a[0], p.b[0]]), ...[...surfaces.map(reachOf), ...cars].flatMap(f => [f.x0, f.x1])), y: Math.min(...all.flatMap(p => [p.a[1], p.b[1]]), ...[...surfaces.map(reachOf), ...cars].flatMap(f => [f.y0, f.y1])) };
+    const dims = posts.length ? dimensions(xs, inner.y - 0.4, false, -1, 0.3 * zoom + 0.05) + dimensions(ys, inner.x - 0.4, true, -1, 0.3 * zoom + 0.05) : '';
+    // Plan large : textes et cotes grandissent avec lui pour rester lisibles.
+    const grow = s => (zoom === 1 ? s : s.replace(/(font-size)="([\d.]+)"/g, (_, k, v) => `${k}="${Math.round(v * zoom)}"`));
+    return { title, wide: cars.length > 0 || surfaces.some(isBig), svg: svg(box, grow(dims + sorted.map(p => topPole(p, d, cfg)).join('') + flatSurfaces(surfaces) + cars.map(vehicleTop).join('') + posts.map(p => topPole(p, d, cfg, true)).join('') + poles.filter(p => p.object !== 'ladder').map(topLabel).join('') + ladderLabels(poles) + front(box)), title) };
   };
   const out = [];
   for (const z of floors) {
@@ -139,7 +153,7 @@ export function levelPlans(model, project, cfg = PILOTIS) {
   if (groups.get('other')) out.push(draw('Perches à d’autres hauteurs', groups.get('other'), []));
   if (groups.get('objects')) out.push(draw('Préfabriqués (échelles, tables, paliers…)', groups.get('objects'), covers));
   const lost = flats.filter(f => !floors.some(z => Math.abs(f.z - z) < 0.3));
-  if (tarps.length || lost.length) out.push({ ...draw('Tentes et bâches (vue de dessus)', model.poles.filter(p => p.rail), [...lost, ...tarps]), note: tarps.some(f => f.guys) ? 'Point : tendeur attaché à la structure. Croix : tendeur attaché au sol.' : '' });
+  if (tarps.length || lost.length || camp) out.push({ ...draw(camp ? 'Plan du camp : tentes, bâches et véhicules' : 'Tentes et bâches (vue de dessus)', model.poles.filter(p => p.rail), [...(camp ? flats : lost), ...tarps], vehicles), note: tarps.some(f => f.guys) ? 'Point : tendeur attaché à la structure. Croix : tendeur attaché au sol.' : '' });
   return out;
 }
 
@@ -154,7 +168,8 @@ export function compactLabels(labels) {
 export function elevation(model, project, side, cfg = PILOTIS) {
   const d = project.settings.diameter, X = side === 'front' ? p => p[0] : p => -p[1], Y = p => -p[2], depth = side === 'front' ? p => p[1] : p => p[0];
   const poles = model.poles.map(p => ({ ...p, a: [X(p.a), Y(p.a), 0], b: [X(p.b), Y(p.b), 0], far: (depth(p.a) + depth(p.b)) / 2, top: Math.max(p.a[2], p.b[2]), low: Math.min(p.a[2], p.b[2]) })).sort((p, q) => p.far - q.far);
-  const shapes = model.surfaces.map(f => {
+  // Les grandes tentes et les véhicules cacheraient le pilotis : ils sont sur le plan du camp.
+  const own = model.surfaces.filter(f => !isBig(f)), shapes = own.map(f => {
     const [h0, h1] = side === 'front' ? [f.x0, f.x1] : [-f.y0, -f.y1], along = side === 'front' ? 'x' : 'y', flat = f.type === 'floor' || f.type === 'weave';
     let pts;
     if (f.type === 'tent') {
@@ -167,7 +182,7 @@ export function elevation(model, project, side, cfg = PILOTIS) {
     const closed = pts.length > 2;
     return { pts, body: `<${closed ? 'polygon' : 'polyline'} points="${pts.map(([x, y]) => `${n1(x)},${n1(y)}`).join(' ')}" fill="${closed ? f.color : 'none'}" fill-opacity=".25" stroke="${f.color}" stroke-width="${closed ? 1.5 : 4}"/>` + text(pts.reduce((n, p) => n + p[0], 0) / pts.length, pts.reduce((n, p) => n + p[1], 0) / pts.length, f.label, { color: f.color, size: 12 }) };
   });
-  const guys = model.surfaces.flatMap(f => f.guys || []).map(g => [X(g.a), Y(g.a), X(g.b), Y(g.b)]);
+  const guys = own.flatMap(f => f.guys || []).map(g => [X(g.a), Y(g.a), X(g.b), Y(g.b)]);
   const xs = [...guys.flatMap(g => [g[0], g[2]]), ...poles.flatMap(p => [p.a[0], p.b[0]]), ...shapes.flatMap(s => s.pts.map(p => p[0]))], ys = [...poles.flatMap(p => [p.a[1], p.b[1]]), ...shapes.flatMap(s => s.pts.map(p => p[1])), 0];
   if (!xs.length) { xs.push(0, 4); ys.push(-3); }
   // Les perches cachées l'une derrière l'autre partagent une étiquette ; les noms des poteaux s'empilent au-dessus.

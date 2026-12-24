@@ -3,17 +3,20 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { surfaceQuads } from '../lib/pilotis.js';
+import { bigTentFrame, isBig, tentAxes } from '../lib/pilotis-camp.js';
+import { createReality } from './pilotis-real.js';
+import { vehicleMesh } from './pilotis-vehicles.js';
 
 const V = p => new THREE.Vector3(p[0], p[2], p[1]);
 const UP = new THREE.Vector3(0, 1, 0);
 
-export function createViewer(host, { colors, nodeColor = '#1f4fa3', onClick, onHover }) {
+export function createViewer(host, { colors, vehicleShape, nodeColor = '#1f4fa3', onClick, onHover }) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: false });
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
   host.append(renderer.domElement);
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   const scene = new THREE.Scene(); scene.background = new THREE.Color('#f4f7f9');
-  scene.add(new THREE.HemisphereLight('#ffffff', '#c9cfd4', 2));
+  const fill = new THREE.HemisphereLight('#ffffff', '#c9cfd4', 2), plain = scene.background; scene.add(fill);
   const sun = new THREE.DirectionalLight('#ffffff', 2); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0006; scene.add(sun, sun.target);
   const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 300);
   const controls = new OrbitControls(camera, renderer.domElement);
@@ -24,11 +27,11 @@ export function createViewer(host, { colors, nodeColor = '#1f4fa3', onClick, onH
   const material = color => { if (!materials.has(color)) materials.set(color, new THREE.MeshLambertMaterial({ color })); return materials.get(color); };
   const world = new THREE.Group(), base = new THREE.Group(), labels = new THREE.Group(), ghost = new THREE.Group(), rims = new THREE.Group();
   scene.add(rims, base, world, labels, ghost);
-  let owned = [], ghostOwned = [], baseOwned = [], area = { w: 16, l: 12 }, plane = 0, frame = 0, placing = false, workGrid = null;
+  let owned = [], ghostOwned = [], baseOwned = [], area = { w: 16, l: 12 }, plane = 0, frame = 0, margin = 4, placing = false, workGrid = null, reality = null, real = false, terrain = null, preset = null;
 
   const draw = () => { frame = 0; arrangeLabels(camera, host.clientWidth, host.clientHeight); renderer.render(scene, camera); };
   const invalidate = () => { if (!frame) frame = requestAnimationFrame(draw); };
-  controls.addEventListener('change', invalidate);
+  controls.addEventListener('change', invalidate); controls.addEventListener('start', () => { preset = null; });
 
   function poleMesh(a, b, diameter, mat) {
     const mesh = new THREE.Mesh(poleGeo, mat), from = V(a), to = V(b), dir = to.clone().sub(from), len = dir.length();
@@ -81,20 +84,37 @@ export function createViewer(host, { colors, nodeColor = '#1f4fa3', onClick, onH
   }
   const clear = (group, bin) => { group.clear(); bin.forEach(x => x.dispose()); return []; };
 
+  // Passe du schéma au rendu réaliste. Le décor est créé à la première demande.
+  function setRealistic(on) {
+    if (on === real) return; real = on;
+    if (on) { reality ||= createReality(renderer); scene.add(reality.world); } else scene.remove(reality.world);
+    scene.background = on ? null : plain; scene.environment = on ? reality.environment : null; scene.environmentIntensity = 0.75; scene.fog = on ? reality.fog : null;
+    fill.intensity = on ? 0.25 : 2; sun.color.set(on ? '#fff0d4' : '#ffffff'); sun.intensity = on ? 3.4 : 2;
+    renderer.toneMapping = on ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping; renderer.toneMappingExposure = 0.95;
+    const size = on ? 4096 : 2048; if (sun.shadow.mapSize.x !== size) { sun.shadow.mapSize.set(size, size); sun.shadow.map?.dispose(); sun.shadow.map = null; } sun.shadow.normalBias = on ? 0.05 : 0;
+    if (terrain) setGround(terrain);
+    if (preset === 'iso') look('iso');
+  }
+  // L'ombre couvre tout ce qui est posé, sans perdre en finesse.
+  function fitShadow() {
+    const { box, center } = frameBox(), reach = Math.max(6, box.getSize(new THREE.Vector3()).length() / 2 + 1), cam = sun.shadow.camera, dir = real ? reality.sun : new THREE.Vector3(0.32, 0.82, 0.46).normalize();
+    sun.target.position.copy(center); sun.position.copy(center).addScaledVector(dir, reach + 12); Object.assign(cam, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: 2 * reach + 24 }); cam.updateProjectionMatrix();
+  }
+
   // Terrain, quadrillage au sol et quadrillage de la hauteur de travail.
-  function setGround({ cols, rows, module, height }) {
-    baseOwned = clear(base, baseOwned); area = { w: cols * module, l: rows * module }; plane = height;
+  function setGround(size) {
+    const { cols, rows, module, height, margin: around = 4 } = size; terrain = size;
+    baseOwned = clear(base, baseOwned); area = { w: cols * module, l: rows * module }; plane = height; margin = around;
     const add = (geo, mat) => { baseOwned.push(geo, mat); return mat; };
-    const g = new THREE.PlaneGeometry(area.w + 8, area.l + 8), gm = new THREE.MeshLambertMaterial({ color: '#dfe5d8' }); add(g, gm);
-    const ground = new THREE.Mesh(g, gm); ground.rotation.x = -Math.PI / 2; ground.position.set(area.w / 2, -0.01, area.l / 2); ground.receiveShadow = true; base.add(ground);
-    const reach = Math.max(area.w, area.l) * 0.75 + 4, cam = sun.shadow.camera; sun.target.position.set(area.w / 2, 0, area.l / 2); sun.position.set(area.w / 2 + 7, 18, area.l / 2 + 10); Object.assign(cam, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: 60 }); cam.updateProjectionMatrix();
+    const g = new THREE.PlaneGeometry(area.w + 2 * margin, area.l + 2 * margin), gm = new THREE.MeshLambertMaterial({ color: '#dfe5d8' }); add(g, gm);
+    const ground = new THREE.Mesh(g, gm); ground.rotation.x = -Math.PI / 2; ground.position.set(area.w / 2, -0.01, area.l / 2); ground.receiveShadow = true; if (real) reality.world.position.set(area.w / 2, 0, area.l / 2); else base.add(ground);
     const grid = (z, color, opacity) => {
       const pts = [];
       for (let i = 0; i <= cols; i++) pts.push(V([i * module, 0, z]), V([i * module, area.l, z]));
       for (let j = 0; j <= rows; j++) pts.push(V([0, j * module, z]), V([area.w, j * module, z]));
       const geo = new THREE.BufferGeometry().setFromPoints(pts), mat = new THREE.LineBasicMaterial({ color, transparent: true, opacity }); add(geo, mat); return new THREE.LineSegments(geo, mat);
     };
-    base.add(grid(0.005, '#8d9a86', 0.8));
+    if (!real || placing) base.add(grid(0.015, real ? '#f3f6ea' : '#8d9a86', real ? 0.35 : 0.8));
     workGrid = null;
     if (height > 0.01 && placing) { workGrid = grid(height, '#2f62c9', 0.55); base.add(workGrid); }
     invalidate();
@@ -103,6 +123,11 @@ export function createViewer(host, { colors, nodeColor = '#1f4fa3', onClick, onH
 
   function setModel(model, { diameter, selected, hot = selected, showLabels, showSurfaces, showNodes }) {
     owned = clear(world, owned); labels.clear(); rims.clear();
+    for (const v of model.vehicles || []) {
+      const mesh = vehicleMesh(v, vehicleShape(v), owned, hot.has(v.key) ? colors.selected : null); mesh.traverse(m => { m.userData.key = v.key; }); world.add(mesh);
+      if ((showLabels && !real) || selected.has(v.key)) { const s = labelSprite(v.label, v.color); s.position.set(v.x, v.h + 0.25, v.y); s.userData.first = true; labels.add(s); }
+    }
+    if (real) { realModel(model, { diameter, hot, showSurfaces }); fitShadow(); invalidate(); return; }
     for (const p of model.poles) {
       const mesh = poleMesh(p.a, p.b, diameter * (p.object ? 0.75 : 1), material(hot.has(p.key) ? colors.selected : model.flying.has(p.key) ? colors.flying : colors[p.prefix])), edge = outlineOf(mesh); mesh.userData.key = p.key; mesh.castShadow = mesh.receiveShadow = true; world.add(mesh); rims.add(edge);
       if ((showLabels && p.object !== 'ladder') || selected.has(p.key)) { const s = labelSprite(p.label, colors[p.prefix]), t = p.direction === 'vertical' ? 1 : p.direction === 'x' ? Math.min(0.5, 0.75 / p.length) : p.direction === 'y' ? Math.min(0.5, 1.15 / p.length) : 0.5; s.position.copy(V(p.a.map((v, i) => v + (p.b[i] - v) * t))); s.position.y += 0.12; s.userData.first = selected.has(p.key); labels.add(s); }
@@ -111,11 +136,32 @@ export function createViewer(host, { colors, nodeColor = '#1f4fa3', onClick, onH
     if (showSurfaces) for (const f of model.surfaces) {
       const key = f.key, lit = hot.has(key), mesh = surfaceMesh(f, lit ? colors.selected : model.flying.has(key) ? colors.flying : f.color, f.type === 'floor' ? 1 : f.type === 'weave' ? 0.6 : 0.22, owned); mesh.userData.key = key; mesh.receiveShadow = f.type === 'floor'; world.add(mesh);
       if (f.type !== 'weave') { const rim = lines(edgesOf(f), f.type === 'floor' ? '#5b3a1c' : f.color, owned); rim.raycast = () => {}; world.add(rim); }
+      if (isBig(f)) { const { masts, ridge, posts } = bigTentFrame(f); for (const [a, b, r] of [...masts.map(m => [...m, 0.06]), ...(ridge ? [[...ridge, 0.06]] : []), ...posts.map(p => [...p.line, 0.035])]) { const m = poleMesh(a, b, r, material('#5d6663')); m.userData.key = key; m.castShadow = true; world.add(m); } }
       if (f.guys) { const ropes = lines(f.guys.flatMap(g => [g.a, g.b]), '#2b2f33', owned); ropes.raycast = () => {}; rims.add(ropes); }
       if (f.type === 'weave') { const cords = weaveLines(f, owned); cords.raycast = () => {}; world.add(cords); }
       if ((showLabels && !f.object) || (lit && !f.object)) { const s = labelSprite(f.label, f.color), pts = surfaceQuads(f).flat(); s.position.copy(V([0, 1, 2].map(i => pts.reduce((n, q) => n + q[i], 0) / pts.length))); s.position.y += 0.12; s.userData.first = lit || f.type === 'tent'; labels.add(s); }
     }
-    invalidate();
+    fitShadow(); invalidate();
+  }
+
+  // Le même modèle en bois, toile et corde. Une sélection ou une perche qui flotte garde sa couleur d'alerte.
+  function realModel(model, { diameter, hot, showSurfaces }) {
+    const alert = key => (hot.has(key) ? colors.selected : model.flying.has(key) ? colors.flying : null), size = p => diameter * (p.object ? 0.75 : 1), spin = new THREE.Quaternion();
+    model.poles.forEach((p, i) => {
+      const mesh = poleMesh(p.a, p.b, size(p), reality.wood(p.length, i, alert(p.key) || undefined)); mesh.geometry = reality.poleGeo; mesh.quaternion.multiply(spin.setFromAxisAngle(UP, i * 2.4)); mesh.userData.key = p.key; mesh.castShadow = mesh.receiveShadow = true; world.add(mesh);
+    });
+    rims.add(reality.lashings(model, size, owned));
+    if (!showSurfaces) return;
+    for (const f of model.surfaces) {
+      const tint = alert(f.key), mesh = f.type === 'floor' ? reality.deck(f, owned, tint || undefined) : f.type === 'weave' ? reality.weave(f, owned, tint) : reality.clothMesh(surfaceQuads(f), reality.canvas(tint || f.color, owned, Boolean(tint)), owned); mesh.userData.key = f.key; world.add(mesh);
+      if (isBig(f)) { const parts = bigTentFrame(f); rims.add(reality.frame(parts, owned)); if (!f.open) windows(f).forEach(m => world.add(m)); }
+      if (f.guys) rims.add(...reality.guys(f.guys, owned));
+    }
+  }
+  // Petites fenêtres du chapiteau, sur les deux longs côtés.
+  function windows(f) {
+    const { a0, a1, b0, b1, eave, P } = tentAxes(f), n = Math.max(2, Math.round((a1 - a0) / 2.5)), h = f.z + (eave - f.z) * 0.68, geo = new THREE.BoxGeometry(...(f.axis === 'x' ? [0.5, 0.4, 0.07] : [0.07, 0.4, 0.5])); owned.push(geo);
+    return [b0, b1].flatMap(b => Array.from({ length: n }, (_, i) => a0 + (a1 - a0) * (i + 0.5) / n).filter(a => b === b0 || Math.abs(a - (a0 + a1) / 2) > 1.4).map(a => { const m = new THREE.Mesh(geo, reality.pane); m.position.copy(V(P(a, b, h))); m.userData.key = f.key; return m; }));
   }
 
   // Aperçu de ce qui va être posé.
@@ -125,6 +171,7 @@ export function createViewer(host, { colors, nodeColor = '#1f4fa3', onClick, onH
       const mat = new THREE.MeshBasicMaterial({ color: colors.selected, transparent: true, opacity: 0.55 }); ghostOwned.push(mat);
       if (shape.point) { const geo = new THREE.SphereGeometry(0.1, 12, 8); ghostOwned.push(geo); const m = new THREE.Mesh(geo, mat); m.position.copy(V(shape.point)); ghost.add(m); }
       for (const [a, b] of shape.poles || []) ghost.add(poleMesh(a, b, 0.1, mat));
+      for (const v of shape.vehicles || []) { const geo = new THREE.BoxGeometry(v.x1 - v.x0, v.h, v.y1 - v.y0), nose = new THREE.ConeGeometry(0.3, 0.8, 4), tip = new THREE.Mesh(nose, mat), m = new THREE.Mesh(geo, mat), a = v.dir * Math.PI / 2; ghostOwned.push(geo, nose); m.position.set(v.x, v.h / 2, v.y); tip.position.set(v.x + Math.cos(a) * (v.l / 2 + 0.5), 0.3, v.y + Math.sin(a) * (v.l / 2 + 0.5)); tip.quaternion.setFromUnitVectors(UP, new THREE.Vector3(Math.cos(a), 0, Math.sin(a))); ghost.add(m, tip); }
       for (const f of shape.surfaces || []) ghost.add(surfaceMesh(f, colors.selected, 0.4, ghostOwned));
     }
     invalidate();
@@ -135,7 +182,7 @@ export function createViewer(host, { colors, nodeColor = '#1f4fa3', onClick, onH
     const r = renderer.domElement.getBoundingClientRect();
     ray.setFromCamera(new THREE.Vector2((event.clientX - r.left) / r.width * 2 - 1, 1 - (event.clientY - r.top) / r.height * 2), camera);
     const hit = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -plane), new THREE.Vector3());
-    const inside = hit && hit.x > -3 && hit.z > -3 && hit.x < area.w + 3 && hit.z < area.l + 3;
+    const inside = hit && hit.x > -margin && hit.z > -margin && hit.x < area.w + margin && hit.z < area.l + margin;
     return { point: inside ? [hit.x, hit.z, plane] : null, keys: placing ? [] : [...new Set(ray.intersectObjects(world.children).map(h => h.object.userData.key).filter(Boolean))], shift: event.shiftKey || event.ctrlKey || event.metaKey };
   }
   // Un clic pose ou choisit ; un glissement tourne la vue.
@@ -151,17 +198,17 @@ export function createViewer(host, { colors, nodeColor = '#1f4fa3', onClick, onH
     if (box.isEmpty()) box.set(new THREE.Vector3(0, 0, 0), new THREE.Vector3(area.w, 2, area.l));
     return { box, center: box.getCenter(new THREE.Vector3()) };
   }
-  const DIRECTIONS = { iso: [0.75, 0.62, 1], back: [-0.8, 0.6, -1], front: [0, 0.16, 1], side: [1, 0.16, 0], top: [0, 1, 0.001] };
+  const DIRECTIONS = { eye: [0.75, 0.24, 1], iso: [0.75, 0.62, 1], back: [-0.8, 0.6, -1], front: [0, 0.16, 1], side: [1, 0.16, 0], top: [0, 1, 0.001] };
   // Recule juste assez pour que tout le pilotis remplisse l'image.
   function aim(cam, name) {
-    const { box, center } = frameBox(), dir = new THREE.Vector3(...DIRECTIONS[name]).normalize(), tv = Math.tan(cam.fov * Math.PI / 360), th = tv * cam.aspect;
+    const { box, center } = frameBox(), dir = new THREE.Vector3(...(real && name === 'iso' ? DIRECTIONS.eye : DIRECTIONS[name])).normalize(), tv = Math.tan(cam.fov * Math.PI / 360), th = tv * cam.aspect;
     cam.position.copy(center).add(dir); cam.lookAt(center); cam.updateMatrixWorld();
     const right = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0), up = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 1); let d = 2;
     for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) { const v = new THREE.Vector3(x, y, z).sub(center); d = Math.max(d, v.dot(dir) + Math.max(Math.abs(v.dot(right)) / th, Math.abs(v.dot(up)) / tv) * 1.1); }
     cam.position.copy(center).addScaledVector(dir, d); cam.lookAt(center); cam.updateProjectionMatrix();
     return center;
   }
-  const look = name => { controls.target.copy(aim(camera, name)); controls.update(); invalidate(); };
+  const look = name => { preset = name; controls.target.copy(aim(camera, name)); controls.update(); invalidate(); };
 
   function resize() { const w = host.clientWidth, h = host.clientHeight; if (!w || !h) return; renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); invalidate(); }
   const observer = new ResizeObserver(resize); observer.observe(host); resize();
@@ -169,7 +216,7 @@ export function createViewer(host, { colors, nodeColor = '#1f4fa3', onClick, onH
   // Image de la scène pour le PDF, sans toucher à la vue en cours.
   function snapshot(name, width = 1500, height = 950) {
     const cam = new THREE.PerspectiveCamera(36, width / height, 0.1, 300), background = scene.background, ratio = renderer.getPixelRatio();
-    aim(cam, name); scene.background = new THREE.Color('#ffffff'); ghost.visible = false; if (workGrid) workGrid.visible = false;
+    aim(cam, name); if (!real) scene.background = new THREE.Color('#ffffff'); ghost.visible = false; if (workGrid) workGrid.visible = false;
     renderer.setPixelRatio(1); renderer.setSize(width, height, false); arrangeLabels(cam, width, height, height / 46); renderer.render(scene, cam);
     const url = renderer.domElement.toDataURL('image/jpeg', 0.9);
     scene.background = background; ghost.visible = true; if (workGrid) workGrid.visible = true; renderer.setPixelRatio(ratio); renderer.setSize(host.clientWidth || width, host.clientHeight || height); invalidate();
@@ -178,8 +225,8 @@ export function createViewer(host, { colors, nodeColor = '#1f4fa3', onClick, onH
 
   function dispose() {
     observer.disconnect(); controls.dispose(); if (frame) cancelAnimationFrame(frame);
-    clear(world, owned); clear(ghost, ghostOwned); clear(base, baseOwned); poleGeo.dispose(); outline.dispose(); sun.shadow.map?.dispose(); materials.forEach(m => m.dispose()); textures.forEach(m => { m.map.dispose(); m.dispose(); });
+    clear(world, owned); clear(ghost, ghostOwned); clear(base, baseOwned); reality?.dispose(); poleGeo.dispose(); outline.dispose(); sun.shadow.map?.dispose(); materials.forEach(m => m.dispose()); textures.forEach(m => { m.map.dispose(); m.dispose(); });
     renderer.dispose(); renderer.forceContextLoss(); canvas.remove();
   }
-  return { setGround, setModel, setGhost, setPlacing, look, snapshot, dispose };
+  return { setRealistic, setGround, setModel, setGhost, setPlacing, look, snapshot, dispose };
 }

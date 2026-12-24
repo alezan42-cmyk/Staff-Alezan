@@ -22,6 +22,8 @@
 .pil-loading{padding:40px 20px;text-align:center;color:var(--soft)}
 .pil-views{position:absolute;left:10px;top:10px;display:flex;flex-wrap:wrap;gap:4px}
 .pil-views button{padding:6px 10px;font-size:12px}
+.pil-render{left:auto;right:10px}
+.pil-views button[aria-pressed=true]{background:var(--green);border-color:var(--green);color:#fff}
 .pil-side{display:grid;gap:12px;align-content:start;max-height:min(68vh,640px);overflow:auto;padding:2px}
 .pil-help{margin:0;font-size:13px;line-height:1.45;color:var(--soft)}
 .pil-start{display:grid;gap:8px;padding:12px;border-radius:10px;background:var(--tint,#eef3f8)}
@@ -44,6 +46,7 @@
 .pil-colors button[aria-pressed=true]{box-shadow:0 0 0 2px var(--green)}
 .pil-plans{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:14px}
 .pil-plans figure{margin:0;border:1px solid var(--edge);border-radius:12px;padding:12px;background:#fff;min-width:0}
+.pil-plans .wide{grid-column:1/-1}
 .pil-plans figcaption{font-weight:700;margin-bottom:8px}
 .pil-plans figcaption small{display:block;font-weight:500;color:var(--soft)}
 .pil-plans svg{display:block;width:100%;height:auto;max-height:640px}
@@ -72,7 +75,7 @@
 .pil-chips button[aria-pressed=true]{background:var(--green);border-color:var(--green);color:#fff}
 .pil .pil-check{display:flex;align-items:center;gap:8px;font-weight:500;font-size:13px}
 @media(max-width:1050px){.pil-build{grid-template-columns:minmax(0,1fr) 250px}.pil-tools{grid-column:1/-1;flex-direction:row;flex-wrap:wrap;align-items:start}.pil-tools details{border:0;padding:0}.pil-tools details[open]{flex-basis:100%}.pil-tools details button{display:inline-block;width:auto;margin:0 4px 4px 0}}
-@media(max-width:760px){.pil-build,.pil-cuts{grid-template-columns:minmax(0,1fr)}.pil-tools button{min-height:42px}.pil-tools summary{min-height:40px;display:flex;align-items:center}.pil-chips button{min-height:40px}.pil-canvas{height:56vh}.pil-side{max-height:none}.pil-bar{overflow-x:auto}.pil-bar svg{min-width:560px}.pil-move button,.pil-views button{min-height:40px}}
+@media(max-width:760px){.pil-render{top:auto;bottom:10px}.pil-build,.pil-cuts{grid-template-columns:minmax(0,1fr)}.pil-tools button{min-height:42px}.pil-tools summary{min-height:40px;display:flex;align-items:center}.pil-chips button{min-height:40px}.pil-canvas{height:56vh}.pil-side{max-height:none}.pil-bar{overflow-x:auto}.pil-bar svg{min-width:560px}.pil-move button,.pil-views button{min-height:40px}}
 .pil-wide{margin-top:12px!important;max-width:420px}
 .pil-offline{flex-basis:100%;font-size:13px}
 .pil-offline summary{cursor:pointer;font-weight:600;color:var(--green);padding:4px 0}

@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PILOTIS } from '../src/config/pilotis.config.js';
-import { freshProject, fromTemplate, buildModel, serializeProject, parseProject, normalizeProject, toggleSquare, setPoleEnds, removePole, splitRun, surfaceSize, surfaceQuads, directionOf, stretched, moveFloor, removeFloor, copyFloor, nextFloor, bedAt, toggleBed, fillBeds, addTerrace, tentAt, turnTent, ladderAt, guyText, turnSquare, turnFloor, tentTurn, setTentTurn } from '../src/lib/pilotis.js';
+import { nextId, freshProject, fromTemplate, buildModel, serializeProject, parseProject, normalizeProject, toggleSquare, setPoleEnds, removePole, splitRun, surfaceSize, surfaceQuads, directionOf, stretched, moveFloor, removeFloor, copyFloor, nextFloor, bedAt, toggleBed, fillBeds, addTerrace, tentAt, turnTent, ladderAt, guyText, turnSquare, turnFloor, tentTurn, setTentTurn } from '../src/lib/pilotis.js';
 import { optimizeCuts, orderOptions } from '../src/lib/pilotis-cuts.js';
 import { pilotisPrintHtml, pilotisSheets, whereOf, surfaceName } from '../src/lib/pilotis-export.js';
+import { bigTentFrame, bigTentGuys, bigTentQuads, frameText, roofAt, vehicleAt } from '../src/lib/pilotis-camp.js';
 import { groundPlan, levelPlans, elevation } from '../src/lib/pilotis-plans.js';
 
 const near = (a, b) => assert.ok(Math.abs(a - b) < 0.011, `${a} ≠ ${b}`);
@@ -329,4 +330,44 @@ test('exports : dossier et classeur complets avec tentes, lits, étages et préf
   for (const n of model.nodes) assert.ok(html.includes(n.label) && whereOf(n));
   for (const f of model.surfaces) assert.ok(html.includes(f.label) && surfaceName(f));
   assert.deepEqual(sheets.map(s => s.title), ['Perches', 'Récapitulatif', 'Découpe', 'Nœuds', 'Tentes, bâches, lits']);
+});
+
+const [chapi, shelterBig, shelterSmall] = PILOTIS.bigTents;
+const camp = (p, add) => { for (const f of add.tents || []) p.surfaces.push({ id: nextId(p), ...f }); for (const v of add.cars || []) p.vehicles.push({ id: nextId(p), ...v }); return buildModel(p); };
+
+test('chapiteau et shelters : mâts, poteaux et sardines du contrat de location', () => {
+  for (const [t, masts, posts, pegs] of [[chapi, 3, 20, 20], [shelterBig, 2, 8, 10], [shelterSmall, 2, 8, 10]]) for (const turn of [0, 1]) {
+    const f = tentAt(t, 10, 10, 0); setTentTurn(f, turn); const frame = bigTentFrame(f);
+    assert.deepEqual([frame.masts.length, frame.posts.length, bigTentGuys(f).length], [masts, posts, pegs], t.name);
+    const q = bigTentQuads(f).flat(), span = k => Math.max(...q.map(v => v[k])) - Math.min(...q.map(v => v[k]));
+    near(span(turn), t.length); near(span(1 - turn), t.width); near(span(2), t.open ? t.ridge - t.wall : t.ridge);
+    near(roofAt(f, 10, 10), t.ridge); near(roofAt(f, f.x0, f.y0), t.wall); assert.equal(roofAt(f, f.x0 - 0.1, 10), null);
+  }
+});
+
+test('camp autour : aucune perche en plus, projet gardé tel quel après réouverture', () => {
+  const p = fromTemplate('base'), alone = buildModel(fromTemplate('base')), m = camp(p, { tents: [tentAt(chapi, 16, 4, 0), tentAt(shelterBig, -6, 4, 0), tentAt(shelterSmall, 16, 12, 0), tentAt(shelterSmall, -6, 12, 0)], cars: PILOTIS.vehicles.map((v, i) => vehicleAt(v.id, 2 + 4 * i, 13, 1)) });
+  assert.deepEqual(m.warnings, []); assert.equal(m.poles.length, alone.poles.length); assert.equal(m.wood, alone.wood); assert.deepEqual(m.vehicles.map(v => v.label), ['C01', 'C02', 'C03']);
+  assert.equal(frameText(m.surfaces[0]), '3 mâts, 20 poteaux de côté, 20 sardines');
+  assert.deepEqual(parseProject(serializeProject(p)), p);
+  const plan = levelPlans(m, p).at(-1); assert.match(plan.title, /Plan du camp/); for (const x of [...m.surfaces, ...m.vehicles]) assert.ok(plan.svg.includes(x.label)); assert.ok(!/NaN|undefined/.test(plan.svg));
+  const only = freshProject(); assert.ok(!/NaN|Infinity|undefined/.test(levelPlans(camp(only, { cars: [vehicleAt('car', 3, 3)] }), only)[0].svg));
+});
+
+test('camp autour : chevauchements, tente en hauteur et stock dépassé sont signalés', () => {
+  const says = (add, text) => assert.match(camp(fromTemplate('base'), add).warnings.join(' '), text);
+  says({ cars: [vehicleAt('car', 2, 4, 1)] }, /C01 est garé sur des perches/);
+  says({ cars: [vehicleAt('car', 14, 4), vehicleAt('van', 15, 4)] }, /C01 et C02 se chevauchent/);
+  says({ tents: [tentAt(chapi, 16, 4, 0)], cars: [vehicleAt('car', 14, 4)] }, /C01 et TE01 se chevauchent/);
+  says({ tents: [tentAt(chapi, 4, 4, 0)] }, /perches traversent la toile/);
+  says({ tents: [tentAt(chapi, 16, 4, 2)] }, /se monte au sol/);
+  says({ tents: [tentAt(chapi, 16, 4, 0), tentAt(chapi, 16, 14, 0)] }, /2 posés, mais 1 en stock/);
+  // Une voiture passe entre deux poteaux, sous le plancher.
+  const p = fromTemplate('base'); assert.deepEqual(camp(p, { cars: [vehicleAt('car', 3, 4, 1)] }).warnings.length > 0, false);
+});
+
+test('camp autour : un fichier abîmé est nettoyé', () => {
+  const p = normalizeProject({ vehicles: [{ type: 'car', x: 1, y: 1, l: 999, color: 'url(x)', dir: 9 }, { type: 'tank' }], surfaces: [{ ...tentAt(chapi, 5, 5, 0), posts: 1e9, masts: -4, model: '<b>' }] });
+  assert.equal(p.vehicles.length, 1); assert.deepEqual([p.vehicles[0].l, p.vehicles[0].dir, p.vehicles[0].color], [15, 1, PILOTIS.vehicles[0].color]);
+  assert.deepEqual([p.surfaces[0].posts, p.surfaces[0].masts, p.surfaces[0].model], [80, 1, '']); assert.deepEqual(normalizeProject({}).vehicles, []);
 });

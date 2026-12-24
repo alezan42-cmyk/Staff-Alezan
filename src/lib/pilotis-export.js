@@ -1,10 +1,11 @@
 // Exports du simulateur de pilotis : dossier imprimable (PDF) et classeur Excel.
 import { esc } from './escape-html.js';
+import { frameText } from './pilotis-camp.js';
 import { guyText, metres, OBJECT_NAMES, SURFACE_NAMES } from './pilotis.js';
 import { groundPlan, levelPlans, elevation, squareCheck, compactLabels } from './pilotis-plans.js';
 import { PILOTIS } from '../config/pilotis.config.js';
 
-export const guyLines = model => model.surfaces.filter(f => f.guys?.length).map(f => `${f.label} : ${guyText(f.guys)}`);
+export const guyLines = model => model.surfaces.filter(f => f.guys?.length).map(f => `${f.label} : ${[frameText(f), guyText(f.guys)].filter(Boolean).join(' · ')}`);
 export const usageOf = p => (p.splint ? 'Attelle de poteau' : p.rail ? 'Perche de tendeurs' : p.object ? OBJECT_NAMES[p.object] : p.direction === 'vertical' ? 'Poteau' : p.direction === 'oblique' ? 'En biais' : p.level ? `Plancher ${metres(p.level)}` : 'Ajoutée');
 
 export const whereOf = n => (n.joint ? 'Joint d’un poteau' : n.object ? OBJECT_NAMES[n.object] : n.post ? 'Sur un poteau' : 'Entre perches');
@@ -55,6 +56,7 @@ export function pilotisPrintHtml({ project, model, cuts, shots = {}, staffName =
   return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>${esc(title)}</title><style>${STYLES}</style></head><body>
 <section class="first"><h1>${esc(title)}</h1><p class="sub">${esc([staffName, project.season].filter(Boolean).join(' · '))}</p><div class="hero">${image(shots.iso, 'Vue 3D')}</div>
 <div class="facts"><span><b>${model.poles.length}</b>morceaux à couper</span><span><b>${metres(model.wood, 1)}</b>de bois</span><span><b>${cuts.bars.length}</b>perches à utiliser</span><span><b>${model.nodes.length}</b>nœuds, ${model.lashings} brelages</span><span><b>${project.floors.map(z => metres(z)).join(' et ')}</b>${project.floors.length > 1 ? 'hauteur des étages' : 'hauteur du plancher'}</span>${model.beds ? `<span><b>${model.beds}</b>${model.beds > 1 ? 'lits' : 'lit'}</span>` : ''}<span><b>${metres(project.settings.burial)}</b>en terre</span></div>${problems.map(p => `<p class="warn">${esc(p)}</p>`).join('')}${project.notes ? `<p>${esc(project.notes)}</p>` : ''}</section>
+${shots.real ? `<section><h2>Rendu réaliste</h2><div class="fig">${image(shots.real, 'Rendu réaliste')}</div></section>` : ''}
 <section><h2>Vues 3D</h2><div class="shots">${image(shots.front, 'Face')}${image(shots.side, 'Côté')}${image(shots.back, 'Arrière')}${image(shots.frame, 'Structure seule')}</div></section>
 ${shots.labels ? `<section><h2>Structure avec le nom des perches</h2><div class="fig">${image(shots.labels, 'Structure nommée')}</div></section>` : ''}
 ${shots.nodes ? `<section><h2>Structure avec le numéro des nœuds</h2><div class="fig">${image(shots.nodes, 'Nœuds numérotés')}</div></section>` : ''}
