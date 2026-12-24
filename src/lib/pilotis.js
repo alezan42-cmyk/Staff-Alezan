@@ -6,10 +6,11 @@ import { checkStructure } from './pilotis-check.js';
 import { bigTentGuys, bigTentQuads, campVehicles, campWarnings, isBig } from './pilotis-camp.js';
 import { groundOf, normalizeTerrain } from './pilotis-terrain.js';
 import { normalizeZones, zoneModel } from './pilotis-zones.js';
-import { absorbPosts, crossingPairs, drawn, isUpright, joinBeams, lying, mergeUprights, raisePosts, separate, settle, shareLegs } from './pilotis-joints.js';
+import { absorbPosts, crossingPairs, drawn, isUpright, joinBeams, lying, mergeUprights, raisePosts, separate, settle, shareLegs, spread } from './pilotis-joints.js';
 import { compactLabels } from './pilotis-plans.js';
+import { cutWall, wallQuads, wallSize } from './pilotis-walls.js';
 import { NETS, leanOn, mergeRoofs, netPosts } from './pilotis-roofs.js';
-import { localOf, postNeeds, prefabPoles, prefabSurfaces, seatIn } from './pilotis-prefabs.js';
+import { dishCorners, localOf, postNeeds, prefabPoles, prefabSurfaces, seatIn } from './pilotis-prefabs.js';
 
 const round = (n, d = 3) => { const f = 10 ** d, r = Math.round(n * f) / f; return r === 0 ? 0 : r; };
 const vec = v => v.map(n => round(n));
@@ -367,11 +368,11 @@ export function postsFor(project) {
     ...project.objects.filter(o => o.type === 'brace').map(o => ({ brace: true, x: o.x, y: o.y, low: o.z, top: o.z + o.h })),
     ...project.objects.filter(o => NETS.includes(o.type)).flatMap(o => netPosts(o, s.module, s.diameter).map(([a, b, z]) => { const [x, y] = localOf(o).out(a, b); return { x, y, low: o.z, top: o.z + z }; }))];
 }
-// Les objets tels qu'ils sont montés : un toit collé au pilotis s'appuie sur sa poutre.
+// Les objets tels qu'ils sont montés : un toit collé au pilotis s'appuie sur sa poutre, deux vaisseliers au même poteau font un coin.
 export function fitted(project, cfg = PILOTIS) {
-  if (!project.objects.some(o => o.type === 'pitch')) return project.objects;
+  const all = dishCorners(project.objects, project.settings.module); if (!all.some(o => o.type === 'pitch')) return all;
   const beams = [...generatePoles(project, cfg).filter(p => !project.overrides[p.key]), ...project.poles].filter(p => !isUpright(p));
-  return project.objects.map(o => leanOn(o, project, beams, localOf(o)));
+  return all.map(o => leanOn(o, project, beams, localOf(o)));
 }
 export function objectPoles(project, cfg = PILOTIS) {
   const own = [...postsOf(project).values(), ...project.poles.filter(isUpright).map(p => ({ x: p.a[0], y: p.a[1] }))], tall = postsFor(project), settings = { ...project.settings, max: longestStock(project) }, up = (p, dz) => (dz ? [p[0], p[1], p[2] + dz] : p), lift = liftOf(project, cfg);
@@ -379,7 +380,10 @@ export function objectPoles(project, cfg = PILOTIS) {
 }
 
 // Aperçu d'un objet avant de le poser : ses perches et ses planchers.
-export const previewObject = (project, o, cfg = PILOTIS) => ({ poles: objectPoles({ ...project, objects: [{ id: 0, ...o }] }, cfg).map(p => [p.a, p.b]), surfaces: fitted({ ...project, objects: [{ id: 0, ...o }] }, cfg).flatMap(x => prefabSurfaces(x, cfg, postsFor(project), project.settings.module)) });
+export function previewObject(project, o, cfg = PILOTIS) {
+  const id = -1, near = o.type === 'dish' ? project.objects.filter(x => x.type === 'dish') : [], all = { ...project, objects: [...near, { ...o, id }] };
+  return { poles: objectPoles(all, cfg).filter(p => p.objectId === id).map(p => [p.a, p.b]), surfaces: fitted(all, cfg).filter(x => x.id === id).flatMap(x => prefabSurfaces(x, cfg, postsFor(project), project.settings.module)) };
+}
 // Plancher ou lit dessiné à la main sous ce point.
 const DECKS = ['floor', 'weave'];
 const deckAt = (project, x, y, z) => project.surfaces.some(f => DECKS.includes(f.type) && onFloor(f.z, z) && x > f.x0 - 0.01 && x < f.x1 + 0.01 && y > f.y0 - 0.01 && y < f.y1 + 0.01);
@@ -406,7 +410,7 @@ export function directionOf({ a, b }) {
 
 export function surfaceSize(f) {
   const w = Math.abs(f.x1 - f.x0), l = Math.abs(f.y1 - f.y0);
-  if (f.type === 'wall') { const width = Math.hypot(w, l), height = Math.abs(f.z2 - f.z); return { width, length: height, area: width * height }; }
+  if (f.type === 'wall') return wallSize(f);
   const [along, across] = f.axis === 'x' ? [w, l] : [l, w];
   if (f.type === 'tent') return { width: across, length: along, area: across * along };
   const rise = f.type === 'roof' || f.type === 'slope' ? Math.abs(f.z2 - f.z) : 0;
@@ -417,7 +421,7 @@ export function surfaceSize(f) {
 // Triangles [p, p, p] d'une surface, pour la 3D.
 export function surfaceQuads(f) {
   const { x0, y0, x1, y1, z, z2 } = f;
-  if (f.type === 'wall') return [[[x0, y0, z], [x1, y1, z], [x1, y1, z2], [x0, y0, z2]]];
+  if (f.type === 'wall') return wallQuads(f);
   if (f.type === 'slope') return f.axis === 'x' ? [[[x0, y0, z], [x1, y0, z], [x1, y1, z2], [x0, y1, z2]]] : [[[x0, y0, z], [x0, y1, z], [x1, y1, z2], [x1, y0, z2]]];
   if (isBig(f)) return bigTentQuads(f);
   if (f.type === 'tent') {
@@ -449,7 +453,7 @@ export function buildModel(project, cfg = PILOTIS) {
     const [low, high] = p.a[2] < p.b[2] ? ['a', 'b'] : ['b', 'a'], need = Math.max(0, ...tents.filter(f => p[low][2] < f.z - 0.3 && p[high][2] > f.z - 0.3 && holdsTent(s, f, p.a[0], p.a[1])).map(f => f.z + s.tentPost), ...wants.filter(([x, y]) => Math.abs(x - p.a[0]) < 0.06 && Math.abs(y - p.a[1]) < 0.06).map(n => n[2]));
     return need > p[high][2] ? { ...p, [high]: [p[high][0], p[high][1], need] } : p;
   });
-  const poles = separate(settle(raisePosts(joinBeams(shareLegs(raised), longestStock(project)), s.diameter, cfg.postReach), project.surfaces, s.diameter), s.diameter).map(p => {
+  const poles = spread(separate(settle(raisePosts(joinBeams(shareLegs(raised), longestStock(project)), s.diameter, cfg.postReach), project.surfaces, s.diameter), s.diameter), s.diameter).map(p => {
     const a = vec(p.a), b = vec(p.b), direction = directionOf({ a, b });
     return { ...p, a, b, direction, prefix: cfg.prefixes[direction === 'oblique' && (!p.object || p.object === 'pitch') ? lying({ a, b }) || direction : direction], length: Math.ceil(distance(a, b) * 100 - 0.01) / 100 };
   });
@@ -465,7 +469,7 @@ export function buildModel(project, cfg = PILOTIS) {
   const nth = {}, own = project.surfaces.map(f => ({ ...f, key: `s:${f.id}` }));
   // Planchers compris dans les préfabriqués : cliquer dessus choisit l'objet.
   const included = fitted(project, cfg).flatMap(o => { const first = poles.find(p => p.objectId === o.id); const dz = first ? liftOf(project, cfg)(o) : 0; return first ? prefabSurfaces(o, cfg, postsFor(project), project.settings.module).map(f => ({ ...f, z: f.z + dz, z2: f.z2 + dz, key: first.key, object: o.type, objectId: o.id })) : []; });
-  const surfaces = [...own, ...included].map(f => { const prefix = f.object === 'dish' ? cfg.surfacePrefixes.dish : cfg.surfacePrefixes[f.type]; nth[prefix] = (nth[prefix] || 0) + 1; return { ...f, label: prefix + String(nth[prefix]).padStart(2, '0'), ...surfaceSize(f) }; });
+  const surfaces = [...own.map(f => cutWall(f, [...own, ...included])), ...included].map(f => { const prefix = f.object === 'dish' ? cfg.surfacePrefixes.dish : cfg.surfacePrefixes[f.type]; nth[prefix] = (nth[prefix] || 0) + 1; return { ...f, label: prefix + String(nth[prefix]).padStart(2, '0'), ...surfaceSize(f) }; });
   const contacts = findContacts(poles, project.settings.diameter, cfg), nodes = findNodes(poles, contacts, cfg);
   for (const f of surfaces) if (f.type === 'tent') f.guys = tentGuys(f, poles, project, cfg);
   // Un morceau de poteau posé sur un autre tient par ses attelles.
@@ -556,8 +560,8 @@ function warningsFor(project, poles, surfaces, cfg) {
 export function clashOf(project, object, cfg = PILOTIS) {
   const d = project.settings.diameter, build = objects => buildModel({ ...project, objects }, cfg), id = nextId(project), before = build(project.objects), after = build([...project.objects, { id, ...object }]), pairs = m => crossingPairs(m.poles, d);
   // Deux tables, deux toits… l'un dans l'autre.
-  const tops = o => prefabSurfaces(o, cfg, postsFor(project), project.settings.module).filter(f => f.type !== 'wall' && f.type !== 'pit'), mine = tops(object), over = (a, b) => Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) > 0.3 && Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) > 0.3 && Math.max(Math.min(a.z, a.z2), Math.min(b.z, b.z2)) - Math.min(Math.max(a.z, a.z2), Math.max(b.z, b.z2)) < 0.25;
-  const taken = project.objects.find(o => (o.type === object.type && Math.hypot(o.x - object.x, o.y - object.y) < 0.3 && o.dir % 2 === object.dir % 2 && Math.abs(o.z - object.z) < 0.1) || tops(o).some(a => mine.some(b => over(a, b)))); if (taken) return `Pas la place ici : il y a déjà ${{ ladder: 'une ', table: 'une ', shelf: 'une ', fire: 'une ', brace: 'une ', latrine: 'des ' }[taken.type] || 'un '}${OBJECT_NAMES[taken.type].toLowerCase().split(' et ')[0]}.`;
+  const tops = o => prefabSurfaces(o, cfg, postsFor(project), project.settings.module).filter(f => f.type !== 'wall' && f.type !== 'pit'), built = fitted({ ...project, objects: [...project.objects, { id, ...object }] }, cfg), mine = tops(built[built.length - 1]), over = (a, b) => Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) > 0.3 && Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) > 0.3 && Math.max(Math.min(a.z, a.z2), Math.min(b.z, b.z2)) - Math.min(Math.max(a.z, a.z2), Math.max(b.z, b.z2)) < 0.25;
+  const taken = built.slice(0, -1).find(o => (o.type === object.type && Math.hypot(o.x - object.x, o.y - object.y) < 0.3 && o.dir % 2 === object.dir % 2 && Math.abs(o.z - object.z) < 0.1) || tops(o).some(a => mine.some(b => over(a, b)))); if (taken) return `Pas la place ici : il y a déjà ${{ ladder: 'une ', table: 'une ', shelf: 'une ', fire: 'une ', brace: 'une ', latrine: 'des ' }[taken.type] || 'un '}${OBJECT_NAMES[taken.type].toLowerCase().split(' et ')[0]}.`;
   const cross = pairs(after); if (cross.length > pairs(before).length) { const [p, q] = cross.find(([a, b]) => a.objectId === id || b.objectId === id) || cross[0], other = p.objectId === id ? q : p; return `Pas la place ici : ${other.object ? OBJECT_NAMES[other.object].toLowerCase() : 'la perche'} ${other.label} est sur le passage.`; }
   // Seul, l'objet tient ; avec les autres, il n'y a plus moyen de tout brêler.
   if (before.coherent && !after.coherent && build([{ id, ...object }]).coherent) return 'Pas la place ici : un autre élément occupe déjà ces poteaux (souvent une croix de stabilité). Déplace-le d’abord.';

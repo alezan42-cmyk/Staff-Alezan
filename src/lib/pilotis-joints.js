@@ -169,6 +169,30 @@ export function separate(built, d) {
   return now;
 }
 
+// Chevrons d'un toit et séparations d'un plancher : à égale distance de leurs deux voisines, ou au plus près si une autre perche est sur le passage.
+export function spread(built, d) {
+  const now = [...built], free = p => !p.edited && !p.manual && ((p.object === 'pitch' && slopes(p)) || /^g:[IJ]:/.test(p.key));
+  const flat = p => Math.abs(p.a[0] - p.b[0]) < Math.abs(p.a[1] - p.b[1]) ? 0 : 1; // axe dans lequel la perche peut glisser
+  const family = (p, q) => (p.object ? q.objectId === p.objectId && slopes(q) : !q.object && !q.manual && !q.rail && q.level === p.level && lies(q)) && flat(q) === flat(p);
+  const shared = (p, q, k) => Math.min(Math.max(p.a[k], p.b[k]), Math.max(q.a[k], q.b[k])) - Math.max(Math.min(p.a[k], p.b[k]), Math.min(q.a[k], q.b[k])) > 0.6;
+  for (let pass = 0; pass < 12; pass++) {
+    let moved = false;
+    for (let i = 0; i < now.length; i++) {
+      const p = now[i]; if (!free(p)) continue;
+      const k = flat(p), pos = p.a[k], line = now.filter(q => q !== p && family(p, q) && shared(p, q, 1 - k)).map(q => q.a[k]), before = Math.max(...line.filter(v => v < pos)), after = Math.min(...line.filter(v => v > pos));
+      if (!Number.isFinite(before) || !Number.isFinite(after)) continue; // au bord : elle ne bouge pas
+      const goal = (before + after) / 2, off = Math.abs(goal - pos); if (off < 0.02) continue;
+      const near = now.filter(q => q !== p && !apart(p, q, off + 5 * d) && !sameJoint(p, q)), held = near.filter(q => gap(p, q) <= 1.3 * d && lies(q)), slide = v => shifted(p, k ? [0, v - pos, 0] : [v - pos, 0, 0]);
+      for (let n = 0; n * 0.025 < off - 0.015; n++) {
+        const spot = [goal + n * 0.025, goal - n * 0.025].find(v => { const q = slide(v); return v > before + d && v < after - d && near.every(o => clearance(q, o, d) >= -1e-6) && held.every(o => gap(q, o) <= 1.3 * d); });
+        if (spot !== undefined) { const v = [0, 0, 0], was = p.nudge || { a: [0, 0, 0], b: [0, 0, 0] }; v[k] = spot - pos; now[i] = { ...slide(spot), nudge: { a: was.a.map((x, j) => round(x + v[j])), b: was.b.map((x, j) => round(x + v[j])) } }; moved = true; break; }
+      }
+    }
+    if (!moved) break;
+  }
+  return now;
+}
+
 // Bâche plate posée sur des chevrons : hauteurs à ses deux bords et sens de la pente, ou null si rien n'est en pente dessous.
 export function pitchOf(poles, { x0, x1, y0, y1 }, d) {
   const under = poles.filter(p => { const m = at(p, 0.5); return !p.object && lies(p) && slopes(p) && lying(p) && m[0] > x0 - 0.15 && m[0] < x1 + 0.15 && m[1] > y0 - 0.15 && m[1] < y1 + 0.15; }), way = under[0] && lying(under[0]), k = way === 'x' ? 0 : 1;

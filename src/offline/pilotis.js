@@ -12,7 +12,7 @@ document.title = PILOTIS.title;
 document.querySelector('h1').textContent = PILOTIS.title;
 // La même page sert à deux adresses : celle du staff (hors ligne) et celle des scouts, sans lien vers le site du staff.
 const scouts = document.documentElement.hasAttribute('data-scouts'), page = scouts ? PILOTIS.scoutPage : PILOTIS.offlinePage;
-root.innerHTML = renderPilotis({ offline: true });
+root.innerHTML = renderPilotis({ offline: true, scouts });
 mountPilotis(root, { scouts });
 
 if (!online) status.textContent = 'Fichier local : fonctionne sans wifi';

@@ -5,7 +5,7 @@ import { PILOTIS } from '../config/pilotis.config.js';
 import { NETS, netPoles, netPosts, topAt } from './pilotis-roofs.js';
 
 const DIRS = [[0, 1], [1, 0], [0, -1], [-1, 0]]; // avant, droite, arrière, gauche
-const same = (a, b) => Math.abs(a - b) < 0.06;
+const same = (a, b) => Math.abs(a - b) < 0.06, round = n => Math.round(n * 1000) / 1000;
 
 // Repère de l'objet : `side` le long de sa largeur, `front` vers son avant, `z` au-dessus de sa base.
 function placer(o) { const [fx, fy] = DIRS[o.dir]; return (side, front, z) => [o.x - fy * side + fx * front, o.y + fx * side + fy * front, o.z + z]; }
@@ -34,6 +34,25 @@ export function snapSeat(o, posts, module) {
   const half = module / 2, mid = v => (Math.floor(v / module) + 0.5) * module, line = v => Math.round(v / module) * module, tries = o.type === 'table' ? [{ x: mid(o.x), y: mid(o.y) }] : [{ x: mid(o.x), y: line(o.y), dir: 0 }, { x: line(o.x), y: mid(o.y), dir: 1 }], all = o.type === 'table' ? 4 : 2;
   const far = t => Math.hypot(t.x - o.x, t.y - o.y), hit = tries.map(t => ({ ...o, ...t, w: module })).map(t => ({ t, seat: far(t) < 1.45 * half && seatIn(t, posts, module) })).filter(x => x.seat && x.seat.legs.length < all).sort((x, y) => x.seat.legs.length - y.seat.legs.length || far(x.t) - far(y.t))[0];
   return hit ? hit.t : o;
+}
+
+// Vaisseliers voisins qui se partagent un poteau : `corners[-1 | 1]` = { kind, l, first, ahead } au bout concerné.
+// in = coin rentrant (deux bords d'un même carré), out = coin sortant (ils font le tour du pilotis), side = dans le prolongement, back = de part et d'autre d'un mur.
+// `first` tisse le coin (ou porte le poteau commun) ; `ahead` : back, l'autre vaisselier est du côté de sa tablette.
+const KINDS = ['back', 'side', 'out', 'in'];
+export function dishCorners(objects, module) {
+  const dishes = objects.filter(o => o.type === 'dish' && o.w > module - 0.01); if (dishes.length < 2) return objects;
+  return objects.map(o => {
+    if (!dishes.includes(o)) return o; const corners = {}, at = placer(o), front = DIRS[o.dir];
+    for (const k of [-1, 1]) for (const q of dishes) {
+      if (q === o || Math.abs(q.z - o.z) > 0.03 || Math.abs(q.h - o.h) > 0.03) continue;
+      const [x, y] = at(k * o.w / 2, 0, 0), other = placer(q); if (![-1, 1].some(j => { const p = other(j * q.w / 2, 0, 0); return same(p[0], x) && same(p[1], y); })) continue;
+      const way = Math.sign(round((q.x - x) * front[0] + (q.y - y) * front[1])), toward = Math.sign(round(DIRS[q.dir][0] * (o.x - x) + DIRS[q.dir][1] * (o.y - y))); let kind = null;
+      if (q.dir === o.dir) kind = same(q.l, o.l) && !same(q.x + q.y, o.x + o.y) ? 'side' : null; else if ((q.dir + o.dir) % 2) kind = way !== toward ? 'back' : way > 0 ? 'in' : 'out';
+      if (kind && KINDS.indexOf(kind) > KINDS.indexOf(corners[k]?.kind)) corners[k] = { kind, l: q.l, first: kind === 'side' ? k > 0 : o.dir % 2 === 0, ahead: way > 0 };
+    }
+    return Object.keys(corners).length ? { ...o, corners } : o;
+  });
 }
 
 // Poteaux du pilotis utilisés par l'objet : [x, y, hauteur à atteindre]. Le pilotis les allonge si besoin.
@@ -93,17 +112,24 @@ export function prefabPoles(o, settings, posts, cfg = PILOTIS) {
   else if (o.type === 'dish') {
     // Console murale, vue de côté un triangle rectangle pointe en bas : le mur, la tablette, et une perche en biais.
     // Tablette moins large que le mur : elle s'accroche à deux perches posées entre les poteaux.
-    const direct = hasPost(-W) && hasPost(W), M = module / 2, rails = !direct && hasPost(-M) && hasPost(M), top = o.h - 1.5 * r, low = Math.max(0.15, top - o.l), wall = rails ? M : W, start = rails ? 2 * r : 0;
+    const direct = hasPost(-W) && hasPost(W), M = module / 2, rails = !direct && hasPost(-M) && hasPost(M), wall = rails ? M : W, start = rails ? 2 * r : 0;
+    // Comme au plancher : les perches gauche-droite passent dessous, les avant-arrière dessus. Deux vaisseliers en coin se croisent donc sans se toucher.
+    const up = !rails && o.dir % 2 ? r : 0, top = o.h - 1.5 * r + up, across = top + (up ? -r : r), end = k => (!rails && o.corners?.[k]) || {};
+    const low = Math.max(0.15, top - o.l + ([-1, 1].some(k => end(k).kind === 'out') && up ? 0.15 : 0));
     if (!direct && !rails) for (const s of [-W, W]) add(at(s, 0, foot), at(s, 0, o.h + 0.1));
-    add(at(-wall - overhang, r, top), at(wall + overhang, r, top));
+    const reach = (k, plain) => k * (end(k).kind === 'out' ? W + end(k).l + 0.1 : end(k).kind === 'in' ? W + overhang : plain);
+    const back = k => (end(k).kind === 'back' && end(k).ahead ? k * (W + end(k).l + 0.1) : reach(k, wall + overhang)); // sa longueur porte aussi le bout de l'autre
+    add(at(back(-1), r, top), at(back(1), r, top));
     if (rails) add(at(-wall - overhang, r, low), at(wall + overhang, r, low));
-    add(at(-W - 0.2, o.l, top), at(W + 0.2, o.l, top));
+    add(at(reach(-1, W + 0.2), o.l, top), at(reach(1, W + 0.2), o.l, top));
     // La perche en biais passe juste sous le bord de la tablette et dépasse à chaque bout pour les brelages.
     const len = Math.hypot(o.l - start, top - low), c = (o.l - start) / len, n = (top - low) / len, A = [start, low], B = [o.l + r * n, top - r * c];
     const L2 = Math.hypot(B[0] - A[0], B[1] - A[1]), dir = [(B[0] - A[0]) / L2, (B[1] - A[1]) / L2], tail = rails ? 0.2 : 0.12;
     for (const k of [-1, 1]) {
-      add(at(k * (W - r), -0.1 + (rails ? r : 0), top + r), at(k * (W - r), o.l + 0.1, top + r));
-      add(at(k * (W + r), A[0] - dir[0] * tail, A[1] - dir[1] * tail), at(k * (W + r), B[0] + dir[0] * 0.12, B[1] + dir[1] * 0.12));
+      // En coin, les longueurs de l'autre vaisselier portent ce bout. Coin rentrant : pas de perche en biais. Coin sortant : elle passe de l'autre côté du poteau.
+      // Dans le prolongement : une seule perche en biais et une seule traverse pour les deux.
+      const { kind, first, ahead } = end(k); if (!kind || (kind === 'side' && !first)) add(at(k * (W - r), -0.1 + (rails ? r : 0), across), at(k * (W - r), o.l + 0.1, across));
+      const s = k * (kind === 'out' || kind === 'side' || (kind === 'back' && ahead) ? W - r : W + r); if (kind !== 'in' && (kind !== 'side' || first)) add(at(s, A[0] - dir[0] * tail, A[1] - dir[1] * tail), at(s, B[0] + dir[0] * 0.12, B[1] + dir[1] * 0.12));
     }
   }
   else if (o.type === 'gate') {
@@ -146,7 +172,7 @@ export function prefabSurfaces(o, cfg = PILOTIS, posts = [], module = PILOTIS.de
     const [a, b] = latrineBars(o), wall = (s0, f0, s1, f1) => ({ ...rect('wall', s0, s1, f0, f1, 0.05), x0: at(s0, f0, 0)[0], y0: at(s0, f0, 0)[1], x1: at(s1, f1, 0)[0], y1: at(s1, f1, 0)[1], z2: o.z + o.h, color: cfg.colors.roof }), s = W - 0.05, f = L - 0.05;
     return [rect('floor', -W + 0.2, W - 0.2, a - 0.1, a + 0.1, cfg.latrineSeat), rect('floor', -W + 0.2, W - 0.2, b - 0.1, b + 0.1, cfg.latrineSeat), rect('pit', -W + 0.3, W - 0.3, a + 0.02, b - 0.02, 0.02), wall(-s, -f, s, -f), wall(-s, -f, -s, f), wall(s, -f, s, f)];
   }
-  if (o.type === 'dish') return [rect('weave', -W, W, 0, o.l, o.h)];
+  if (o.type === 'dish') { const edge = k => { const { kind, l, first } = o.corners?.[k] || {}; return k * (W + (kind === 'out' && first ? l : kind === 'in' && !first ? -l : 0)); }; return [rect('weave', edge(-1), edge(1), 0, o.l, o.h)]; } // un seul des deux tisse le coin
   if (o.type === 'shelf') return shelvesOf(o, cfg).map(h => rect('floor', -W, W, -L, L, h));
   if (o.type === 'bunk') return [rect('weave', -W, W, 0, o.l, o.h)];
   return [];

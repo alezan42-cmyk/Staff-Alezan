@@ -635,3 +635,29 @@ test('page des scouts : aucun réglage du staff, pas de retour vers le site', ()
   assert.equal(JSON.parse(read('public/pilotis-scouts.webmanifest')).start_url, `/${PILOTIS.scoutPage}`);
   assert.match(read('src/tools/pilotis.js'), /import \{ STAFF_NAME \} from '\.\.\/config\/staff\.config\.js'/); assert.ok(!/supabase/i.test(read('src/tools/pilotis.js') + read('src/offline/pilotis.js')));
 });
+
+test('chevrons et séparations répartis : même quand un coin coussins occupe une place dessous', () => {
+  for (const [at, dir] of [[[4, 1], 2], [[4, 7], 0], [[7, 4], 1], [[1, 4], 3]]) for (const nook of [null, [5, 1], [3, 7]]) {
+    const p = fromTemplate('base'); net(p, 'pitch', at, 2.2, 0, { cols: 2, rows: 1, dir }); if (nook) net(p, 'nook', nook, 2.2, 0, { cols: 1, rows: 1 });
+    const m = buildModel(p), k = dir % 2, x = m.poles.filter(q => q.object === 'pitch' && q.direction === 'oblique').map(q => q.a[k]).sort((a, b) => a - b), gaps = x.slice(1).map((v, i) => v - x[i]);
+    sits(m); assert.equal(x.length, 5); assert.ok(Math.max(...gaps) - Math.min(...gaps) < 0.35, `${dir} ${nook} ${gaps.map(g => g.toFixed(2))}`);
+  }
+});
+test('vaisseliers en coin, dans le prolongement ou autour du pilotis : rien ne se traverse et les tissages ne se superposent pas', () => {
+  const D = (...at) => plain('dish', ...at), sets = [[D(3, 2, 0), D(2, 3, 1)], [D(3, 2, 2), D(2, 3, 3)], [D(3, 2, 2), D(2, 3, 1)], [D(2, 3, 3), D(2, 5, 3)], [D(3, 2, 0), D(2, 3, 1), D(4, 3, 3), D(3, 4, 2)], [D(3, 2, 2), D(5, 2, 2), D(2, 3, 3), D(2, 5, 3), D(6, 3, 1), D(6, 5, 1), D(3, 6, 0), D(5, 6, 0)]];
+  for (const set of sets) {
+    const p = site(); for (const o of set) { assert.equal(clashOf(p, o), null, `${set.length} ${o.x},${o.y}`); p.objects.push({ id: nextId(p), ...o }); }
+    const m = buildModel(p), w = m.surfaces.filter(f => f.object === 'dish'); sits(m); assert.equal(w.length, set.length);
+    w.forEach((a, i) => w.slice(i + 1).forEach(b => assert.ok(Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) < 0.01 || Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) < 0.01)));
+  }
+  const solo = buildModel(site(D(3, 2, 0))).poles.filter(q => q.object).length, pair = buildModel(site(...sets[0])).poles.filter(q => q.object).length; assert.ok(pair < 2 * solo, 'le coin économise des perches');
+});
+test('bâche verticale sous un toit en pente : elle suit la pente et ne traverse pas le toit', () => {
+  const p = fromTemplate('base'); net(p, 'pitch', [4, 7], 2.2, 0, { cols: 2, rows: 1, dir: 0 }); const wall = (x0, y0, x1, y1, z = 0, z2 = 2.2) => p.surfaces.push({ id: nextId(p), type: 'wall', x0, y0, x1, y1, z, z2, axis: 'x', color: '#000' });
+  wall(2, 6, 2, 8); wall(2, 8, 6, 8); wall(2, 2, 2, 8); wall(2, 2, 6, 2); wall(2, 6, 2, 8, 2.3, 4);
+  const m = buildModel(p), roofed = m.surfaces.find(f => f.object === 'pitch'), w = m.surfaces.filter(f => f.type === 'wall'), height = y => roofed.z + (roofed.z2 - roofed.z) * (y - roofed.y0) / (roofed.y1 - roofed.y0);
+  for (const q of surfaceQuads(w[0])) for (const [, y, z] of q.slice(2)) assert.ok(Math.abs(z - height(y)) < 0.01); assert.ok(w[0].area < 2 * 2.2 + 0.1 && w[0].area > 3.6);
+  assert.ok(surfaceQuads(w[1]).every(q => Math.abs(q[2][2] - height(8)) < 0.01)); assert.equal(surfaceQuads(w[2]).length, 2, 'droite sous le plancher, coupée sous le toit'); assert.equal(w[3].parts, undefined); assert.equal(w[4].parts, undefined, 'au-dessus du toit');
+  for (const side of ['front', 'side']) assert.ok(!/NaN|undefined/.test(elevation(m, p, side)));
+});
+test('page des scouts : pas d’onglet Réglages', () => { assert.match(readFileSync(new URL('../src/tools/pilotis.js', import.meta.url), 'utf8'), /scouts && id === 'settings'/); assert.match(readFileSync(new URL('../src/offline/pilotis.js', import.meta.url), 'utf8'), /renderPilotis\(\{ offline: true, scouts \}\)/); });

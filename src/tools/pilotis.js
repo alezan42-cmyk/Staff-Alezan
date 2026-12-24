@@ -37,7 +37,7 @@ const HELP = {
   square: 'Clique dans une case pour ajouter un carré avec ses poteaux et ses perches. Clique à nouveau pour le retirer. Un clic à côté de la grille l’agrandit.',
   grid: 'Tire un bord avec les poignées bleues pour agrandir ou réduire. Ce que tu as construit ne change pas.',
   turn: 'Clique dans un carré pour tourner sa perche de séparation. Ses lits tournent avec elle.',
-  dish: 'Clique près du bord d’un carré, du côté où la tablette doit dépasser. Elle s’accroche aux deux poteaux, qui servent de mur.',
+  dish: 'Clique près du bord d’un carré, du côté où la tablette doit dépasser. Elle s’accroche aux deux poteaux, qui servent de mur. Un deuxième sur le bord voisin fait un coin.',
   post: 'Clique à l’endroit du poteau. Dans le prolongement d’un poteau déjà là, les deux n’en font qu’un.',
   pole: 'Clique au début, puis à la fin. Le dépassement pour le brelage est ajouté à chaque bout. Clique sur une perche déjà posée pour partir de sa hauteur ou y arriver : la pente se fait toute seule. Les perches se rangent seules à côté des poteaux et les unes sur les autres.',
   tent: 'Clique au centre de la tente. Place le faîte sur une rangée de poteaux : ils s’allongent pour tenir la tente. La tente se tourne vers les perches de tendeurs ; touche R pour changer.',
@@ -69,8 +69,9 @@ const r2 = n => Math.round(n * 100) / 100;
 
 const scoutUrl = () => new URL(`/${CFG.scoutPage}`, location.origin.startsWith('http') ? location.origin : 'https://exemple.invalid').href;
 // offline = true dans la page autonome (src/offline/pilotis.js), qui n'a pas besoin de proposer sa propre copie.
-// scouts = true sur la page publique des scouts : sans les modèles réservés au staff.
-export function renderPilotis({ offline = false } = {}) {
+// scouts = true sur la page publique des scouts : sans l'onglet Réglages ni les modèles réservés au staff.
+export function renderPilotis({ offline = false, scouts = false } = {}) {
+  const tabs = TABS.filter(([id]) => !(scouts && id === 'settings'));
   return `<section class="card pil" id="pil-root">
   <div class="pil-models"><label>Modèle ouvert<select class="field" data-p="models"></select></label><div class="pil-actions"><button class="button secondary small" type="button" data-do="model-new">Nouveau modèle</button><button class="button secondary small" type="button" data-do="model-copy">Dupliquer</button><button class="button secondary small" type="button" data-do="model-delete">Supprimer</button></div></div>
   <div class="pil-head"><label class="pil-name">Nom du projet<input class="field" data-p="name" maxlength="80" placeholder="Camp 2027"></label><label>Année<input class="field" data-p="season" maxlength="20" placeholder="2026-2027"></label>
@@ -79,9 +80,9 @@ export function renderPilotis({ offline = false } = {}) {
       <p><strong>Sur un téléphone ou une tablette</strong> : ouvre la page une fois avec du réseau, puis choisis « Ajouter à l’écran d’accueil » dans le menu du navigateur.</p><a class="button secondary small" href="${CFG.offlinePage}" target="_blank" rel="noopener">Ouvrir la page hors ligne</a>
       <p>Tes projets restent sur chaque appareil : passe de l’un à l’autre avec « Télécharger le projet » et « Ouvrir un projet ».</p></div></details>`}
     <input type="file" data-p="file" accept=".json,application/json" hidden></div>
-  <div class="pil-tabs" role="tablist">${TABS.map(([id, name]) => `<button type="button" role="tab" id="pil-tab-${id}" aria-controls="pil-panel-${id}" data-tab="${id}">${name}</button>`).join('')}</div>
+  <div class="pil-tabs" role="tablist">${tabs.map(([id, name]) => `<button type="button" role="tab" id="pil-tab-${id}" aria-controls="pil-panel-${id}" data-tab="${id}">${name}</button>`).join('')}</div>
   <div class="pil-warnings" data-p="warnings" role="status"></div>
-  ${TABS.map(([id]) => (id === 'build' ? `<div role="tabpanel" id="pil-panel-build" aria-labelledby="pil-tab-build" class="pil-build">
+  ${tabs.map(([id]) => (id === 'build' ? `<div role="tabpanel" id="pil-panel-build" aria-labelledby="pil-tab-build" class="pil-build">
     <div class="pil-tools" role="toolbar" aria-label="Outils"><button type="button" data-tool="select">Choisir</button><button type="button" data-tool="grid">Agrandir ou déplacer la grille</button>${TOOL_GROUPS.map(([group, tools], i) => `<details name="pil-tools"${group === 'Structure' ? ' open' : ''}><summary>${group}</summary>${tools.map(([t, name]) => `<button type="button" data-tool="${t}">${esc(name)}</button>`).join('')}</details>`).join('')}<details name="pil-tools" data-p="others" hidden></details></div>
     <div class="pil-stage"><div class="pil-canvas" data-p="canvas" tabindex="0" aria-label="Vue 3D du pilotis"><p class="pil-loading">Chargement de la 3D…</p></div>
       <div class="pil-views">${[['iso', '3D'], ['top', 'Dessus'], ['front', 'Face'], ['side', 'Côté'], ['back', 'Arrière'], ['land', 'Terrain']].map(([v, name]) => `<button type="button" data-look="${v}"${v === 'land' ? ' hidden' : ''}>${name}</button>`).join('')}</div><div class="pil-views pil-render" role="group" aria-label="Rendu"><button type="button" data-render="plain" aria-pressed="true">Schéma</button><button type="button" data-render="real" aria-pressed="false">Réaliste</button><button type="button" data-do="undo" class="pil-only-full">Annuler</button><button type="button" data-do="panels" class="pil-only-full" aria-pressed="true">Panneaux</button><button type="button" data-do="full" aria-pressed="false">Plein écran</button></div></div>
