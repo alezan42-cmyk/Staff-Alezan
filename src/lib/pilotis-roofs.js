@@ -54,15 +54,18 @@ export function resizeNet(o, key, count, m) {
   const [, , w, l] = corner(); o.x = round(x + w / 2); o.y = round(y + l / 2);
 }
 // Où se pose un toit ou un coin coussins visé à l'étage `work` : juste sous la terrasse s'il y en a une, sinon à cette hauteur ; au-dessus du plancher du dessous pour les coussins.
-export function netAt(project, type, point, work, below, { cols, rows, dir, slope }, cfg) {
+// Le plancher du dessus peut être dessiné à la main, à quelques centimètres de l'étage choisi. `poles` = perches du modèle : le toit passe sous celles qui portent ce plancher.
+export function netAt(project, type, point, work, below, { cols, rows, dir, slope }, cfg, poles = []) {
   const { module: m, diameter: d } = project.settings, o = { type, x: point[0], y: point[1], dir, z: 0, h: work, w: cols * m, l: rows * m };
   const odd = (n, v) => (n % 2 ? (Math.floor(v / m) + 0.5) * m : Math.round(v / m) * m), [nx, ny] = dir % 2 ? [rows, cols] : [cols, rows]; o.x = odd(nx, o.x); o.y = odd(ny, o.y);
   const deck = z => project.squares.some(q => Math.abs(q.z - z) < 0.011 && inside(o, (q.i + 0.5) * m, (q.j + 0.5) * m)) || project.surfaces.some(f => (f.type === 'floor' || f.type === 'weave') && Math.abs(f.z - z) < 0.011 && inside(o, (f.x0 + f.x1) / 2, (f.y0 + f.y1) / 2));
   o.z = below > 0.01 && deck(below) ? below : 0;
   if (type === 'nook') { o.h = round(cfg.prefabs.nook.h + below - o.z, 2); return o; }
-  const steep = slope / 100; o.under = work > 0.01 && deck(work);
-  const top = o.under ? work - 2 * d - 0.05 - steep * (2 * d + 0.1) : work || cfg.prefabs.pitch.h;
-  o.h = round(top - o.z, 2); o.fall = round(Math.min(steep * o.l, Math.max(0.05, o.h - 0.4)), 2); delete o.under;
+  const steep = slope / 100, [w, l] = dir % 2 ? [o.l, o.w] : [o.w, o.l], over = (x0, x1, y0, y1) => Math.min(x1, o.x + w / 2) - Math.max(x0, o.x - w / 2) > 0.3 && Math.min(y1, o.y + l / 2) - Math.max(y0, o.y - l / 2) > 0.3;
+  const floors = work > 0.01 ? [...project.squares.filter(q => over(q.i * m, (q.i + 1) * m, q.j * m, (q.j + 1) * m)), ...project.surfaces.filter(f => (f.type === 'floor' || f.type === 'weave') && over(f.x0, f.x1, f.y0, f.y1))].map(f => f.z).filter(z => Math.abs(z - work) < 0.35) : [];
+  const floor = Math.min(...floors), beams = poles.filter(p => !p.object && Math.abs(p.a[2] - p.b[2]) < 0.35).map(p => ({ p, z: Math.min(p.a[2], p.b[2]) })).filter(({ p, z }) => z < floor + d && z > floor - 0.45 && [0.1, 0.3, 0.5, 0.7, 0.9].some(t => inside(o, p.a[0] + (p.b[0] - p.a[0]) * t, p.a[1] + (p.b[1] - p.a[1]) * t)));
+  const top = floors.length ? Math.min(floor - 2 * d, ...beams.map(b => b.z - d / 2)) - 0.05 - steep * (2 * d + 0.1) : work || cfg.prefabs.pitch.h;
+  o.h = round(top - o.z, 2); o.fall = round(Math.min(steep * o.l, Math.max(0.05, o.h - 0.4)), 2);
   return o;
 }
 const inside = (o, x, y) => { const [w, l] = o.dir % 2 ? [o.l, o.w] : [o.w, o.l]; return Math.abs(x - o.x) < w / 2 && Math.abs(y - o.y) < l / 2; };

@@ -686,3 +686,15 @@ test('tutoriel : chaque exemple tient, respecte les limites et valide son étape
     lessons.forEach((l, i) => { const p = list[i]; if (!p) return; const m = buildModel(p), now = sizeOf(p, PILOTIS.scoutLimits); assert.ok(m.coherent, `${l.id} : ${m.warnings.join()}`); assert.deepEqual(crossed(m), [], l.id); assert.ok(now.floors <= 1 && now.extras <= 2, l.id); assert.ok(l.done(p, m), l.id); assert.ok(!/NaN|undefined/.test(sketch(p)), l.id); });
   }
 });
+
+test('toit en pente sous une terrasse dessinée à la main, à quelques centimètres de l’étage choisi', () => {
+  const p = freshProject(), pole = (a, b) => p.poles.push({ id: nextId(p), a, b });
+  for (const x of [8, 10, 12]) for (const y of [4, 6, 8]) pole([x, y, -0.45], [x, y, 3.3]);
+  for (const y of [4, 6, 8]) pole([7.9, y, 2.1], [12.1, y, 2.1]); for (const x of [8, 12]) pole([x, 3.9, 2.2], [x, 8.1, 2.2]);
+  p.surfaces.push({ id: nextId(p), type: 'floor', x0: 8, x1: 12, y0: 4, y1: 8, z: 2.25, z2: 2.25, axis: 'x', color: '#c9935e' }); p.stock = [{ length: 8, qty: null }];
+  const m = buildModel(p), low = Math.min(...m.poles.filter(q => q.direction !== 'vertical').map(q => Math.min(q.a[2], q.b[2]))) - 0.05;
+  for (const [at, cols, rows] of [[[10, 6], 2, 2], [[9, 5], 1, 1], [[10, 5], 2, 1]]) for (const dir of [0, 1, 2, 3]) for (const slope of [5, 15]) for (const work of [2.2, 2.25, 2.3]) {
+    const o = netAt(p, 'pitch', at, work, 0, { cols, rows, dir, slope }, PILOTIS, m.poles), tag = `${cols}x${rows} ${dir} ${slope} ${work}`; assert.ok(o.z + o.h < low, tag); assert.equal(clashOf(p, o), null, tag);
+    const after = buildModel({ ...p, objects: [{ id: 900, ...o }] }); assert.deepEqual(crossed(after), [], tag); assert.ok(after.coherent, `${tag} ${after.warnings.join()}`);
+  }
+});
