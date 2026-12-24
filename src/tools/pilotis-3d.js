@@ -40,6 +40,14 @@ export function createViewer(host, { colors, nodeColor = '#1f4fa3', onClick, onH
     bin.push(geo, mat);
     return new THREE.Mesh(geo, mat);
   }
+  // Cordes d'un lit tissé.
+  function weaveLines(f, bin) {
+    const pts = [], step = 0.12, z = f.z + 0.015;
+    for (let x = f.x0 + step; x < f.x1 - 0.02; x += step) pts.push(V([x, f.y0, z]), V([x, f.y1, z]));
+    for (let y = f.y0 + step; y < f.y1 - 0.02; y += step) pts.push(V([f.x0, y, z]), V([f.x1, y, z]));
+    const geo = new THREE.BufferGeometry().setFromPoints(pts), mat = new THREE.LineBasicMaterial({ color: '#6d5316' }); bin.push(geo, mat);
+    return new THREE.LineSegments(geo, mat);
+  }
   function labelSprite(value, node = false) {
     if (!textures.has(value)) {
       const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = 128; c.height = 56;
@@ -71,16 +79,17 @@ export function createViewer(host, { colors, nodeColor = '#1f4fa3', onClick, onH
   }
   const setPlacing = on => { placing = on; renderer.domElement.style.cursor = on ? 'crosshair' : 'grab'; };
 
-  function setModel(model, { diameter, selected, showLabels, showSurfaces, showNodes }) {
+  function setModel(model, { diameter, selected, hot = selected, showLabels, showSurfaces, showNodes }) {
     owned = clear(world, owned); labels.clear();
     for (const p of model.poles) {
-      const mesh = poleMesh(p.a, p.b, diameter * (p.object ? 0.75 : 1), material(selected.has(p.key) ? colors.selected : colors[p.prefix])); mesh.userData.key = p.key; world.add(mesh);
+      const mesh = poleMesh(p.a, p.b, diameter * (p.object ? 0.75 : 1), material(hot.has(p.key) ? colors.selected : colors[p.prefix])); mesh.userData.key = p.key; world.add(mesh);
       if (showLabels || selected.has(p.key)) { const s = labelSprite(p.label), t = p.direction === 'vertical' ? 1 : p.direction === 'x' ? Math.min(0.5, 0.75 / p.length) : p.direction === 'y' ? Math.min(0.5, 1.15 / p.length) : 0.5; s.position.copy(V(p.a.map((v, i) => v + (p.b[i] - v) * t))); s.position.y += 0.16; labels.add(s); }
     }
     if (showNodes) for (const n of model.nodes) { const s = labelSprite(n.label, true); s.position.copy(V(n.point)); labels.add(s); }
     if (showSurfaces) for (const f of model.surfaces) {
-      const key = `s:${f.id}`, hot = selected.has(key), mesh = surfaceMesh(f, hot ? colors.selected : f.color, f.type === 'floor' ? 1 : f.type === 'weave' ? 0.75 : 0.62, owned); mesh.userData.key = key; world.add(mesh);
-      if (showLabels || hot) { const s = labelSprite(f.label), pts = surfaceQuads(f).flat(); s.position.copy(V([0, 1, 2].map(i => pts.reduce((n, q) => n + q[i], 0) / pts.length))); s.position.y += 0.2; labels.add(s); }
+      const key = f.key, lit = hot.has(key), mesh = surfaceMesh(f, lit ? colors.selected : f.color, f.type === 'floor' ? 1 : f.type === 'weave' ? 0.55 : f.type === 'tent' ? 0.5 : 0.62, owned); mesh.userData.key = key; world.add(mesh);
+      if (f.type === 'weave') { const cords = weaveLines(f, owned); cords.userData.key = key; world.add(cords); }
+      if ((showLabels && !f.object) || (lit && !f.object)) { const s = labelSprite(f.label), pts = surfaceQuads(f).flat(); s.position.copy(V([0, 1, 2].map(i => pts.reduce((n, q) => n + q[i], 0) / pts.length))); s.position.y += 0.2; labels.add(s); }
     }
     invalidate();
   }
@@ -103,7 +112,7 @@ export function createViewer(host, { colors, nodeColor = '#1f4fa3', onClick, onH
     ray.setFromCamera(new THREE.Vector2((event.clientX - r.left) / r.width * 2 - 1, 1 - (event.clientY - r.top) / r.height * 2), camera);
     const hit = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -plane), new THREE.Vector3());
     const inside = hit && hit.x > -3 && hit.z > -3 && hit.x < area.w + 3 && hit.z < area.l + 3;
-    return { point: inside ? [hit.x, hit.z, plane] : null, key: placing ? null : ray.intersectObjects(world.children)[0]?.object.userData.key || null, shift: event.shiftKey || event.ctrlKey || event.metaKey };
+    return { point: inside ? [hit.x, hit.z, plane] : null, keys: placing ? [] : [...new Set(ray.intersectObjects(world.children).map(h => h.object.userData.key).filter(Boolean))], shift: event.shiftKey || event.ctrlKey || event.metaKey };
   }
   // Un clic pose ou choisit ; un glissement tourne la vue.
   let down = null;

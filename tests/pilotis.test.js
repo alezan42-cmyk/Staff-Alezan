@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PILOTIS } from '../src/config/pilotis.config.js';
-import { freshProject, fromTemplate, buildModel, serializeProject, parseProject, normalizeProject, toggleSquare, setPoleEnds, removePole, splitRun, surfaceSize, directionOf, stretched } from '../src/lib/pilotis.js';
+import { freshProject, fromTemplate, buildModel, serializeProject, parseProject, normalizeProject, toggleSquare, setPoleEnds, removePole, splitRun, surfaceSize, surfaceQuads, directionOf, stretched, moveFloor, removeFloor, copyFloor, nextFloor, bedAt, toggleBed, fillBeds, addTerrace, tentAt, turnTent } from '../src/lib/pilotis.js';
 import { optimizeCuts, orderOptions } from '../src/lib/pilotis-cuts.js';
+import { pilotisPrintHtml, pilotisSheets, whereOf, surfaceName } from '../src/lib/pilotis-export.js';
 import { groundPlan, levelPlans, elevation } from '../src/lib/pilotis-plans.js';
 
 const near = (a, b) => assert.ok(Math.abs(a - b) < 0.011, `${a} ≠ ${b}`);
@@ -38,10 +39,79 @@ test('nœuds : un par poteau et un par croisement, chaque perche tenue aux deux 
   assert.equal(base.nodes.length, 9 + 6); assert.equal(base.nodes[0].label, 'N01');
 });
 
-test('nœuds : échelle et table comptées, perche en l’air signalée', () => {
-  const p = freshProject(); p.objects.push({ id: 1, type: 'ladder', x: 4, y: 4, dir: 0, h: 2.2 }); assert.equal(buildModel(p).nodes.length, 22);
-  p.objects = [{ id: 1, type: 'table', x: 4, y: 4, dir: 0, h: 2.2 }]; const m = buildModel(p), tied = new Set(m.nodes.flatMap(n => n.poles)); assert.ok(m.poles.every(x => tied.has(x.label)));
+const obj = (type, more = {}) => { const d = PILOTIS.prefabs[type]; return { id: 1, type, x: 4, y: 4, dir: 0, z: 0, h: d.h || 2.2, w: d.w, l: d.l, ...more }; };
+const tiesOf = m => { const t = new Map(); for (const n of m.nodes) for (const l of n.poles) t.set(l, (t.get(l) || 0) + 1); return t; };
+
+test('nœuds : échelle comptée, perche en l’air signalée', () => {
+  const p = freshProject(); p.objects.push(obj('ladder')); assert.equal(buildModel(p).nodes.length, 22);
   p.poles.push({ id: 2, a: [0, 0, 5], b: [2, 0, 5] }); assert.match(buildModel(p).warnings[0], /Attachée à rien/);
+});
+
+test('préfabriqués : au sol, sur un plancher et dans les quatre sens, chaque perche est attachée', () => {
+  for (const type of Object.keys(PILOTIS.prefabs)) for (const dir of [0, 1, 2, 3]) for (const up of [false, true]) {
+    const p = fromTemplate('base'), edge = ['rail', 'brace', 'bunk'].includes(type), at = edge ? (dir % 2 ? { x: 4, y: 3 } : { x: 3, y: 4 }) : { x: 4, y: up ? 4 : 12 };
+    if (type === 'brace' && up) copyFloor(p, 2.2, 4.4);
+    p.objects.push(obj(type, { ...at, dir, z: up ? 2.2 : 0 }));
+    const m = buildModel(p), ties = tiesOf(m), own = m.poles.filter(x => x.objectId === 1);
+    assert.ok(own.length >= 2);
+    for (const x of own) { const need = x.prefix === 'V' || type === 'ladder' ? 1 : 2; if (type === 'bunk' && !up) continue; assert.ok((ties.get(x.label) || 0) >= need, `${type} sens ${dir} ${up ? 'en haut' : 'au sol'} ${x.label} ${x.key}`); }
+    for (const x of own) assert.ok(x.length <= 5 && Math.min(x.a[2], x.b[2]) >= -0.46);
+  }
+});
+
+test('garde-corps et lit superposé s’accrochent aux poteaux et les allongent', () => {
+  const p = fromTemplate('base'); p.objects.push(obj('rail', { x: 3, y: 2, z: 2.2 }));
+  let m = buildModel(p); assert.equal(m.poles.filter(x => x.object).length, 2); near(m.poles.find(x => x.key === 'g:V:1,1').b[2], 3.3); near(m.poles.find(x => x.key === 'g:V:3,3').b[2], 2.5);
+  p.objects = [obj('bunk', { x: 3, y: 4, z: 2.2 })]; m = buildModel(p);
+  assert.equal(m.poles.filter(x => x.object === 'bunk' && x.prefix === 'V').length, 2); assert.equal(m.beds, 1);
+});
+
+test('tente : les poteaux sous le faîte montent, la structure de tendeurs suit son sens', () => {
+  const p = fromTemplate('base'); p.stock = [{ length: 7, qty: null }]; p.settings.tension = true;
+  p.surfaces.push({ id: 1, ...tentAt(PILOTIS.tents[1], 4, 4, 2.2) });
+  let m = buildModel(p); assert.deepEqual(m.warnings, []);
+  assert.deepEqual(m.poles.filter(x => x.prefix === 'V' && x.b[2] > 3).map(x => x.a[1]), [4, 4, 4]);
+  assert.equal(m.poles.filter(x => x.key.startsWith('g:T') && x.length > 3).length, 6); assert.equal(m.surfaces[0].label, 'TE01'); assert.equal(m.surfaces[0].area, 16);
+  const xs = surfaceQuads(p.surfaces[0]).flat().map(q => q[0]); assert.equal(Math.max(...xs), 8);
+  turnTent(p.surfaces[0]); m = buildModel(p);
+  assert.deepEqual(m.poles.filter(x => x.prefix === 'V' && x.b[2] > 3).map(x => x.a[0]), [4, 4, 4]);
+  assert.equal(m.poles.filter(x => x.key.startsWith('g:H') && x.length > 3).length, 6);
+  const ties = tiesOf(m); for (const x of m.poles) if (x.prefix !== 'V') assert.ok(ties.get(x.label) >= 2, x.key);
+  const start = structuredClone(p.surfaces[0]); for (let n = 0; n < 4; n++) turnTent(p.surfaces[0]); assert.deepEqual(p.surfaces[0], start);
+  p.settings.tension = false; assert.match(buildModel(p).warnings.join(), /tendeurs/);
+  copyFloor(p, 2.2, 4); assert.match(buildModel(p).warnings.join(), /traverse/); removeFloor(p, 4);
+  p.surfaces[0].x0 += 0.5; p.surfaces[0].x1 += 0.5; assert.match(buildModel(p).warnings.join(), /aucun poteau/);
+});
+
+test('lits : 8 places de 1 × 2 m sur un 4 × 4 m, sans doublon', () => {
+  const p = fromTemplate('base'); fillBeds(p, 2.2); fillBeds(p, 2.2);
+  assert.equal(buildModel(p).beds, 8); assert.ok(p.surfaces.every(f => surfaceSize(f).area === 2));
+  toggleBed(p, bedAt(p, 2.5, 2.5, 2.2)); assert.equal(buildModel(p).beds, 7);
+});
+
+test('étages : copier, déplacer, supprimer ; tout suit', () => {
+  const p = fromTemplate('base'); fillBeds(p, 2.2); p.objects.push(obj('ladder', { y: 6 })); p.objects.push(obj('ladder', { id: 50, z: 2.2 }));
+  assert.equal(nextFloor(p), 4.4); copyFloor(p, 2.2, 4.4); assert.deepEqual(p.floors, [2.2, 4.4]); assert.equal(p.squares.length, 8);
+  removePole(p, 'g:H:2.20:1:s1');
+  assert.equal(moveFloor(p, 2.2, 4.4), false); assert.ok(moveFloor(p, 2.2, 2)); assert.equal(p.settings.height, 2);
+  assert.ok(p.surfaces.every(f => f.z === 2)); assert.equal(p.objects[0].h, 2); assert.equal(p.objects[1].z, 2); near(p.objects[1].h, 2.4); assert.ok(p.overrides['g:H:2.00:1:s1']);
+  assert.ok(moveFloor(p, 4.4, 4)); near(p.objects[1].h, 2);
+  removeFloor(p, 4); assert.deepEqual(p.floors, [2]); assert.equal(p.squares.length, 4); assert.equal(p.objects.length, 1); assert.equal(removeFloor(p, 2), false);
+});
+
+test('deux étages avec des perches de 5 m : poteaux joints par des attelles', () => {
+  const p = fromTemplate('base'); copyFloor(p, 2.2, 4.4);
+  const m = buildModel(p), joints = m.nodes.filter(n => n.joint);
+  assert.ok(m.poles.every(x => x.length <= 5)); assert.equal(joints.length, 9); assert.ok(joints.every(n => n.poles.length === 4 && n.lashings === 2));
+  assert.equal(m.poles.filter(x => x.splint).length, 18); assert.match(m.warnings.join(), /chef/);
+  p.stock = [{ length: 6, qty: null }]; assert.equal(buildModel(p).nodes.filter(n => n.joint).length, 0);
+  assert.equal(levelPlans(m, p).filter(l => l.title.startsWith('Étage')).length, 2); assert.ok(!/NaN|undefined/.test(levelPlans(m, p).map(l => l.svg).join('') + elevation(m, p, 'front')));
+});
+
+test('terrasse : plancher et garde-corps, ouverte vers le pilotis et la terrasse voisine', () => {
+  const p = fromTemplate('base'); p.rows = 6; addTerrace(p, 1, 3, 2.2); assert.equal(p.objects.length, 3); addTerrace(p, 2, 3, 2.2);
+  assert.equal(p.objects.length, 4); assert.equal(p.surfaces.length, 2); assert.equal(p.squares.length, 6); assert.deepEqual(buildModel(p).warnings, []);
+  assert.equal(addTerrace(p, 99, 0, 2.2), false);
 });
 
 test('modèle staff : 29 poteaux comme sur le plan 2016', () => assert.equal(buildModel(fromTemplate('staff')).totals.V, 29));
@@ -99,11 +169,16 @@ test('noms selon la direction', () => {
 test('projet : enregistrer puis rouvrir donne exactement le même pilotis', () => {
   const p = fromTemplate('staff');
   p.name = 'Camp'; p.poles.push({ id: 7, a: [0, 0, 0], b: [2, 0, 2.2] });
-  p.objects.push({ id: 1, type: 'ladder', x: 6, y: 10, dir: 0, h: 2.2 }, { id: 3, type: 'table', x: 5, y: 5, dir: 1, h: 2.2 });
-  p.surfaces.push({ id: 4, type: 'roof', x0: 2, y0: 2, x1: 6, y1: 8, z: 3.2, z2: 4.6, axis: 'y', color: '#2f5d3a' });
+  p.objects.push(obj('ladder', { x: 6, y: 10 }), obj('table', { id: 3, x: 5, y: 5, dir: 1 }), obj('landing', { id: 8, h: 1.1 }));
+  p.surfaces.push({ id: 4, type: 'roof', x0: 2, y0: 2, x1: 6, y1: 8, z: 3.2, z2: 4.6, axis: 'y', color: '#2f5d3a' }, { id: 5, ...tentAt(PILOTIS.tents[1], 4, 4, 2.2) }); copyFloor(p, 2.2, 4.4);
   removePole(p, 'o:1:3'); removePole(p, 'g:V:2,2');
   assert.deepEqual(parseProject(serializeProject(p)), p);
   assert.deepEqual(buildModel(parseProject(serializeProject(p))), buildModel(p));
+});
+
+test('ancien projet : une table garde sa vraie hauteur, l’échelle celle du plancher', () => {
+  const p = normalizeProject({ objects: [{ id: 1, type: 'table', x: 1, y: 1, dir: 0, h: 2.2 }, { id: 2, type: 'ladder', x: 1, y: 1, dir: 0, h: 2.2 }] });
+  assert.equal(p.objects[0].h, 0.8); assert.equal(p.objects[1].h, 2.2); assert.deepEqual(p.floors, [2.2]);
 });
 
 test('fichier abîmé ou piégé : refusé ou nettoyé', () => {
@@ -169,4 +244,14 @@ test('plans 2D : chaque perche apparaît et le nom du projet est échappé', () 
   assert.ok(m.poles.filter(x => x.prefix !== 'V').every(x => levels[0].svg.includes(x.label)));
   assert.ok(elevation(m, p, 'front').includes('2,20 m')); assert.ok(!/NaN|undefined/.test(ground + levels[0].svg + elevation(m, p, 'side')));
   const empty = buildModel(freshProject()); assert.ok(!/NaN|Infinity/.test(groundPlan(empty, freshProject()) + elevation(empty, freshProject(), 'side')));
+});
+
+test('exports : dossier et classeur complets avec tentes, lits, étages et préfabriqués', () => {
+  const p = fromTemplate('base'); p.name = '<b>Camp</b>'; fillBeds(p, 2.2); copyFloor(p, 2.2, 4.4); addTerrace(p, 1, 3, 2.2); p.surfaces.push({ id: 90, ...tentAt(PILOTIS.tents[1], 4, 4, 4.4) });
+  Object.keys(PILOTIS.prefabs).forEach((type, n) => p.objects.push(obj(type, { id: 100 + n, x: 2 + n })));
+  const model = buildModel(p), cuts = optimizeCuts(model.poles, p.stock), html = pilotisPrintHtml({ project: p, model, cuts }), sheets = pilotisSheets({ project: p, model, cuts });
+  assert.ok(!/undefined|NaN|<b>Camp/.test(html)); assert.ok(!/undefined|NaN/.test(JSON.stringify(sheets)));
+  for (const n of model.nodes) assert.ok(html.includes(n.label) && whereOf(n));
+  for (const f of model.surfaces) assert.ok(html.includes(f.label) && surfaceName(f));
+  assert.deepEqual(sheets.map(s => s.title), ['Perches', 'Récapitulatif', 'Découpe', 'Nœuds', 'Tentes, bâches, lits']);
 });

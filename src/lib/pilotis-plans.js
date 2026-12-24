@@ -23,13 +23,19 @@ function dimensions(values, at, vertical, outward = 1) {
   return row(v, 0) + (v.length > 2 ? row([v[0], v[v.length - 1]], 0.35) : '');
 }
 
-function bounds(poles, surfaces, ax, ay, margin) {
+// Emprise au sol d'une surface, avancée du double toit comprise.
+const reachOf = f => { const x = f.fly && f.axis === 'x' ? f.fly : 0, y = f.fly && f.axis === 'y' ? f.fly : 0; return { ...f, x0: f.x0 + Math.min(0, x), x1: f.x1 + Math.max(0, x), y0: f.y0 + Math.min(0, y), y1: f.y1 + Math.max(0, y) }; };
+
+function bounds(poles, list, ax, ay, margin) {
+  const surfaces = list.map(reachOf);
   const xs = [...poles.flatMap(p => [p.a[ax], p.b[ax]]), ...surfaces.flatMap(f => (ax === 0 ? [f.x0, f.x1] : [f.y0, f.y1]))], ys = [...poles.flatMap(p => [p.a[ay], p.b[ay]]), ...surfaces.flatMap(f => (ay === 1 ? [f.y0, f.y1] : [f.z, f.z2]))];
   if (!xs.length) { xs.push(0, 4); ys.push(0, 4); }
   return { x0: Math.min(...xs) - margin, x1: Math.max(...xs) + margin, y0: Math.min(...ys) - margin, y1: Math.max(...ys) + margin };
 }
 
 const isPost = p => p.direction === 'vertical' && !p.object && p.a[2] <= 0.05;
+// Morceau de poteau au-dessus d'un joint, ou attelle : visible sur les vues de face et de côté.
+const isUpper = p => p.direction === 'vertical' && p.key.startsWith('g:') && !isPost(p);
 const front = box => text((box.x0 + box.x1) / 2, box.y1 - 0.15, 'AVANT', { size: 12, color: SOFT });
 
 // Implantation : où creuser, quelle perche dans quel trou, et les diagonales pour vérifier l'équerre.
@@ -79,10 +85,25 @@ function ladderLabels(poles) {
   return [...ladders.values()].map(list => { const xs = list.flatMap(p => [p.a[0], p.b[0]]), ys = list.flatMap(p => [p.a[1], p.b[1]]); return text(Math.max(...xs) + 0.12, (Math.min(...ys) + Math.max(...ys)) / 2, compactLabels(list.map(p => p.label)), { size: 11, anchor: 'start' }); }).join('');
 }
 
+// Tissage : cordes croisées dans le cadre du lit.
+function weaving(x, y, w, h, color) {
+  let out = `<rect x="${n1(x)}" y="${n1(y)}" width="${n1(w)}" height="${n1(h)}" fill="${color}" fill-opacity=".3" stroke="#b08f35" stroke-width="1.2"/>`;
+  for (let a = 0.2; a < w - 0.05; a += 0.2) out += line(x + a, y, x + a, y + h, '#b08f35', 0.7);
+  for (let a = 0.2; a < h - 0.05; a += 0.2) out += line(x, y + a, x + w, y + a, '#b08f35', 0.7);
+  return out;
+}
+function tentTop(f, x, y, w, h) {
+  const along = f.axis === 'x', back = Math.min(0, f.fly), ahead = Math.max(0, f.fly), rx = along ? x + back : x, ry = along ? y : y + back, rw = along ? w + ahead - back : w, rh = along ? h : h + ahead - back;
+  return `<rect x="${n1(rx)}" y="${n1(ry)}" width="${n1(rw)}" height="${n1(rh)}" fill="${f.color}" fill-opacity=".16" stroke="${f.color}" stroke-width="1.2" stroke-dasharray="7 4"/><rect x="${n1(x)}" y="${n1(y)}" width="${n1(w)}" height="${n1(h)}" fill="none" stroke="${f.color}" stroke-width="2.2"/>`
+    + (along ? line(rx, y + h / 2, rx + rw, y + h / 2, f.color, 1.6) : line(x + w / 2, ry, x + w / 2, ry + rh, f.color, 1.6)) + text(x + w / 2, y + h / 2 + 0.3, `${f.label} · ${metres(f.width, 0)} × ${metres(f.length, 0)}`, { size: 14, color: f.color });
+}
+
 function flatSurfaces(surfaces) {
   return surfaces.map(f => {
     const x = Math.min(f.x0, f.x1), y = Math.min(f.y0, f.y1), w = Math.abs(f.x1 - f.x0), h = Math.abs(f.y1 - f.y0);
     const shape = f.type === 'wall' ? line(f.x0, f.y0, f.x1, f.y1, f.color, 5, 'stroke-dasharray="9 5"') : `<rect x="${n1(x)}" y="${n1(y)}" width="${n1(w)}" height="${n1(h)}" fill="${f.color}" fill-opacity=".28" stroke="${f.color}" stroke-width="1.5"/>`;
+    if (f.type === 'weave') return weaving(x, y, w, h, f.color) + text(x + w / 2, y + h / 2 + 0.3, f.label, { size: 13, color: '#7a5f1d' });
+    if (f.type === 'tent') return tentTop(f, x, y, w, h);
     const ridge = f.type !== 'roof' ? '' : f.axis === 'x' ? line(x, y + h / 2, x + w, y + h / 2, f.color, 1.5, 'stroke-dasharray="6 4"') : line(x + w / 2, y, x + w / 2, y + h, f.color, 1.5, 'stroke-dasharray="6 4"');
     return shape + ridge + text(x + w / 2 + 0.25, y + h / 2 + 0.3, f.label, { size: 14, color: f.color });
   }).join('');
@@ -100,31 +121,31 @@ function nodePlan(model, project, z, poles, posts, cfg) {
 export function levelPlans(model, project, cfg = PILOTIS) {
   const d = project.settings.diameter, posts = model.poles.filter(isPost), floors = [...new Set(project.squares.map(q => q.z))].sort((a, b) => a - b);
   const groups = new Map();
-  for (const p of model.poles) { if (isPost(p)) continue; const k = levelOf(p, floors); groups.set(k, [...(groups.get(k) || []), p]); }
-  const flats = model.surfaces.filter(f => f.type === 'floor' || f.type === 'weave'), tarps = model.surfaces.filter(f => !flats.includes(f));
+  for (const p of model.poles) { if (isPost(p) || isUpper(p)) continue; const k = levelOf(p, floors); groups.set(k, [...(groups.get(k) || []), p]); }
+  const flats = model.surfaces.filter(f => !f.object && (f.type === 'floor' || f.type === 'weave')), covers = model.surfaces.filter(f => f.object), tarps = model.surfaces.filter(f => !flats.includes(f) && !f.object);
   const draw = (title, poles, surfaces) => {
     const sorted = [...poles].sort((p, q) => Math.max(p.a[2], p.b[2]) - Math.max(q.a[2], q.b[2])), all = [...posts, ...poles], box = bounds(all, surfaces, 0, 1, 1.15);
     const xs = posts.map(p => p.a[0]), ys = posts.map(p => p.a[1]);
-    const inner = { x: Math.min(...all.flatMap(p => [p.a[0], p.b[0]]), ...surfaces.flatMap(f => [f.x0, f.x1])), y: Math.min(...all.flatMap(p => [p.a[1], p.b[1]]), ...surfaces.flatMap(f => [f.y0, f.y1])) };
+    const inner = { x: Math.min(...all.flatMap(p => [p.a[0], p.b[0]]), ...surfaces.map(reachOf).flatMap(f => [f.x0, f.x1])), y: Math.min(...all.flatMap(p => [p.a[1], p.b[1]]), ...surfaces.map(reachOf).flatMap(f => [f.y0, f.y1])) };
     const dims = posts.length ? dimensions(xs, inner.y - 0.4, false, -1) + dimensions(ys, inner.x - 0.4, true, -1) : '';
     return { title, svg: svg(box, dims + sorted.map(p => topPole(p, d, cfg)).join('') + flatSurfaces(surfaces) + posts.map(p => topPole(p, d, cfg, true)).join('') + poles.filter(p => p.object !== 'ladder').map(topLabel).join('') + ladderLabels(poles) + front(box), title) };
   };
   const out = [];
   for (const z of floors) {
-    out.push(draw(`Plancher à ${metres(z)}`, groups.get(z) || [], flats.filter(f => Math.abs(f.z - z) < 0.3)));
+    out.push(draw(floors.length > 1 ? `Étage ${floors.indexOf(z) + 1} : plancher à ${metres(z)}` : `Plancher à ${metres(z)}`, groups.get(z) || [], flats.filter(f => Math.abs(f.z - z) < 0.3)));
     out.push(nodePlan(model, project, z, groups.get(z) || [], posts, cfg));
   }
   if (groups.get('other')) out.push(draw('Perches à d’autres hauteurs', groups.get('other'), []));
-  if (groups.get('objects')) out.push(draw('Échelles et tables', groups.get('objects'), []));
+  if (groups.get('objects')) out.push(draw('Préfabriqués (échelles, tables, paliers…)', groups.get('objects'), covers));
   const lost = flats.filter(f => !floors.some(z => Math.abs(f.z - z) < 0.3));
-  if (tarps.length || lost.length) out.push(draw('Bâches (vue de dessus)', [], [...lost, ...tarps]));
+  if (tarps.length || lost.length) out.push(draw('Tentes et bâches (vue de dessus)', [], [...lost, ...tarps]));
   return out;
 }
 
 // Regroupe « V01, V02, V03, V07 » en « V01–V03, V07 ».
 export function compactLabels(labels) {
   const runs = [];
-  for (const label of [...labels].sort()) { const run = runs[runs.length - 1], n = Number(label.slice(1)); if (run && run.prefix === label[0] && run.last === n - 1) { run.last = n; run.to = label; } else runs.push({ prefix: label[0], from: label, to: label, last: n }); }
+  for (const label of [...labels].sort()) { const run = runs[runs.length - 1], prefix = label.replace(/\d+$/, ''), n = Number(label.slice(prefix.length)); if (run && run.prefix === prefix && run.last === n - 1) { run.last = n; run.to = label; } else runs.push({ prefix, from: label, to: label, last: n }); }
   return runs.map(r => (r.from === r.to ? r.from : `${r.from}–${r.to}`)).join(', ');
 }
 
@@ -135,7 +156,10 @@ export function elevation(model, project, side, cfg = PILOTIS) {
   const shapes = model.surfaces.map(f => {
     const [h0, h1] = side === 'front' ? [f.x0, f.x1] : [-f.y0, -f.y1], along = side === 'front' ? 'x' : 'y', flat = f.type === 'floor' || f.type === 'weave';
     let pts;
-    if (flat) pts = [[h0, -f.z], [h1, -f.z]];
+    if (f.type === 'tent') {
+      const s = side === 'front' ? 1 : -1, e = -(f.z + Math.min(f.wall, f.z2 - f.z));
+      pts = f.axis === along ? [[h0, -f.z], [h1, -f.z], [h1, e], [h1 + s * Math.max(0, f.fly), e], [h1 + s * Math.max(0, f.fly), -f.z2], [h0 + s * Math.min(0, f.fly), -f.z2], [h0 + s * Math.min(0, f.fly), e], [h0, e]] : [[h0, -f.z], [h0, e], [(h0 + h1) / 2, -f.z2], [h1, e], [h1, -f.z]];
+    } else if (flat) pts = [[h0, -f.z], [h1, -f.z]];
     else if (f.type === 'wall' || f.axis === along) pts = [[h0, -f.z], [h1, -f.z], [h1, -f.z2], [h0, -f.z2]];
     else if (f.type === 'roof') pts = [[h0, -f.z], [(h0 + h1) / 2, -f.z2], [h1, -f.z]];
     else pts = [[h0, -f.z], [h1, -f.z2]];

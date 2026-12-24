@@ -1,0 +1,80 @@
+// Préfabriqués du simulateur de pilotis : chaque objet (échelle, table, palier, garde-corps…) devient des perches et des planchers.
+// Dimensions de départ : `prefabs` dans src/config/pilotis.config.js. Un objet : { type, x, y, dir, z, h, w, l }
+// x, y = centre ; dir = quart de tour ; z = sol ou plancher où il est posé ; h = hauteur au-dessus de z ; w = largeur ; l = profondeur.
+import { PILOTIS } from '../config/pilotis.config.js';
+
+const DIRS = [[0, 1], [1, 0], [0, -1], [-1, 0]]; // avant, droite, arrière, gauche
+const same = (a, b) => Math.abs(a - b) < 0.06;
+
+// Repère de l'objet : `side` le long de sa largeur, `front` vers son avant, `z` au-dessus de sa base.
+function placer(o) { const [fx, fy] = DIRS[o.dir]; return (side, front, z) => [o.x - fy * side + fx * front, o.y + fx * side + fy * front, o.z + z]; }
+
+// Poteaux du pilotis utilisés par l'objet : [x, y, hauteur à atteindre]. Le pilotis les allonge si besoin.
+export function postNeeds(o) {
+  if (o.type !== 'rail' && o.type !== 'bunk') return [];
+  const at = placer(o);
+  return [-o.w / 2, o.w / 2].map(side => { const p = at(side, 0, o.h + 0.1); return p; });
+}
+
+// Perches d'un objet. `posts` = poteaux du pilotis [{ x, y }] : un objet accroché à deux poteaux n'en ajoute pas.
+export function prefabPoles(o, { diameter: r, burial, overhang, module }, posts, cfg = PILOTIS) {
+  const at = placer(o), out = [], add = (a, b) => out.push([a, b]), W = o.w / 2, L = o.l / 2;
+  // Au sol, les pieds sont enterrés ; sur un plancher, ils descendent le long des perches pour y être brêlés.
+  const foot = o.z > 0.01 ? -3 * r : -burial, light = o.z > 0.01 ? -3 * r : -cfg.lightBurial;
+  const hasPost = side => { const [x, y] = at(side, 0, 0); return posts.some(p => same(p.x, x) && same(p.y, y)); };
+  // Quatre pieds et des cadres (deux traverses, deux longueurs) aux hauteurs données.
+  const frame = (w, l, tops, depth, legTop) => {
+    const s = w / 2 - 0.1, f = l / 2 - 0.1;
+    for (const side of [-s, s]) for (const front of [-f, f]) add(at(side, front, depth), at(side, front, legTop));
+    for (const h of tops) {
+      for (const side of [-s + r, s - r]) add(at(side, -l / 2, h - 1.5 * r), at(side, l / 2, h - 1.5 * r));
+      for (const front of [-f + r, f - r]) add(at(-w / 2, front, h - 0.5 * r), at(w / 2, front, h - 0.5 * r));
+    }
+  };
+  if (o.type === 'ladder') {
+    const c = cfg.ladder, front = z => c.lean * (o.h - z), half = o.w / 2, top = o.h + c.above, rung = half + 0.1;
+    for (const side of [-half, half]) add(at(side, front(0), 0), at(side, front(top), top));
+    for (let z = c.step; z <= o.h + 1e-6; z += c.step) add(at(-rung, front(z) + r, z), at(rung, front(z) + r, z));
+  } else if (o.type === 'table') {
+    frame(o.w, o.l, [o.h], light, o.h);
+    const c = cfg.bench;
+    for (const front of [-L - c.gap, L + c.gap]) {
+      for (const side of [-W + 0.3, W - 0.3]) add(at(side, front, light), at(side, front, c.height - r));
+      add(at(-W, front, c.height - r / 2), at(W, front, c.height - r / 2));
+    }
+  } else if (o.type === 'bench') {
+    for (const side of [-W + 0.3, W - 0.3]) add(at(side, 0, light), at(side, 0, o.h - r));
+    add(at(-W, 0, o.h - r / 2), at(W, 0, o.h - r / 2));
+  } else if (o.type === 'fire') frame(o.w, o.l, [o.h], 0, o.h);
+  else if (o.type === 'landing') frame(o.w, o.l, [o.h], foot, o.h);
+  else if (o.type === 'shelf' || o.type === 'dish') frame(o.w, o.l, shelvesOf(o, cfg), light, o.h + (o.type === 'shelf' ? 0.1 : 0));
+  else if (o.type === 'gate') {
+    for (const side of [-W, W]) add(at(side, 0, foot), at(side, 0, o.h));
+    for (const h of [o.h - 0.2, o.h - 0.7]) add(at(-W - 0.3, r, h), at(W + 0.3, r, h));
+  } else if (o.type === 'rail') {
+    // Deux garde-corps voisins passent chacun d'un côté du poteau commun.
+    const along = DIRS[o.dir][0] === 0 ? o.x : o.y, side = Math.round((along - W) / module) % 2 ? -r : r;
+    for (const s of [-W, W]) if (!hasPost(s)) add(at(s, 0, foot), at(s, 0, o.h + 0.1));
+    for (const h of [o.h / 2, o.h]) add(at(-W - overhang, side, h), at(W + overhang, side, h));
+  } else if (o.type === 'brace') {
+    const low = 0.2, high = o.h - 0.45, len = Math.hypot(o.w, high - low), ex = o.w / len * 0.15, ez = (high - low) / len * 0.15;
+    for (const k of [1, -1]) add(at(-k * (W + ex), k * r, low - ez), at(k * (W + ex), k * r, high + ez));
+  } else if (o.type === 'bunk') {
+    for (const side of [-W, W]) { if (!hasPost(side)) add(at(side, 0, foot), at(side, 0, o.h + 0.1)); add(at(side, o.l, foot), at(side, o.l, o.h + 0.1)); }
+    for (const side of [-W + r, W - r]) add(at(side, -0.15, o.h - 1.5 * r), at(side, o.l + 0.15, o.h - 1.5 * r));
+    for (const front of [r, o.l - r]) add(at(-W - overhang, front, o.h - 0.5 * r), at(W + overhang, front, o.h - 0.5 * r));
+  }
+  return out;
+}
+
+const shelvesOf = (o, cfg) => { const n = cfg.prefabs[o.type].shelves; return Array.from({ length: n }, (_, i) => o.h * (n === 1 ? 1 : 0.25 + 0.75 * i / (n - 1))); };
+
+// Planchers et tissages compris dans un objet.
+export function prefabSurfaces(o, cfg = PILOTIS) {
+  const at = placer(o), rect = (type, s0, s1, f0, f1, h) => { const a = at(s0, f0, h), b = at(s1, f1, h); return { type, x0: Math.min(a[0], b[0]), x1: Math.max(a[0], b[0]), y0: Math.min(a[1], b[1]), y1: Math.max(a[1], b[1]), z: a[2], z2: a[2], axis: 'x', color: cfg.colors[type] }; };
+  const W = o.w / 2, L = o.l / 2;
+  if (['table', 'landing', 'fire'].includes(o.type)) return [rect('floor', -W, W, -L, L, o.h)];
+  if (o.type === 'shelf' || o.type === 'dish') return shelvesOf(o, cfg).map(h => rect('floor', -W, W, -L, L, h));
+  if (o.type === 'bunk') return [rect('weave', -W, W, 0, o.l, o.h)];
+  return [];
+}
