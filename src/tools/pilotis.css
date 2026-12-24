@@ -113,6 +113,7 @@
 
 /* Plein écran : la vue 3D remplit la fenêtre, outils et options de chaque côté. */
 .pil-only-full{display:none}
+.pil-views button:disabled{opacity:.45;cursor:default}
 body.pil-locked{overflow:hidden}
 .pil.pil-full{position:fixed;inset:0;z-index:1500;margin:0;max-width:none;padding:10px;border:0;border-radius:0;background:#fff;overflow:hidden}
 .pil-full>:not(.pil-build,.notice){display:none}

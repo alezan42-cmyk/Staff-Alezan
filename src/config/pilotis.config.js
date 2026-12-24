@@ -18,6 +18,8 @@ export const PILOTIS = {
     infill: true,       // transversales intermédiaires (lits, plancher)
     tension: true,      // structure pour les tendeurs, le long des tentes posées sur un plancher
     tensionReach: 1,    // … à X m des côtés de la tente
+    tentPost: 1,        // sous une tente, les poteaux dépassent du plancher de X m pour y attacher ceux de la tente
+    tentPosts: 'ridge', // 'ridge' = les poteaux sous le faîte ; 'all' = tous les poteaux sous la tente
     diameter: 0.1       // diamètre moyen d'une perche
   },
   maxHeight: 2.2,       // hauteur de plancher autorisée : avertissement au-delà
@@ -108,7 +110,6 @@ export const PILOTIS = {
   vehicleColors: ['#3f6f9f', '#a8322c', '#e8e8e4', '#5b6063', '#1f2325', '#3e6b45'],
   campMargin: 16,       // on peut poser tentes et véhicules jusqu'à X m autour de la grille
   guySpacing: 1,        // un tendeur tous les X m sur les côtés
-  tentPost: 0.9,        // les poteaux sous le faîte dépassent du plancher de X m pour tenir ceux de la tente (carnet : 70 cm à 1 m)
   // Préfabriqués : w = largeur, l = profondeur, h = hauteur. Tout se modifie ensuite sur l'objet posé.
   prefabs: {
     ladder: { name: 'Échelle', w: 0.5, l: 0.6 },
