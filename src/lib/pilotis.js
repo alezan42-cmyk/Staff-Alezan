@@ -4,6 +4,7 @@
 import { PILOTIS } from '../config/pilotis.config.js';
 import { checkStructure } from './pilotis-check.js';
 import { bigTentGuys, bigTentQuads, campVehicles, campWarnings, isBig } from './pilotis-camp.js';
+import { groundOf, normalizeTerrain } from './pilotis-terrain.js';
 import { postNeeds, prefabPoles, prefabSurfaces } from './pilotis-prefabs.js';
 
 const round = (n, d = 3) => { const f = 10 ** d, r = Math.round(n * f) / f; return r === 0 ? 0 : r; };
@@ -15,7 +16,7 @@ export const SURFACE_NAMES = { tent: 'Tente', roof: 'Bâche à deux pans', slope
 const SURFACES = Object.keys(SURFACE_NAMES), OBJECTS = Object.keys(OBJECT_NAMES);
 
 export function freshProject(cfg = PILOTIS) {
-  return { name: '', season: '', cols: cfg.grid.cols, rows: cfg.grid.rows, settings: { ...cfg.defaults }, floors: [cfg.defaults.height], squares: [], poles: [], objects: [], surfaces: [], vehicles: [], overrides: {}, stock: cfg.defaultStock.map(s => ({ ...s })), kerf: cfg.kerf, notes: '' };
+  return { name: '', season: '', cols: cfg.grid.cols, rows: cfg.grid.rows, settings: { ...cfg.defaults }, floors: [cfg.defaults.height], squares: [], poles: [], objects: [], surfaces: [], vehicles: [], terrain: null, overrides: {}, stock: cfg.defaultStock.map(s => ({ ...s })), kerf: cfg.kerf, notes: '' };
 }
 
 export function fromTemplate(id, cfg = PILOTIS) {
@@ -25,7 +26,10 @@ export function fromTemplate(id, cfg = PILOTIS) {
 }
 
 // ── Fichier de projet ───────────────────────────────────────────────────────
-export const serializeProject = (project, cfg = PILOTIS, now = new Date()) => JSON.stringify({ format: cfg.fileFormat, version: 1, savedAt: now.toISOString(), project }, null, 2);
+// La photo du terrain voyage dans le fichier, pour le rouvrir sur un autre appareil.
+export const serializeProject = (project, cfg = PILOTIS, now = new Date(), image = '') => JSON.stringify({ format: cfg.fileFormat, version: 1, savedAt: now.toISOString(), project, ...(image ? { image } : {}) }, null, 2);
+export const isImageData = v => typeof v === 'string' && v.length < 4e6 && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(v);
+export function parseImage(text) { try { const { image } = JSON.parse(text); return isImageData(image) ? image : ''; } catch { return ''; } }
 
 export function parseProject(text, cfg = PILOTIS) {
   let raw;
@@ -49,9 +53,9 @@ export function normalizeProject(raw, cfg = PILOTIS) {
     overhang: !old ? num(s.overhang, 0, 1, d.overhang) : d.overhang, spacing: num(s.spacing, 0.2, 6, d.spacing), infill: typeof s.infill === 'boolean' ? s.infill : d.infill,
     tension: !old && typeof s.tension === 'boolean' ? s.tension : d.tension, span: ['pair', 'square', 'long'].includes(s.span) && !(old && s.span === 'square') ? s.span : d.span, splice: s.splice === true, tensionReach: num(s.tensionReach, 0.2, 3, d.tensionReach), diameter: num(s.diameter, 0.03, 0.4, d.diameter)
   };
-  const cols = Math.round(num(src.cols, 1, 30, base.cols)), rows = Math.round(num(src.rows, 1, 30, base.rows));
+  const cols = Math.round(num(src.cols, 1, cfg.maxGrid, base.cols)), rows = Math.round(num(src.rows, 1, cfg.maxGrid, base.rows));
   const seen = new Set();
-  const squares = list(src.squares).map(q => ({ i: Math.round(num(q.i, 0, 29, 0)), j: Math.round(num(q.j, 0, 29, 0)), z: round(num(q.z, 0.3, cfg.topFloor, settings.height), 2), ...(q.dir === 'x' ? { dir: 'x' } : {}) }))
+  const squares = list(src.squares).map(q => ({ i: Math.round(num(q.i, 0, cfg.maxGrid - 1, 0)), j: Math.round(num(q.j, 0, cfg.maxGrid - 1, 0)), z: round(num(q.z, 0.3, cfg.topFloor, settings.height), 2), ...(q.dir === 'x' ? { dir: 'x' } : {}) }))
     .filter(q => { const k = squareKey(q); if (seen.has(k) || q.i >= cols || q.j >= rows) return false; seen.add(k); return true; });
   // Les retouches suivent le numéro des éléments : on garde donc le numéro d'origine quand il est valable.
   const used = new Set();
@@ -65,7 +69,7 @@ export function normalizeProject(raw, cfg = PILOTIS) {
     z: num(f.z, 0, 12, settings.height), z2: num(f.z2, 0, 15, num(f.z, 0, 12, settings.height)), axis: f.axis === 'y' ? 'y' : 'x',
     color: /^#[0-9a-f]{6}$/i.test(f.color || '') ? f.color : cfg.colors[f.type],
     ...(f.type === 'tent' ? { name: text(f.name, 60), wall: num(f.wall, 0, 4, 0.9), fly: num(f.fly, -6, 6, 0) } : {}),
-    ...(f.type === 'tent' && f.posts > 0 ? { model: cfg.bigTents.some(t => t.id === f.model) ? f.model : '', hip: num(f.hip, 0, 20, 0), open: f.open === true, masts: Math.round(num(f.masts, 1, 12, 2)), posts: 2 * Math.round(num(f.posts, 4, 80, 8) / 2) } : {})
+    ...(f.type === 'tent' && f.posts > 0 ? { model: cfg.bigTents.some(t => t.id === f.model) ? f.model : '', hip: num(f.hip, 0, 20, 0), open: f.open === true, ...(f.arch === true ? { arch: true, shut: f.shut === true } : {}), masts: Math.round(num(f.masts, f.arch === true ? 0 : 1, 12, 2)), posts: 2 * Math.round(num(f.posts, 4, 80, 8) / 2) } : {})
   }));
   const vehicles = list(src.vehicles, 60).filter(v => cfg.vehicles.some(m => m.id === v.type)).map(v => { const m = cfg.vehicles.find(x => x.id === v.type); return { id: keepId(v.id), type: v.type, x: num(v.x, -100, 100, 0), y: num(v.y, -100, 100, 0), dir: ((Math.round(Number(v.dir)) || 0) % 4 + 4) % 4, w: num(v.w, 0.5, 4, m.w), l: num(v.l, 0.5, 15, m.l), h: num(v.h, 0.3, 4.5, m.h), color: /^#[0-9a-f]{6}$/i.test(v.color || '') ? v.color : m.color }; });
   const floors = [...new Set([settings.height, ...(Array.isArray(src.floors) ? src.floors.slice(0, 10) : []).map(z => round(num(z, 0.3, cfg.topFloor, settings.height), 2)), ...squares.map(q => q.z)])].sort((a, b) => a - b);
@@ -76,7 +80,7 @@ export function normalizeProject(raw, cfg = PILOTIS) {
     else { const da = point(o.da), db = point(o.db); if (da && db) overrides[key] = { da, db }; }
   }
   const stock = list(src.stock, 20).map(x => ({ length: num(x.length, 0.5, 20, 5), qty: x.qty === null || x.qty === undefined || x.qty === '' ? null : Math.round(num(x.qty, 0, 5000, 0)) }));
-  return { name: text(src.name, 80), season: text(src.season, 20), cols, rows, settings, floors, squares, poles, objects, surfaces, vehicles, overrides, stock: stock.length ? stock : base.stock, kerf: num(src.kerf, 0, 0.05, cfg.kerf), notes: text(src.notes, 2000) };
+  return { name: text(src.name, 80), season: text(src.season, 20), cols, rows, settings, floors, squares, poles, objects, surfaces, vehicles, terrain: normalizeTerrain(src.terrain, cfg), overrides, stock: stock.length ? stock : base.stock, kerf: num(src.kerf, 0, 0.05, cfg.kerf), notes: text(src.notes, 2000) };
 }
 
 export const squareKey = q => `${q.i},${q.j},${round(q.z, 2)}`;
@@ -179,13 +183,16 @@ export function addTerrace(project, i, j, z, dir = 'y', cfg = PILOTIS) {
 // ── Tentes ──────────────────────────────────────────────────────────────────
 export function tentAt(model, x, y, z) {
   const f = { type: 'tent', name: model.name, x0: x - model.length / 2, x1: x + model.length / 2, y0: y - model.width / 2, y1: y + model.width / 2, z, z2: z + model.ridge, axis: 'x', wall: model.wall, fly: model.fly, color: model.color };
-  if (model.posts) Object.assign(f, { model: model.id, hip: model.hip, open: model.open, masts: model.masts, posts: model.posts });
+  if (model.posts) Object.assign(f, { model: model.id, hip: model.hip, open: model.open, masts: model.masts, posts: model.posts, ...(model.arch ? { arch: true, shut: false } : {}) });
   for (const k of ['x0', 'x1', 'y0', 'y1', 'z', 'z2']) f[k] = round(f[k]);
   return f;
 }
 // Tendeurs d'une tente. Côtés : sur la perche de tendeurs si elle est là, sinon au sol. Coins et bouts du faîte : au sol (carnet).
 export function tentGuys(f, poles, project, cfg = PILOTIS) {
-  if (isBig(f)) return bigTentGuys(f);
+  const ground = groundOf(project, cfg), low = (x, y) => (ground ? ground(x, y) : 0);
+  // Les attaches au sol suivent le relief.
+  const settle = list => (ground ? list.map(g => { if (g.b[2] > 0.01) return g; const b = [g.b[0], g.b[1], round(low(g.b[0], g.b[1]))]; return { ...g, b, length: Math.ceil(distance(g.a, b) * 10) / 10 }; }) : list);
+  if (isBig(f)) { const lift = low((f.x0 + f.x1) / 2, (f.y0 + f.y1) / 2); return settle(bigTentGuys(f).map(g => ({ ...g, a: [g.a[0], g.a[1], round(g.a[2] + lift)] }))); }
   const flip = f.axis === 'y', [a0, a1, b0, b1] = flip ? [f.y0, f.y1, f.x0, f.x1] : [f.x0, f.x1, f.y0, f.y1], P = (a, b, h) => (flip ? [b, a, h] : [a, b, h]).map(v => round(v));
   const from = a0 + Math.min(0, f.fly), to = a1 + Math.max(0, f.fly), eave = f.z + f.wall, reach = project.settings.tensionReach, out = [], k = flip ? 1 : 0;
   const railAt = (a, b) => poles.find(p => p.direction === (flip ? 'y' : 'x') && Math.abs(p.a[2] - f.z) < 0.2 && Math.abs(p.a[1 - k] - b) < 0.2 && p.a[k] - 0.02 <= a && p.b[k] + 0.02 >= a);
@@ -196,7 +203,7 @@ export function tentGuys(f, poles, project, cfg = PILOTIS) {
     for (const [a, t] of [[from, -1], [to, 1]]) { const w = Math.max(1, eave * 0.5) * Math.SQRT1_2; add('corner', P(a, b, eave), P(a + t * w, b + s * w, 0)); }
   }
   for (const [a, t] of [[from, -1], [to, 1]]) add('end', P(a, (b0 + b1) / 2, f.z2), P(a + t * Math.max(1.2, f.z2 * 0.45), (b0 + b1) / 2, 0));
-  return out;
+  return settle(out);
 }
 // « 6 sur la structure (1,30 m) · 4 coins au sol (3,30 m) »
 export function guyText(guys) {
@@ -249,9 +256,9 @@ function postsOf(project) {
 }
 
 // Un poteau, en un morceau ou en plusieurs si les perches reçues sont trop courtes.
-function postPoles(key, { x, y, floors }, top, s, max, splice) {
+function postPoles(key, { x, y, floors }, top, s, max, splice, ground = 0) {
   const parts = [], joints = [...floors].map(z => z + splice.above).filter(z => z < top - 0.3).sort((a, b) => a - b);
-  let start = -s.burial;
+  let start = round(ground - s.burial);
   while (s.splice && top - start > max + 1e-6) { const next = joints.filter(z => z > start && z - start <= max + 1e-6).pop(); if (next === undefined) break; parts.push([start, next]); start = next; }
   parts.push([start, top]);
   const out = parts.map(([a, b], n) => ({ key: n ? `g:V:${key}:${n}` : `g:V:${key}`, a: [x, y, a], b: [x, y, b], joints: [n && `${key}:${n}`, n < parts.length - 1 && `${key}:${n + 1}`].filter(Boolean) }));
@@ -268,11 +275,11 @@ function regionsOf(squares) {
 
 export function generatePoles(project, cfg = PILOTIS) {
   const { settings: s, squares } = project, m = s.module, d = s.diameter, max = longestStock(project), out = [];
-  const posts = postsOf(project), tents = project.surfaces.filter(f => f.type === 'tent'), needs = project.objects.flatMap(o => postNeeds(o, m));
+  const posts = postsOf(project), tents = project.surfaces.filter(f => f.type === 'tent'), needs = project.objects.flatMap(o => postNeeds(o, m)), ground = groundOf(project, cfg);
   for (const [key, post] of posts) {
     const high = Math.max(...post.floors), near = ([x, y]) => Math.abs(x - post.x) < 0.06 && Math.abs(y - post.y) < 0.06;
     const top = Math.max(high + s.above, ...tents.filter(f => post.floors.has(round(f.z, 2)) && underRidge(f, post.x, post.y)).map(f => f.z + cfg.tentPost), ...needs.filter(near).map(n => n[2]));
-    out.push(...postPoles(key, post, top, s, max, cfg.splice));
+    out.push(...postPoles(key, post, top, s, max, cfg.splice, ground ? -Math.ceil(Math.max(0, -ground(post.x, post.y)) / cfg.terrain.postStep - 0.01) * cfg.terrain.postStep : 0));
   }
   for (const z of [...new Set(squares.map(q => q.z))].sort((a, b) => a - b)) for (const region of regionsOf(squares.filter(q => q.z === z))) {
     const at = new Map(region.map(q => [`${q.i},${q.j}`, q.dir === 'x' ? 'x' : 'y'])), has = (i, j) => at.has(`${i},${j}`), dirAt = (i, j) => at.get(`${i},${j}`);
@@ -337,9 +344,13 @@ export function generatePoles(project, cfg = PILOTIS) {
   return out;
 }
 
+// Un meuble isolé posé au sol monte ou descend avec le relief.
+const LOOSE = ['table', 'bench', 'fire', 'shelf', 'gate'];
+function liftOf(project, cfg) { const ground = groundOf(project, cfg); return o => (ground && o.z < 0.01 && LOOSE.includes(o.type) ? ground(o.x, o.y) : 0); }
+
 export function objectPoles(project, cfg = PILOTIS) {
-  const posts = [...postsOf(project).values()];
-  return project.objects.flatMap(o => prefabPoles(o, project.settings, posts, cfg).map(([a, b], n) => ({ key: `o:${o.id}:${n}`, a, b, object: o.type, objectId: o.id })));
+  const posts = [...postsOf(project).values()], up = (p, dz) => (dz ? [p[0], p[1], p[2] + dz] : p), lift = liftOf(project, cfg);
+  return project.objects.flatMap(o => prefabPoles(o, project.settings, posts, cfg).map(([a, b], n) => ({ key: `o:${o.id}:${n}`, a: up(a, lift(o)), b: up(b, lift(o)), object: o.type, objectId: o.id })));
 }
 
 // Aperçu d'un objet avant de le poser : ses perches et ses planchers.
@@ -418,7 +429,7 @@ export function buildModel(project, cfg = PILOTIS) {
   for (const p of poles) { count[p.prefix] = (count[p.prefix] || 0) + 1; p.label = p.prefix + String(count[p.prefix]).padStart(Math.max(2, String(total[p.prefix]).length), '0'); }
   const nth = {}, own = project.surfaces.map(f => ({ ...f, key: `s:${f.id}` }));
   // Planchers compris dans les préfabriqués : cliquer dessus choisit l'objet.
-  const included = project.objects.flatMap(o => { const first = poles.find(p => p.objectId === o.id); return first ? prefabSurfaces(o, cfg).map(f => ({ ...f, key: first.key, object: o.type, objectId: o.id })) : []; });
+  const included = project.objects.flatMap(o => { const first = poles.find(p => p.objectId === o.id); const dz = first ? liftOf(project, cfg)(o) : 0; return first ? prefabSurfaces(o, cfg).map(f => ({ ...f, z: f.z + dz, z2: f.z2 + dz, key: first.key, object: o.type, objectId: o.id })) : []; });
   const surfaces = [...own, ...included].map(f => { const prefix = f.object === 'dish' ? cfg.surfacePrefixes.dish : cfg.surfacePrefixes[f.type]; nth[prefix] = (nth[prefix] || 0) + 1; return { ...f, label: prefix + String(nth[prefix]).padStart(2, '0'), ...surfaceSize(f) }; });
   const contacts = findContacts(poles, project.settings.diameter, cfg), nodes = findNodes(poles, contacts, cfg);
   for (const f of surfaces) if (f.type === 'tent') f.guys = tentGuys(f, poles, project, cfg);
@@ -426,7 +437,8 @@ export function buildModel(project, cfg = PILOTIS) {
   const joined = new Map(); poles.forEach((p, i) => (p.joints || []).forEach(j => joined.set(j, [...(joined.get(j) || []), i])));
   const links = [...contacts, ...[...joined.values()].flatMap(list => list.slice(1).map(j => ({ i: list[0], j, at: [0.5, 0.5] })))];
   const check = checkStructure({ poles, surfaces, contacts: links, project }, cfg);
-  const vehicles = campVehicles(project, cfg);
+  const ground = groundOf(project, cfg), vehicles = campVehicles(project, cfg);
+  if (ground) { for (const v of vehicles) v.lift = ground(v.x, v.y); for (const f of surfaces) if (isBig(f)) f.lift = ground((f.x0 + f.x1) / 2, (f.y0 + f.y1) / 2); }
   return { poles, surfaces, vehicles, nodes, flying: check.flying, coherent: !check.problems.length, beds: surfaces.filter(f => f.type === 'weave' && f.object !== 'dish').length, lashings: nodes.reduce((n, x) => n + x.lashings, 0), totals: total, wood: poles.reduce((n, p) => n + p.length, 0), warnings: [...check.problems, ...warningsFor(project, poles, surfaces, cfg), ...campWarnings({ poles, surfaces, vehicles }, cfg)] };
 }
 

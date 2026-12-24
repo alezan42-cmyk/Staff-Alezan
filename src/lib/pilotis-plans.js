@@ -2,6 +2,7 @@
 // Même dessin à l'écran et dans le PDF. Entrée : le modèle calculé par buildModel().
 import { PILOTIS } from '../config/pilotis.config.js';
 import { metres } from './pilotis.js';
+import { terrainCenter } from './pilotis-terrain.js';
 import { bigTentFrame, isBig, tentAxes, vehicleName, vehicleShape } from './pilotis-camp.js';
 
 const S = 80; // pixels par mètre
@@ -130,20 +131,24 @@ function nodePlan(model, project, z, poles, posts, cfg) {
 }
 
 // Un plan par plancher, puis les perches à d'autres hauteurs, les aménagements et les bâches.
-export function levelPlans(model, project, cfg = PILOTIS) {
+export function levelPlans(model, project, cfg = PILOTIS, terrainImage = '') {
   const d = project.settings.diameter, posts = model.poles.filter(isPost), floors = [...new Set(project.squares.map(q => q.z))].sort((a, b) => a - b);
   const groups = new Map();
   for (const p of model.poles) { if (isPost(p) || isUpper(p)) continue; const k = levelOf(p, floors); groups.set(k, [...(groups.get(k) || []), p]); }
   const flats = model.surfaces.filter(f => !f.object && (f.type === 'floor' || f.type === 'weave')), covers = model.surfaces.filter(f => f.object), tarps = model.surfaces.filter(f => !flats.includes(f) && !f.object);
-  const vehicles = model.vehicles || [], camp = vehicles.length > 0 || tarps.some(isBig);
-  const draw = (title, poles, surfaces, cars = []) => {
-    const sorted = [...poles].sort((p, q) => Math.max(p.a[2], p.b[2]) - Math.max(q.a[2], q.b[2])), all = [...posts, ...poles], box = bounds(all, [...surfaces, ...cars], 0, 1, 1.15), zoom = Math.min(2.6, Math.max(1, (box.x1 - box.x0) / 12));
+  const vehicles = model.vehicles || [], land = project.terrain, camp = vehicles.length > 0 || Boolean(land) || tarps.some(isBig);
+  const footprint = [...new Map(project.squares.map(q => [`${q.i},${q.j}`, q])).values()].map(q => { const m = project.settings.module; return `<rect x="${n1(q.i * m)}" y="${n1(q.j * m)}" width="${n1(m)}" height="${n1(m)}" fill="#fff" fill-opacity=".45" stroke="${cfg.colors.V}" stroke-width="2.5"/>`; }).join('');
+  // Photo aérienne sous le plan, et flèche du nord.
+  const photo = () => { if (!land || !terrainImage) return ''; const [cx, cy] = terrainCenter(project); return `<image href="${terrainImage}" x="${n1(cx - land.w / 2)}" y="${n1(cy - land.h / 2)}" width="${n1(land.w)}" height="${n1(land.h)}" preserveAspectRatio="none" opacity=".8" transform="rotate(${land.angle} ${n1(cx)} ${n1(cy)})"/>`; };
+  const north = (box, k) => (land?.lat === undefined ? '' : `<g transform="translate(${n1(box.x1 - 0.6 * k)} ${n1(box.y0 + 0.6 * k)}) rotate(${land.angle}) scale(${k})"><circle r="34" fill="#fff" fill-opacity=".85"/><path d="M0 -26L9 8L0 2L-9 8Z" fill="${INK}"/><text y="22" font-size="15" font-weight="700" text-anchor="middle" fill="${INK}">N</text></g>`);
+  const draw = (title, poles, surfaces, cars = [], whole = false) => {
+    const sorted = [...poles].sort((p, q) => Math.max(p.a[2], p.b[2]) - Math.max(q.a[2], q.b[2])), all = [...posts, ...poles], box = bounds(all, [...surfaces, ...cars], 0, 1, whole && land ? 5 : 1.15), zoom = Math.min(2.6, Math.max(1, (box.x1 - box.x0) / 12));
     const xs = posts.map(p => p.a[0]), ys = posts.map(p => p.a[1]);
     const inner = { x: Math.min(...all.flatMap(p => [p.a[0], p.b[0]]), ...[...surfaces.map(reachOf), ...cars].flatMap(f => [f.x0, f.x1])), y: Math.min(...all.flatMap(p => [p.a[1], p.b[1]]), ...[...surfaces.map(reachOf), ...cars].flatMap(f => [f.y0, f.y1])) };
     const dims = posts.length ? dimensions(xs, inner.y - 0.4, false, -1, 0.3 * zoom + 0.05) + dimensions(ys, inner.x - 0.4, true, -1, 0.3 * zoom + 0.05) : '';
     // Plan large : textes et cotes grandissent avec lui pour rester lisibles.
     const grow = s => (zoom === 1 ? s : s.replace(/(font-size)="([\d.]+)"/g, (_, k, v) => `${k}="${Math.round(v * zoom)}"`));
-    return { title, wide: cars.length > 0 || surfaces.some(isBig), svg: svg(box, grow(dims + sorted.map(p => topPole(p, d, cfg)).join('') + flatSurfaces(surfaces) + cars.map(vehicleTop).join('') + posts.map(p => topPole(p, d, cfg, true)).join('') + poles.filter(p => p.object !== 'ladder').map(topLabel).join('') + ladderLabels(poles) + front(box)), title) };
+    return { title, wide: whole && camp, svg: svg(box, (whole ? photo() + footprint : '') + grow(dims + sorted.map(p => topPole(p, d, cfg)).join('') + flatSurfaces(surfaces) + cars.map(vehicleTop).join('') + posts.map(p => topPole(p, d, cfg, true)).join('') + poles.filter(p => p.object !== 'ladder').map(topLabel).join('') + ladderLabels(poles) + front(box)) + (whole ? north(box, zoom) : ''), title) };
   };
   const out = [];
   for (const z of floors) {
@@ -153,7 +158,7 @@ export function levelPlans(model, project, cfg = PILOTIS) {
   if (groups.get('other')) out.push(draw('Perches à d’autres hauteurs', groups.get('other'), []));
   if (groups.get('objects')) out.push(draw('Préfabriqués (échelles, tables, paliers…)', groups.get('objects'), covers));
   const lost = flats.filter(f => !floors.some(z => Math.abs(f.z - z) < 0.3));
-  if (tarps.length || lost.length || camp) out.push({ ...draw(camp ? 'Plan du camp : tentes, bâches et véhicules' : 'Tentes et bâches (vue de dessus)', model.poles.filter(p => p.rail), [...(camp ? flats : lost), ...tarps], vehicles), note: tarps.some(f => f.guys) ? 'Point : tendeur attaché à la structure. Croix : tendeur attaché au sol.' : '' });
+  if (tarps.length || lost.length || camp) out.push({ ...draw(camp ? 'Plan du camp : tentes, bâches et véhicules' : 'Tentes et bâches (vue de dessus)', model.poles.filter(p => p.rail), [...(camp ? flats : lost), ...tarps], vehicles, true), note: [tarps.some(f => f.guys) ? 'Point : tendeur attaché à la structure. Croix : tendeur attaché au sol.' : '', land?.credit || ''].filter(Boolean).join(' ') });
   return out;
 }
 
