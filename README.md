@@ -144,7 +144,8 @@ Outil `#/outils/pilotis` : des carrés de 2 × 2 m avec un plancher à 2,20 m, d
 - **Sans wifi** : `npm run build` produit aussi `pilotis-hors-ligne.html`, l'outil complet dans un seul fichier. On le télécharge depuis « Utiliser sans wifi » (ordinateur, double-clic) ou on ouvre `/pilotis-hors-ligne` une fois avec du réseau puis « Ajouter à l'écran d'accueil » (téléphone). Cette page est accessible sans compte : elle ne contient que l'outil, aucune donnée du staff.
 - **Étages** : « Étage de travail » choisit la hauteur où l'on pose. On peut ajouter, copier, déplacer ou supprimer un étage.
 - **Tentes** : Alpino et T-Event, 4 × 4 m ou 4 × 6 m (`tents` dans la config). Les poteaux sous le faîte dépassent de 90 cm. Les perches de tendeurs se placent à 1 m des côtés de chaque tente ; les tendeurs des coins, des bouts du faîte et de l'avancée vont au sol. Leur longueur est calculée.
-- **Lits** : un tissage de 1 × 2 m entre deux transversales, un par un ou avec « Remplir de lits ».
+- **Sens** : chaque carré a sa séparation avant-arrière ou gauche-droite (« Sens de la séparation » avant de poser, « Tourner une séparation » après, ou tout l'étage). Les lits suivent. Une tente a quatre sens, choisis avant ou après la pose.
+- **Lits** : un tissage de 1 × 2 m entre deux séparations, un par un ou avec « Remplir de lits ».
 - **Préfabriqués** : terrasse, échelle, palier, garde-corps, croix de stabilité, lit superposé, table, banc, table à feu, vaisselier, armoire, portique. Dimensions de départ : `prefabs` dans la config ; leurs perches : `src/lib/pilotis-prefabs.js`.
 - **Découpe** : entre les perches reçues (longueur et nombre, plusieurs longueurs possibles), l'outil dit quel morceau couper dans quelle perche. Sans nombre, il dit combien en commander.
 - **Exports** : dossier PDF (vues 3D, plans 2D, perches, découpe), Excel, et **Télécharger le projet** : un fichier `.json` à garder dans le Drive et à rouvrir une autre année avec « Ouvrir un projet ».

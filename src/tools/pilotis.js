@@ -7,15 +7,15 @@ import { esc } from '../lib/escape-html.js';
 import { cleanFilePart, downloadText } from '../lib/files.js';
 import { downloadXlsx } from '../lib/xlsx-writer.js';
 import { printCamp } from '../lib/camp-export.js';
-import { buildModel, freshProject, fromTemplate, normalizeProject, parseProject, serializeProject, toggleSquare, setPoleEnds, removePole, stretched, distance, nextId, metres, previewObject, ladderAt, guyText, floorBelow, moveFloor, removeFloor, copyFloor, addFloor, nextFloor, bedAt, toggleBed, fillBeds, addTerrace, tentAt, turnTent, OBJECT_NAMES } from '../lib/pilotis.js';
+import { buildModel, freshProject, fromTemplate, normalizeProject, parseProject, serializeProject, toggleSquare, setPoleEnds, removePole, stretched, distance, nextId, metres, previewObject, ladderAt, guyText, floorBelow, moveFloor, removeFloor, copyFloor, addFloor, nextFloor, bedAt, turnSquare, turnFloor, tentTurn, setTentTurn, toggleBed, fillBeds, addTerrace, tentAt, OBJECT_NAMES } from '../lib/pilotis.js';
 import { optimizeCuts, orderOptions } from '../lib/pilotis-cuts.js';
 import { groundPlan, levelPlans, elevation, squareCheck, compactLabels } from '../lib/pilotis-plans.js';
 import { pilotisPrintHtml, pilotisSheets, groupByLength, cutBar, cutSummary, cutProblems, guyLines, surfaceText, surfaceName, usageOf, whereOf } from '../lib/pilotis-export.js';
 
 const TABS = [['build', 'Construire'], ['plans', 'Plans 2D'], ['poles', 'Perches'], ['cuts', 'Découpe'], ['settings', 'Réglages']];
-const PREFABS = Object.keys(CFG.prefabs), EDGE = ['rail', 'brace', 'bunk'], FURNITURE = ['table', 'bench', 'fire', 'dish', 'shelf', 'gate', 'landing'], FREE_HEIGHT = ['post', 'pole', 'roof', 'slope', 'wall', 'floor'];
+const PREFABS = Object.keys(CFG.prefabs), EDGE = ['rail', 'brace', 'bunk', 'dish'], FURNITURE = ['table', 'bench', 'fire', 'shelf', 'gate', 'landing'], FREE_HEIGHT = ['post', 'pole', 'roof', 'slope', 'wall', 'floor'];
 const TOOL_GROUPS = [
-  ['Structure', [['square', `Carré ${CFG.defaults.module} × ${CFG.defaults.module}`], ['post', 'Poteau'], ['pole', 'Perche']]],
+  ['Structure', [['square', `Carré ${CFG.defaults.module} × ${CFG.defaults.module}`], ['turn', 'Tourner une séparation'], ['post', 'Poteau'], ['pole', 'Perche']]],
   ['Tentes et lits', [...CFG.tents.map(t => [`tent:${t.id}`, t.name]), ['bed', 'Lit (tissage)'], ['bunk', CFG.prefabs.bunk.name]]],
   ['Préfabriqués', [['terrace', 'Terrasse'], ...PREFABS.filter(k => k !== 'bunk').map(k => [k, CFG.prefabs[k].name])]],
   ['Bâches et planchers', [['roof', 'Bâche à deux pans'], ['slope', 'Bâche plate'], ['wall', 'Bâche verticale'], ['floor', 'Plancher']]]
@@ -23,6 +23,8 @@ const TOOL_GROUPS = [
 const HELP = {
   select: 'Clique sur un élément pour le modifier. Reclique pour prendre ce qui est derrière, par exemple un lit sous la tente. Maj + clic pour en choisir plusieurs. Glisse pour tourner la vue.',
   square: 'Clique dans une case pour ajouter un carré avec ses poteaux et ses perches. Clique à nouveau pour le retirer.',
+  turn: 'Clique dans un carré pour tourner sa perche de séparation. Ses lits tournent avec elle.',
+  dish: 'Clique près du bord d’un carré, du côté où la tablette doit dépasser. Elle s’accroche aux deux poteaux, qui servent de mur.',
   post: 'Clique à l’endroit du poteau.',
   pole: 'Clique au début, puis à la fin. Le dépassement pour le brelage est ajouté à chaque bout. Change la hauteur entre les deux clics pour une perche en biais.',
   tent: 'Clique au centre de la tente. Place le faîte sur une rangée de poteaux : ils s’allongent pour tenir la tente.',
@@ -64,7 +66,8 @@ export function renderPilotis({ offline = false } = {}) {
 export function mountPilotis(root) {
   const q = name => root.querySelector(`[data-p="${name}"]`), section = root.querySelector('#pil-root');
   let project = load(), model, cuts = null, undo = [], redo = [], tab = 'build', tool = 'select', first = null, selected = new Set(), viewer = null, closed = false;
-  let work = project.settings.height, snap = CFG.snaps[1], showLabels = true, showSurfaces = true, showNodes = false, onlyFloor = false, turn = 0, noticeTimer;
+  let work = project.settings.height, snap = CFG.snaps[1], showLabels = true, showSurfaces = true, showNodes = false, onlyFloor = false, noticeTimer;
+  const turns = {}; // sens choisi, gardé pour chaque type d'élément
 
   function load() { try { const saved = localStorage.getItem(CFG.storageKey); if (saved) return normalizeProject(JSON.parse(saved)); } catch { /* sauvegarde absente ou illisible */ } return freshProject(); }
   const store = () => { try { localStorage.setItem(CFG.storageKey, JSON.stringify(project)); } catch { say('Ce navigateur ne peut pas garder le projet : télécharge-le avant de quitter.'); } };
@@ -91,7 +94,10 @@ export function mountPilotis(root) {
     q('warnings').innerHTML = model.warnings.map(w => `<p>${esc(w)}</p>`).join('');
     scene(); panel();
   }
-  const kind = () => tool.split(':')[0];
+  const kind = () => tool.split(':')[0], family = () => (['square', 'terrace'].includes(tool) ? 'square' : kind()), turn = () => turns[family()] || 0;
+  const TURNS = { square: [['0', 'Avant-arrière'], ['1', 'Gauche-droite']], ridge: [['0', 'Gauche-droite'], ['1', 'Avant-arrière']], fly: [['0', 'Gauche-droite, avancée à droite'], ['1', 'Avant-arrière, avancée devant'], ['2', 'Gauche-droite, avancée à gauche'], ['3', 'Avant-arrière, avancée derrière']], object: [['0', 'Face à l’avant'], ['1', 'Face à droite'], ['2', 'Face à l’arrière'], ['3', 'Face à gauche']] };
+  const choice = (label, attrs, options, value) => `<label class="pil-turn">${label}<select class="field" ${attrs}>${options.map(([v, name]) => `<option value="${v}"${Number(v) === value ? ' selected' : ''}>${name}</option>`).join('')}</select></label>`;
+  const tentModel = () => CFG.tents.find(t => `tent:${t.id}` === tool);
   // Un palier se pose sur le niveau du dessous ; le reste à la hauteur choisie.
   const planeOf = () => (tool === 'landing' ? floorBelow(project, work) : work);
   function scene() {
@@ -122,10 +128,10 @@ export function mountPilotis(root) {
     const start = model.poles.length || model.surfaces.length ? '' : `<div class="pil-start"><strong>Commencer</strong><p>Pars d’un modèle, ou choisis « Carré » et clique dans la grille.</p>${CFG.templates.map(t => `<button class="button secondary small" type="button" data-template="${t.id}">${esc(t.name)}</button>`).join('')}</div>`;
     const chip = (z, name) => `<button type="button" data-floor="${z}" aria-pressed="${Math.abs(z - work) < 0.005}">${name}</button>`, isFloor = project.floors.includes(work), up = nextFloor(project);
     const levels = `<div class="pil-floors"><strong>Étage de travail</strong><div class="pil-chips">${chip(0, 'Sol')}${project.floors.map((z, i) => chip(z, `${project.floors.length > 1 ? `${i + 1} · ` : ''}${metres(z)}`)).join('')}</div>
-      <div class="pil-actions">${up ? `<button class="button secondary small" type="button" data-do="floor-add">Ajouter un étage</button>${isFloor && project.squares.some(q => q.z === work) ? '<button class="button secondary small" type="button" data-do="floor-copy">Copier au-dessus</button>' : ''}` : ''}${isFloor && project.squares.some(q => q.z === work) ? '<button class="button secondary small" type="button" data-do="fill-beds">Remplir de lits</button>' : ''}${isFloor && project.floors.length > 1 ? '<button class="button secondary small" type="button" data-do="floor-remove">Supprimer l’étage</button>' : ''}</div>
+      <div class="pil-actions">${up ? `<button class="button secondary small" type="button" data-do="floor-add">Ajouter un étage</button>${isFloor && project.squares.some(q => q.z === work) ? '<button class="button secondary small" type="button" data-do="floor-copy">Copier au-dessus</button>' : ''}` : ''}${isFloor && project.squares.some(q => q.z === work) ? '<button class="button secondary small" type="button" data-do="fill-beds">Remplir de lits</button><button class="button secondary small" type="button" data-do="turn-floor">Tourner les séparations</button>' : ''}${isFloor && project.floors.length > 1 ? '<button class="button secondary small" type="button" data-do="floor-remove">Supprimer l’étage</button>' : ''}</div>
       ${isFloor ? field('Hauteur de cet étage (m)', `data-floor-height min="0.3" max="${CFG.topFloor}"`, work) : ''}<label class="pil-check"><input type="checkbox" data-opt="only"${onlyFloor ? ' checked' : ''}> Voir seulement ce niveau</label></div>`;
-    const snaps = !['select', 'square', 'bed', 'terrace', ...EDGE].includes(tool), free = FREE_HEIGHT.includes(tool), turns = kind() === 'tent' || FURNITURE.includes(tool);
-    const place = `${levels}${snaps || free || turns ? `<div class="pil-fields">${free ? field('Autre hauteur (m)', `data-opt="work" min="0" max="${CFG.topFloor}"`, r2(work)) : ''}${snaps ? `<label>Accrochage<select class="field" data-opt="snap">${CFG.snaps.map(v => `<option value="${v}"${v === snap ? ' selected' : ''}>tous les ${metres(v, v < 1 ? 1 : 0)}</option>`).join('')}</select></label>` : ''}${turns ? '<button class="button secondary small" type="button" data-do="turn-tool">Tourner (R)</button>' : ''}</div>` : ''}`;
+    const snaps = !['select', 'square', 'turn', 'bed', 'terrace', 'ladder', ...EDGE].includes(tool), free = FREE_HEIGHT.includes(tool), options = family() === 'square' ? TURNS.square : kind() === 'tent' ? (tentModel().fly ? TURNS.fly : TURNS.ridge) : FURNITURE.includes(tool) ? TURNS.object : null;
+    const place = `${levels}${options ? choice(`${family() === 'square' ? 'Sens de la séparation' : kind() === 'tent' ? 'Sens du faîte' : 'Sens'} (touche R)`, 'data-opt="turn"', options, turn() % options.length) : ''}${snaps || free ? `<div class="pil-fields">${free ? field('Autre hauteur (m)', `data-opt="work" min="0" max="${CFG.topFloor}"`, r2(work)) : ''}${snaps ? `<label>Accrochage<select class="field" data-opt="snap">${CFG.snaps.map(v => `<option value="${v}"${v === snap ? ' selected' : ''}>tous les ${metres(v, v < 1 ? 1 : 0)}</option>`).join('')}</select></label>` : ''}</div>` : ''}`;
     return `${start}${place}<div class="pil-checks"><label><input type="checkbox" data-opt="labels"${showLabels ? ' checked' : ''}> Noms des perches</label><label><input type="checkbox" data-opt="nodes"${showNodes ? ' checked' : ''}> Numéros des nœuds</label><label><input type="checkbox" data-opt="surfaces"${showSurfaces ? ' checked' : ''}> Tentes, bâches, lits, planchers</label><label><input type="checkbox" data-set="tension"${project.settings.tension ? ' checked' : ''}> Structure de tendeurs</label><label><input type="checkbox" data-set="infill"${project.settings.infill ? ' checked' : ''}> Transversales intermédiaires</label></div>
       <p class="pil-count">${model.poles.length ? Object.entries(model.totals).map(([k, n]) => `<span><i style="background:${CFG.colors[k]}"></i>${n} ${k}</span>`).join('') + `<span>${metres(model.wood, 1)} de bois</span><span>${model.nodes.length} nœuds</span>${model.beds ? `<span>${model.beds} lit${model.beds > 1 ? 's' : ''}</span>` : ''}` : ''}</p>${model.poles.length && model.coherent ? '<p class="pil-ok">✓ Rien ne flotte : tout est porté jusqu’au sol.</p>' : ''}`;
   }
@@ -137,7 +143,7 @@ export function mountPilotis(root) {
     if (n > 1) return `<div class="pil-sel"><strong>${n} éléments : ${compactLabels([...poles, ...surfaces].map(p => p.label))}</strong>${step}${move}${poles.length ? stretch : ''}${remove}</div>`;
     if (surfaces.length) {
       const f = surfaces[0];
-      if (f.type === 'tent') return `<div class="pil-sel"><strong>${f.label} · ${esc(f.name || 'Tente')}</strong><div class="pil-fields">${field('Largeur', 'data-tent="width" min="0.5" max="20"', r2(f.width), 0.1)}${field('Longueur (faîte)', 'data-tent="length" min="0.5" max="20"', r2(f.length), 0.1)}${field('Hauteur du faîte', 'data-tent="ridge" min="0.3" max="6"', r2(f.z2 - f.z))}${field('Hauteur des côtés', 'data-tent="wall" min="0" max="4"', f.wall)}${field('Avancée du double toit', 'data-tent="fly" min="-6" max="6"', f.fly, 0.5)}${field('Posée à', 'data-tent="z" min="0" max="8"', f.z)}</div><p>Une avancée négative passe de l’autre côté.</p><p><strong>Tendeurs</strong> : ${guyText(f.guys)}</p><button class="button secondary small" type="button" data-do="turn-tent">Tourner</button>${colors(f)}${step}${move}${remove}</div>`;
+      if (f.type === 'tent') return `<div class="pil-sel"><strong>${f.label} · ${esc(f.name || 'Tente')}</strong><div class="pil-fields">${field('Largeur', 'data-tent="width" min="0.5" max="20"', r2(f.width), 0.1)}${field('Longueur (faîte)', 'data-tent="length" min="0.5" max="20"', r2(f.length), 0.1)}${field('Hauteur du faîte', 'data-tent="ridge" min="0.3" max="6"', r2(f.z2 - f.z))}${field('Hauteur des côtés', 'data-tent="wall" min="0" max="4"', f.wall)}${field('Avancée du double toit', 'data-tent="fly" min="0" max="6"', Math.abs(f.fly), 0.5)}${field('Posée à', 'data-tent="z" min="0" max="8"', f.z)}</div><p><strong>Tendeurs</strong> : ${guyText(f.guys)}</p>${choice('Sens du faîte', 'data-tent="turn"', f.fly ? TURNS.fly : TURNS.ridge, f.fly ? tentTurn(f) : tentTurn(f) % 2)}${colors(f)}${step}${move}${remove}</div>`;
       const tall = ['roof', 'slope', 'wall'].includes(f.type);
       return `<div class="pil-sel"><strong>${f.label} · ${surfaceName(f)}</strong><p>${surfaceText(f)}, ${f.area.toFixed(1).replace('.', ',')} m²</p><div class="pil-fields">${field('Gauche', 'data-surface="x0"', f.x0)}${field('Droite', 'data-surface="x1"', f.x1)}${field('Arrière', 'data-surface="y0"', f.y0)}${field('Avant', 'data-surface="y1"', f.y1)}${field(tall ? 'Hauteur basse' : 'Hauteur', 'data-surface="z"', f.z)}${tall ? field(f.type === 'roof' ? 'Hauteur du faîte' : 'Hauteur haute', 'data-surface="z2"', f.z2) : ''}</div>
         ${f.type === 'roof' || f.type === 'slope' ? `<label>${f.type === 'roof' ? 'Sens du faîte' : 'Pente'}<select class="field" data-surface="axis"><option value="x"${f.axis === 'x' ? ' selected' : ''}>${f.type === 'roof' ? 'Gauche-droite' : 'Vers l’avant'}</option><option value="y"${f.axis === 'y' ? ' selected' : ''}>${f.type === 'roof' ? 'Arrière-avant' : 'Vers la droite'}</option></select></label>` : ''}
@@ -148,7 +154,7 @@ export function mountPilotis(root) {
       <details><summary>Position exacte</summary><div class="pil-fields three">${['x', 'y', 'hauteur'].map((name, i) => field(`Début ${name}`, `data-end="a${i}"`, r2(p.a[i]))).join('')}${['x', 'y', 'hauteur'].map((name, i) => field(`Fin ${name}`, `data-end="b${i}"`, r2(p.b[i]))).join('')}</div></details>`;
     if (!object) return `<div class="pil-sel"><strong>${p.label} · ${usageOf(p)}</strong>${single}${step}${move}${remove}</div>`;
     const deep = !['rail', 'brace', 'gate', 'bench', 'ladder'].includes(object.type);
-    return `<div class="pil-sel"><strong>${OBJECT_NAMES[object.type]}</strong><div class="pil-fields">${field('Largeur', 'data-object="w" min="0.3" max="10"', object.w, 0.1)}${deep ? field('Profondeur', 'data-object="l" min="0.3" max="10"', object.l, 0.1) : ''}${field('Hauteur', 'data-object="h" min="0.2" max="8"', object.h)}${field('Posé à', `data-object="z" min="0" max="${CFG.topFloor}"`, object.z)}</div><button class="button secondary small" type="button" data-do="turn">Tourner</button>${step}${move}<button class="button secondary small pil-remove" type="button" data-do="remove-object">Supprimer</button>
+    return `<div class="pil-sel"><strong>${OBJECT_NAMES[object.type]}</strong><div class="pil-fields">${field('Largeur', 'data-object="w" min="0.3" max="10"', object.w, 0.1)}${deep ? field('Profondeur', 'data-object="l" min="0.3" max="10"', object.l, 0.1) : ''}${field('Hauteur', 'data-object="h" min="0.2" max="8"', object.h)}${field('Posé à', `data-object="z" min="0" max="${CFG.topFloor}"`, object.z)}</div>${['rail', 'brace'].includes(object.type) ? '' : `<button class="button secondary small" type="button" data-do="turn">${EDGE.includes(object.type) ? 'Changer de côté' : 'Tourner'}</button>`}${step}${move}<button class="button secondary small pil-remove" type="button" data-do="remove-object">Supprimer</button>
       <details><summary>Seulement la perche ${p.label}</summary><div class="pil-sel">${single}${remove}</div></details></div>`;
   }
   const colors = f => `<div class="pil-colors" role="group" aria-label="Couleur">${CFG.tarpColors.map(c => `<button type="button" style="background:${c}" data-color="${c}" aria-label="Couleur ${c}" aria-pressed="${c === f.color}"></button>`).join('')}</div>`;
@@ -191,23 +197,27 @@ export function mountPilotis(root) {
   function edgeObject([x, y], z) {
     const m = project.settings.module, d = CFG.prefabs[tool], line = v => Math.round(v / m) * m, mid = v => (Math.floor(v / m) + 0.5) * m;
     const alongX = Math.abs(y - line(y)) < Math.abs(x - line(x)), cx = alongX ? mid(x) : line(x), cy = alongX ? line(y) : mid(y), base = tool === 'brace' ? floorBelow(project, z) : z;
-    // Le lit superposé s'étend du côté du clic ; les autres n'ont pas de sens.
-    const back = tool === 'bunk' && (alongX ? y < cy : x < cx);
-    return { type: tool, x: r2(cx), y: r2(cy), dir: (alongX ? 0 : 1) + (back ? 2 : 0), z: base, h: tool === 'brace' ? r2(z - base) : d.h, w: m, l: d.l };
+    // Le lit superposé et le vaisselier s'étendent du côté du clic ; les autres n'ont pas de sens.
+    const back = ['bunk', 'dish'].includes(tool) && (alongX ? y < cy : x < cx);
+    return { type: tool, x: r2(cx), y: r2(cy), dir: (alongX ? 0 : 1) + (back ? 2 : 0), z: base, h: tool === 'brace' ? r2(z - base) : d.h, w: tool === 'dish' ? Math.min(m, d.w) : m, l: d.l };
   }
+  const cellAt = (i, j, z) => { const m = project.settings.module; return { type: 'floor', x0: i * m, y0: j * m, x1: (i + 1) * m, y1: (j + 1) * m, z, z2: z }; };
+  // Aperçu des perches de séparation d'un carré, dans le sens choisi.
+  function separations(i, j, z, across) { const { module: m, spacing, infill } = project.settings, n = infill ? Math.max(1, Math.round(m / spacing)) : 1; return Array.from({ length: n - 1 }, (_, k) => { const c = (k + 1) / n * m; return across ? [[i * m, j * m + c, z], [(i + 1) * m, j * m + c, z]] : [[i * m + c, j * m, z], [i * m + c, (j + 1) * m, z]]; }); }
   function shapeAt(point) {
     const s = project.settings, m = s.module, z = planeOf();
     const i = Math.floor(point[0] / m), j = Math.floor(point[1] / m), inside = i >= 0 && j >= 0 && i < project.cols && j < project.rows;
-    if (tool === 'square' || tool === 'terrace') return inside ? { cell: [i, j, z], surfaces: [{ type: 'floor', x0: i * m, y0: j * m, x1: (i + 1) * m, y1: (j + 1) * m, z, z2: z }] } : null;
+    if (tool === 'square' || tool === 'terrace') return inside ? { cell: [i, j, z, turn() % 2 ? 'x' : 'y'], surfaces: [cellAt(i, j, z)], poles: separations(i, j, z, turn() % 2 === 1) } : null;
+    if (tool === 'turn') { const q = project.squares.find(c => c.i === i && c.j === j && c.z === z); return q ? { turned: [i, j, z], surfaces: [cellAt(i, j, z)], poles: separations(i, j, z, q.dir !== 'x') } : null; }
     if (tool === 'bed') { const bed = bedAt(project, point[0], point[1], z); return { bed, surfaces: [bed] }; }
     if (EDGE.includes(tool)) return placed(edgeObject(point, z), point);
     const p = snapped(point);
     if (tool === 'post') return { add: 'pole', poles: [[[p[0], p[1], -s.burial], [p[0], p[1], z + s.above]]], point: p };
-    if (kind() === 'tent') { const f = tentAt(CFG.tents.find(t => `tent:${t.id}` === tool), p[0], p[1], z); for (let n = 0; n < turn; n++) turnTent(f); return { add: 'surface', surfaces: [f], point: p }; }
+    if (kind() === 'tent') { const f = tentAt(tentModel(), p[0], p[1], z); setTentTurn(f, turn()); return { add: 'surface', surfaces: [f], point: p }; }
     if (tool === 'ladder') return placed(ladderAt(model, project, point[0], point[1], z), p);
     if (PREFABS.includes(tool)) {
       const d = CFG.prefabs[tool], base = z, h = tool === 'landing' ? r2((work - z) / 2) : d.h;
-      return placed({ type: tool, x: p[0], y: p[1], dir: turn, z: base, h, w: d.w, l: d.l }, p);
+      return placed({ type: tool, x: p[0], y: p[1], dir: turn(), z: base, h, w: d.w, l: d.l }, p);
     }
     if (!first) return { point: p };
     if (tool === 'pole') return distance(first, p) < 0.05 ? { point: p } : { add: 'pole', poles: [withOverhang(first, p)], point: p };
@@ -223,6 +233,7 @@ export function mountPilotis(root) {
     if (tool === 'select') { if (!shift) { selected.clear(); if (key) selected.add(key); } else if (key) { if (!selected.delete(key)) selected.add(key); } scene(); panel(); return; }
     const shape = point && shapeAt(point); if (!shape) return;
     if (shape.cell) { change(p => (tool === 'terrace' ? addTerrace : toggleSquare)(p, ...shape.cell)); return; }
+    if (shape.turned) { change(p => turnSquare(p, ...shape.turned)); return; }
     if (shape.bed) { change(p => toggleBed(p, shape.bed)); return; }
     if (!shape.add) { if (!first) first = shape.point; panel(); return; }
     let key2;
@@ -263,7 +274,9 @@ export function mountPilotis(root) {
       if (key === 'width' || key === 'length') { const k = (key === 'length') === (f.axis === 'x') ? 'x' : 'y', c = (f[`${k}0`] + f[`${k}1`]) / 2, half = Math.max(0.5, value) / 2; f[`${k}0`] = r2(c - half); f[`${k}1`] = r2(c + half); }
       else if (key === 'ridge') f.z2 = r2(f.z + Math.max(0.3, value));
       else if (key === 'z') { const z = Math.min(CFG.topFloor, Math.max(0, value)); f.z2 = r2(f.z2 + z - f.z); f.z = r2(z); }
-      else f[key] = key === 'wall' ? Math.max(0, value) : Math.min(6, Math.max(-6, value));
+      else if (key === 'turn') setTentTurn(f, value);
+      else if (key === 'fly') f.fly = Math.min(6, Math.abs(value)) * (f.fly < 0 ? -1 : 1);
+      else f.wall = Math.max(0, value);
     });
   }
   function useFloor(z) { work = z; first = null; panel(); scene(); }
@@ -292,14 +305,14 @@ export function mountPilotis(root) {
     'floor-copy': () => { const from = work, z = project.floors.find(f => f > from + 0.01) ?? nextFloor(project); if (z) { change(p => copyFloor(p, from, z)); useFloor(z); } },
     'floor-remove': () => { const z = work; change(p => removeFloor(p, z)); useFloor(project.settings.height); },
     'fill-beds': () => change(p => fillBeds(p, work)),
-    'turn-tool': () => { turn = (turn + 1) % 4; say('Le prochain élément sera posé dans l’autre sens.'); },
-    'turn-tent': () => change(p => { const f = p.surfaces.find(x => selected.has(`s:${x.id}`)); if (f) turnTent(f); }),
-    turn: () => objectAction(o => { o.dir = (o.dir + 1) % 4; }), 'remove-object': () => objectAction((o, p) => { p.objects = p.objects.filter(x => x !== o); dropEmptyObjects(p); })
+    'turn-tool': () => { turns[family()] = (turn() + 1) % 4; panel(); viewer?.setGhost(null); },
+    'turn-floor': () => change(p => turnFloor(p, work)),
+    turn: () => objectAction(o => { o.dir = (o.dir + (EDGE.includes(o.type) ? 2 : 1)) % 4; }), 'remove-object': () => objectAction((o, p) => { p.objects = p.objects.filter(x => x !== o); dropEmptyObjects(p); })
   };
   function objectAction(fn) { const pole = model.poles.find(p => selected.has(p.key)); if (pole?.object) change(p => fn(p.objects.find(o => o.id === pole.objectId), p)); }
 
   function pickTool(next) {
-    tool = next; first = null; turn = 0; if (tool !== 'select') selected.clear();
+    tool = next; first = null; if (tool !== 'select') selected.clear();
     // Les meubles se posent au sol par défaut ; la structure, les tentes et les lits sur un plancher.
     if (['table', 'bench', 'fire', 'dish', 'shelf', 'gate'].includes(tool)) work = 0; else if (tool !== 'select' && !work) work = project.settings.height;
     panel(); scene();
@@ -324,6 +337,7 @@ export function mountPilotis(root) {
     else if (d.p === 'file') openFile(el);
     else if (d.notes !== undefined) change(p => { p.notes = el.value; });
     else if (d.opt === 'work') { if (valid) work = Math.min(8, Math.max(0, r2(value))); panel(); scene(); }
+    else if (d.opt === 'turn') { turns[family()] = value; }
     else if (d.opt === 'snap') { snap = value; }
     else if (d.opt === 'only') { onlyFloor = el.checked; scene(); }
     else if (d.floorHeight !== undefined) { if (valid) setFloorHeight(work, value); }

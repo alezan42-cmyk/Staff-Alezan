@@ -10,10 +10,10 @@ const same = (a, b) => Math.abs(a - b) < 0.06;
 function placer(o) { const [fx, fy] = DIRS[o.dir]; return (side, front, z) => [o.x - fy * side + fx * front, o.y + fx * side + fy * front, o.z + z]; }
 
 // Poteaux du pilotis utilisés par l'objet : [x, y, hauteur à atteindre]. Le pilotis les allonge si besoin.
-export function postNeeds(o) {
-  if (o.type !== 'rail' && o.type !== 'bunk') return [];
-  const at = placer(o);
-  return [-o.w / 2, o.w / 2].map(side => { const p = at(side, 0, o.h + 0.1); return p; });
+export function postNeeds(o, module) {
+  if (!['rail', 'bunk', 'dish'].includes(o.type)) return [];
+  const at = placer(o), half = o.type === 'dish' ? Math.max(o.w, module) / 2 : o.w / 2;
+  return [-half, half].map(side => { const p = at(side, 0, o.h + 0.1); return p; });
 }
 
 // Perches d'un objet. `posts` = poteaux du pilotis [{ x, y }] : un objet accroché à deux poteaux n'en ajoute pas.
@@ -49,13 +49,20 @@ export function prefabPoles(o, { diameter: r, burial, overhang, module }, posts,
   else if (o.type === 'landing') frame(o.w, o.l, [o.h], foot, o.h);
   else if (o.type === 'shelf') frame(o.w, o.l, shelvesOf(o, cfg), light, o.h + 0.1);
   else if (o.type === 'dish') {
-    // Cadre carré tissé. De chaque côté, deux jambes partent des bords du cadre et se croisent au sol : un pied en triangle, un seul trou.
-    const deep = Math.max(0.2, light < 0 ? -light : 0.2), k = 1 + deep / o.h;
-    for (const s of [-W, W]) {
-      add(at(s, -L - overhang, o.h - 1.5 * r), at(s, L + overhang, o.h - 1.5 * r));
-      for (const e of [-1, 1]) add(at(s + e * 0.55 * r, e * L, o.h), at(s + e * 0.55 * r, e * L * (1 - k), -deep));
+    // Console murale, vue de côté un triangle rectangle pointe en bas : le mur, la tablette, et une perche en biais.
+    // Tablette moins large que le mur : elle s'accroche à deux perches posées entre les poteaux.
+    const direct = hasPost(-W) && hasPost(W), M = module / 2, rails = !direct && hasPost(-M) && hasPost(M), top = o.h - 1.5 * r, low = Math.max(0.15, top - 1.1 * o.l), wall = rails ? M : W, start = rails ? 2 * r : 0;
+    if (!direct && !rails) for (const s of [-W, W]) add(at(s, 0, foot), at(s, 0, o.h + 0.1));
+    add(at(-wall - overhang, r, top), at(wall + overhang, r, top));
+    if (rails) add(at(-wall - overhang, r, low), at(wall + overhang, r, low));
+    add(at(-W - 0.2, o.l, top), at(W + 0.2, o.l, top));
+    // La perche en biais passe juste sous le bord de la tablette et dépasse à chaque bout pour les brelages.
+    const len = Math.hypot(o.l - start, top - low), c = (o.l - start) / len, n = (top - low) / len, A = [start, low], B = [o.l + r * n, top - r * c];
+    const L2 = Math.hypot(B[0] - A[0], B[1] - A[1]), dir = [(B[0] - A[0]) / L2, (B[1] - A[1]) / L2], tail = rails ? 0.2 : 0.12;
+    for (const k of [-1, 1]) {
+      add(at(k * (W - r), -0.1 + (rails ? r : 0), top + r), at(k * (W - r), o.l + 0.1, top + r));
+      add(at(k * (W + r), A[0] - dir[0] * tail, A[1] - dir[1] * tail), at(k * (W + r), B[0] + dir[0] * 0.12, B[1] + dir[1] * 0.12));
     }
-    for (const f of [-L + r, L - r]) add(at(-W - overhang, f, o.h - 0.5 * r), at(W + overhang, f, o.h - 0.5 * r));
   }
   else if (o.type === 'gate') {
     for (const side of [-W, W]) add(at(side, 0, foot), at(side, 0, o.h));
@@ -83,7 +90,7 @@ export function prefabSurfaces(o, cfg = PILOTIS) {
   const at = placer(o), rect = (type, s0, s1, f0, f1, h) => { const a = at(s0, f0, h), b = at(s1, f1, h); return { type, x0: Math.min(a[0], b[0]), x1: Math.max(a[0], b[0]), y0: Math.min(a[1], b[1]), y1: Math.max(a[1], b[1]), z: a[2], z2: a[2], axis: 'x', color: cfg.colors[type] }; };
   const W = o.w / 2, L = o.l / 2;
   if (['table', 'landing', 'fire'].includes(o.type)) return [rect('floor', -W, W, -L, L, o.h)];
-  if (o.type === 'dish') return [rect('weave', -W, W, -L, L, o.h)];
+  if (o.type === 'dish') return [rect('weave', -W, W, 0, o.l, o.h)];
   if (o.type === 'shelf') return shelvesOf(o, cfg).map(h => rect('floor', -W, W, -L, L, h));
   if (o.type === 'bunk') return [rect('weave', -W, W, 0, o.l, o.h)];
   return [];
