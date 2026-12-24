@@ -61,8 +61,8 @@ export const PILOTIS = {
     ]
   },
   snaps: [2, 1, 0.5, 0.1],
-  defaultStock: [{ length: 5, qty: null }], // qty null = quantité inconnue : l'outil dit combien commander
-  orderLengths: [4, 5, 6, 7],               // longueurs comparées dans « Que commander ? »
+  defaultStock: [{ length: 8, qty: null }], // qty null = quantité inconnue : l'outil dit combien commander
+  orderLengths: [4, 5, 6, 7, 8],            // longueurs comparées dans « Que commander ? »
   kerf: 0.01,           // bois perdu par trait de scie
   usefulOffcut: 1,      // une chute d'au moins X m est réutilisable
   // Tentes : dimensions au sol, hauteur du faîte (ridge) et des côtés (wall), avancée du double toit (fly).
@@ -122,7 +122,7 @@ export const PILOTIS = {
     table: { name: 'Table et bancs', w: 2.5, l: 0.9, h: 0.8 },
     bench: { name: 'Banc', w: 2, l: 0.3, h: 0.45 },
     fire: { name: 'Table à feu', w: 1.2, l: 0.8, h: 0.5 },
-    dish: { name: 'Vaisselier', w: 2, l: 1, h: 1 },                   // tablette tissée contre un « mur » (deux poteaux), tenue par une perche en biais de chaque côté
+    dish: { name: 'Vaisselier', w: 2, l: 0.6, h: 1 },                 // tablette tissée contre un « mur » (deux poteaux), tenue par une perche en biais de chaque côté
     shelf: { name: 'Armoire', w: 1.2, l: 0.6, h: 1.6, shelves: 3 },
     latrine: { name: 'Feuillées', w: 2, l: 1.4, h: 2 },               // assise à 48 cm et bâches tendues, d'après les débriefings
     gate: { name: 'Portique d’entrée', w: 2, l: 0.1, h: 3 }
@@ -137,13 +137,14 @@ export const PILOTIS = {
   lashReach: 1.3,       // deux perches à moins de X diamètres d'axe à axe se touchent : elles sont brêlées
   nodeMerge: 0.25,      // brelages à moins de X m, avec une perche commune = un seul nœud
   nodeColor: '#1f4fa3',
+  scoutPage: 'pilotis',              // adresse publique pour les scouts : seulement cet outil, sans compte ni lien vers le site du staff
   offlinePage: 'pilotis-hors-ligne', // page autonome, utilisable sans connexion (vite.offline.config.js)
   colors: { V: '#e4572e', H: '#f2b544', T: '#5aa2d6', tent: '#2f6b46', roof: '#2f5d3a', slope: '#4f7fc4', wall: '#7fb0ea', floor: '#c9935e', weave: '#e9d9a6', pit: '#3a2a1c', selected: '#e11d74', flying: '#ff1010' },
   tarpColors: ['#2f5d3a', '#4f7fc4', '#7fb0ea', '#e3c22b', '#b8493d', '#8a8f94'],
   // Modèles de départ : carrés [colonne, rangée]. La rangée la plus grande est l'avant du pilotis.
   templates: [
     { id: 'base', name: 'Pilotis de patrouille 4 × 4 m (9 poteaux)', cols: 4, rows: 4, squares: [[1, 1], [2, 1], [1, 2], [2, 2]] },
-    { id: 'staff', name: 'Pilotis staff en U, d’après les plans 2016-2023 (29 poteaux)', cols: 8, rows: 6, squares: [[1, 1], [2, 1], [1, 2], [2, 2], [1, 3], [2, 3], [5, 1], [6, 1], [5, 2], [6, 2], [5, 3], [6, 3], [3, 3], [4, 3], [3, 4], [4, 4]] }
+    { id: 'staff', staffOnly: true, name: 'Pilotis staff en U, d’après les plans 2016-2023 (29 poteaux)', cols: 8, rows: 6, squares: [[1, 1], [2, 1], [1, 2], [2, 2], [1, 3], [2, 3], [5, 1], [6, 1], [5, 2], [6, 2], [5, 3], [6, 3], [3, 3], [4, 3], [3, 4], [4, 4]] }
   ],
   undoMax: 60,
   modelsKey: 'staff-pilotis-modeles-v1', // les autres modèles gardés dans ce navigateur

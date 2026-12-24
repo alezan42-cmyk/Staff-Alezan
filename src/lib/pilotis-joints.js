@@ -143,8 +143,8 @@ const LOOSE = ['ladder', 'table', 'bench', 'shelf', 'fire', 'latrine', 'gate', '
 // Dernier passage : une perche d'objet qui en traverse une autre se décale, en gardant ses points d'attache.
 export function separate(built, d) {
   const now = [...built], push = (p, v) => { const was = p.nudge || { a: [0, 0, 0], b: [0, 0, 0] }; return { ...shifted(p, v), nudge: { a: was.a.map((n, k) => round(n + v[k])), b: was.b.map((n, k) => round(n + v[k])) } }; };
-  // Une échelle ou un meuble se décale d'un bloc.
-  const ids = [...new Set(now.filter(p => LOOSE.includes(p.object)).map(p => p.objectId))];
+  // Une échelle ou un meuble se décale d'un bloc, sauf s'il est brêlé aux poteaux du pilotis : là, ce sont ses barres qui s'écartent.
+  const ids = [...new Set(now.filter(p => LOOSE.includes(p.object) && !p.seat).map(p => p.objectId))];
   for (const id of ids) {
     const mine = now.flatMap((p, i) => (p.objectId === id ? [i] : [])), parts = mine.map(i => now[i]), rest = now.filter(q => q.objectId !== id && parts.some(p => !apart(p, q, 5 * d))), hits = list => list.reduce((n, p) => n + rest.filter(q => clearance(p, q, d) < -1e-6).length, 0); if (!parts.some(isUpright) && parts[0].object !== 'ladder') continue;
     const links = parts.flatMap((p, i) => rest.filter(q => gap(p, q) <= 1.3 * d).map(q => [i, q])), lost = list => links.filter(([i, q]) => gap(list[i], q) > 1.3 * d).length; if (!hits(parts)) continue;
@@ -155,13 +155,13 @@ export function separate(built, d) {
   for (let pass = 0; pass < 4; pass++) {
     let moved = false;
     for (let i = 0; i < now.length; i++) {
-      const p = now[i]; if (!p.object) continue;
+      const p = now[i]; if (!p.object || (p.seat && isUpright(p))) continue;
       const around = now.filter(q => q !== p && !apart(p, q, 5 * d) && !sameJoint(p, q)), bad = around.filter(q => clearance(p, q, d) < -1e-6); if (!bad.length) continue;
       const held = around.filter(q => gap(p, q) <= 1.3 * d), len = run(p), side = len > 0.05 ? [-(p.b[1] - p.a[1]) / len, (p.b[0] - p.a[0]) / len] : null, tries = [];
       if (side) for (const k of [0, 1, -1, 2, -2, 3, -3, 0.5, -0.5, 1.5, -1.5]) for (const z of [0, -1, 1, -0.5, 0.5, -2, 2]) tries.push([side[0] * k * d, side[1] * k * d, z * d]);
       else for (const x of [0, 1, -1, 2, -2]) for (const y of [0, 1, -1, 2, -2]) tries.push([x * d, y * d, 0]);
       let best = null;
-      for (const v of tries) { const q = shifted(p, v), cost = 10 * around.filter(o => clearance(q, o, d) < -1e-6).length + 4 * held.filter(o => gap(q, o) > 1.3 * d).length + Math.hypot(...v) / d * 0.3; if (!best || cost < best.cost - 1e-9) best = { cost, v }; }
+      for (const v of tries) { const q = shifted(p, v), cost = 10 * around.filter(o => clearance(q, o, d) < -1e-6).length + 4 * held.filter(o => gap(q, o) > 1.3 * d).length + Math.hypot(...v) / d * 0.3 + (p.seat ? Math.abs(v[2]) / d * 0.3 : 0); if (!best || cost < best.cost - 1e-9) best = { cost, v }; } // une table reste à sa hauteur
       if (best.v.some(n => Math.abs(n) > 1e-9)) { now[i] = push(p, best.v); moved = true; }
     }
     if (!moved) break;

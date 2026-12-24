@@ -13,21 +13,27 @@ function placer(o) { const [fx, fy] = DIRS[o.dir]; return (side, front, z) => [o
 // Passage du plan au repère de l'objet, et retour.
 export function localOf(o) { const [fx, fy] = DIRS[o.dir], at = placer(o); return { out: (s, f) => at(s, f, 0), into: p => [(p[0] - o.x) * -fy + (p[1] - o.y) * fx, (p[0] - o.x) * fx + (p[1] - o.y) * fy, p[2] - o.z] }; }
 
-// Table ou banc entre des poteaux : colonnes de poteaux disponibles ([-1, 1] = un carré), ou null s'il faut des pieds.
+// Table ou banc tenus par des poteaux. Rend { cols, legs } : colonnes de poteaux ([-1, 1] = un carré) et coins sans poteau, où l'objet plante un pied.
+// null = montage sur pieds séparés (aucun poteau à côté, ou quand une croix de stabilité occupe le bord).
 export function seatIn(o, posts, module) {
   if (o.type !== 'table' && o.type !== 'bench') return null;
-  const at = placer(o), half = module / 2, tall = o.z + o.h + 0.03, has = (s, f) => { const [x, y] = at(s, f, 0); return posts.some(p => !p.brace && same(p.x, x) && same(p.y, y) && p.top >= tall && p.low < o.z + 0.3); };
-  const fits = n => { const ends = [-n * half, n * half]; return ends.every(s => (o.type === 'bench' ? has(s, 0) : has(s, -half) && has(s, half))); };
-  // Une croix de stabilité occupe déjà les deux côtés des poteaux : pas de barre sur ce bord-là, on garde des pieds.
-  const crossed = n => posts.some(p => p.brace && Math.abs(p.low - o.z) < 0.3 && (o.type === 'bench' ? [[0, 0]] : [[-n * half, 0], [n * half, 0], ...Array.from({ length: n }, (_, i) => (i - (n - 1) / 2) * module).flatMap(s => [[s, -half], [s, half]])]).some(([s, f]) => { const [x, y] = at(s, f, 0); return same(p.x, x) && same(p.y, y); }));
-  const n = [Math.max(1, Math.round(o.w / module)), 1].find(k => fits(k) && !crossed(k)); if (!n || (o.type === 'table' && o.l > module)) return null;
-  return Array.from({ length: n + 1 }, (_, i) => -n * half + i * module).filter((s, i) => i === 0 || i === n || (o.type === 'table' && has(s, -half) && has(s, half)));
+  const table = o.type === 'table', at = placer(o), half = module / 2, tall = o.z + o.h + 0.03, has = (s, f) => { const [x, y] = at(s, f, 0); return posts.some(p => !p.brace && same(p.x, x) && same(p.y, y) && p.top >= tall && p.low < o.z + 0.3); };
+  if (table && o.l > module) return null;
+  const corners = w => [-w / 2, w / 2].flatMap(s => (table ? [[s, -half], [s, half]] : [[s, 0]])), free = w => corners(w).filter(([s, f]) => !has(s, f));
+  const whole = Math.max(1, Math.round(o.w / module)) * module, w = [...new Set([whole, module])].map(v => ({ v, left: free(v).length, all: corners(v).length })).filter(x => x.left < x.all).sort((x, y) => x.left - y.left)[0]?.v ?? o.w, legs = free(w);
+  if (legs.length === corners(w).length || (legs.length && o.z > 0.01)) return null;
+  // Une croix de stabilité occupe déjà les deux côtés des poteaux : pas de barre sur ce bord-là.
+  const n = Math.max(1, Math.round(w / module)), sides = table ? [[-w / 2, 0], [w / 2, 0], ...Array.from({ length: n }, (_, i) => (i - (n - 1) / 2) * module).flatMap(s => [[s, -half], [s, half]])] : [[0, 0]];
+  if (posts.some(p => p.brace && Math.abs(p.low - o.z) < 0.3 && sides.some(([s, f]) => { const [x, y] = at(s, f, 0); return same(p.x, x) && same(p.y, y); }))) return null;
+  const cols = [-w / 2, w / 2]; if (table) for (let s = -w / 2 + module; s < w / 2 - 0.1; s += module) if (has(s, -half) && has(s, half)) cols.push(s);
+  return { cols: cols.sort((a, b) => a - b), legs };
 }
-// Cale une table au milieu du carré, ou un banc sur son bord, quand il y a des poteaux pour les tenir.
+// Cale une table au milieu du carré, ou un banc sur son bord, dès qu'un poteau peut les tenir : la place qui en a le plus gagne.
 export function snapSeat(o, posts, module) {
   if (o.type !== 'table' && o.type !== 'bench') return o;
-  const half = module / 2, mid = v => (Math.floor(v / module) + 0.5) * module, line = v => Math.round(v / module) * module, tries = o.type === 'table' ? [{ x: mid(o.x), y: mid(o.y) }] : [{ x: mid(o.x), y: line(o.y), dir: 0 }, { x: line(o.x), y: mid(o.y), dir: 1 }].sort((p, q) => Math.hypot(p.x - o.x, p.y - o.y) - Math.hypot(q.x - o.x, q.y - o.y));
-  const hit = tries.map(t => ({ ...o, ...t, w: module })).find(t => Math.hypot(t.x - o.x, t.y - o.y) < 1.2 * half && seatIn(t, posts, module)); return hit || o;
+  const half = module / 2, mid = v => (Math.floor(v / module) + 0.5) * module, line = v => Math.round(v / module) * module, tries = o.type === 'table' ? [{ x: mid(o.x), y: mid(o.y) }] : [{ x: mid(o.x), y: line(o.y), dir: 0 }, { x: line(o.x), y: mid(o.y), dir: 1 }], all = o.type === 'table' ? 4 : 2;
+  const far = t => Math.hypot(t.x - o.x, t.y - o.y), hit = tries.map(t => ({ ...o, ...t, w: module })).map(t => ({ t, seat: far(t) < 1.45 * half && seatIn(t, posts, module) })).filter(x => x.seat && x.seat.legs.length < all).sort((x, y) => x.seat.legs.length - y.seat.legs.length || far(x.t) - far(y.t))[0];
+  return hit ? hit.t : o;
 }
 
 // Poteaux du pilotis utilisés par l'objet : [x, y, hauteur à atteindre]. Le pilotis les allonge si besoin.
@@ -56,9 +62,10 @@ export function prefabPoles(o, settings, posts, cfg = PILOTIS) {
     }
   };
   if (NETS.includes(o.type)) { for (const [a, b] of netPoles(o, settings, foot, (s, f) => { const [x, y] = at(s, f, 0); return posts.some(p => same(p.x, x) && same(p.y, y)); })) add(at(...a), at(...b)); } else if (seat) {
-    // Dans un carré : la table repose sur des traverses d'un poteau à l'autre, et chaque banc est une perche entre les poteaux du bord. Aucun pied.
-    const first = seat[0], last = seat[seat.length - 1], half = module / 2;
-    if (o.type === 'table') { for (const s of seat) add(at(s + (s === last ? -r : r), -half - overhang, o.h - 0.5 * r), at(s + (s === last ? -r : r), half + overhang, o.h - 0.5 * r)); for (const f of [-half + r, half - r]) add(at(first - overhang, f, cfg.bench.height - r / 2), at(last + overhang, f, cfg.bench.height - r / 2)); }
+    // La table repose sur des traverses d'un poteau à l'autre, et chaque banc est une perche entre les poteaux du bord. Un pied seulement là où il manque un poteau.
+    const { cols, legs } = seat, first = cols[0], last = cols[cols.length - 1], half = module / 2;
+    for (const [s, f] of legs) add(at(s, f, light), at(s, f, o.h + 0.05));
+    if (o.type === 'table') { for (const s of cols) add(at(s + (s === last ? -r : r), -half - overhang, o.h - 0.5 * r), at(s + (s === last ? -r : r), half + overhang, o.h - 0.5 * r)); for (const f of [-half + r, half - r]) add(at(first - overhang, f, cfg.bench.height - r / 2), at(last + overhang, f, cfg.bench.height - r / 2)); }
     else add(at(first - overhang, r, o.h - r / 2), at(last + overhang, r, o.h - r / 2));
   } else if (o.type === 'ladder') {
     const c = cfg.ladder, front = z => c.lean * (o.h - z), half = o.w / 2, top = o.h + c.above, rung = half + 0.1;
@@ -86,7 +93,7 @@ export function prefabPoles(o, settings, posts, cfg = PILOTIS) {
   else if (o.type === 'dish') {
     // Console murale, vue de côté un triangle rectangle pointe en bas : le mur, la tablette, et une perche en biais.
     // Tablette moins large que le mur : elle s'accroche à deux perches posées entre les poteaux.
-    const direct = hasPost(-W) && hasPost(W), M = module / 2, rails = !direct && hasPost(-M) && hasPost(M), top = o.h - 1.5 * r, low = Math.max(0.15, top - 1.1 * o.l), wall = rails ? M : W, start = rails ? 2 * r : 0;
+    const direct = hasPost(-W) && hasPost(W), M = module / 2, rails = !direct && hasPost(-M) && hasPost(M), top = o.h - 1.5 * r, low = Math.max(0.15, top - o.l), wall = rails ? M : W, start = rails ? 2 * r : 0;
     if (!direct && !rails) for (const s of [-W, W]) add(at(s, 0, foot), at(s, 0, o.h + 0.1));
     add(at(-wall - overhang, r, top), at(wall + overhang, r, top));
     if (rails) add(at(-wall - overhang, r, low), at(wall + overhang, r, low));
@@ -133,7 +140,7 @@ export function prefabSurfaces(o, cfg = PILOTIS, posts = [], module = PILOTIS.de
     const f = rect('slope', -W - 0.05, W + 0.05, back0, L + 0.25, 0), high = o.z + topAt(o, back0) + 0.03, low = o.z + topAt(o, L + 0.25) + 0.03, back = o.dir === 0 || o.dir === 1;
     return [{ ...f, axis: o.dir % 2 ? 'y' : 'x', z: back ? high : low, z2: back ? low : high }];
   }
-  const seat = seatIn(o, posts, module); if (seat && o.type === 'table') return [rect('floor', seat[0], seat[seat.length - 1], -L, L, o.h)];
+  const seat = seatIn(o, posts, module); if (seat && o.type === 'table') return [rect('floor', seat.cols[0], seat.cols[seat.cols.length - 1], -L, L, o.h)];
   if (['table', 'landing', 'fire'].includes(o.type)) return [rect('floor', -W, W, -L, L, o.h)];
   if (o.type === 'latrine') {
     const [a, b] = latrineBars(o), wall = (s0, f0, s1, f1) => ({ ...rect('wall', s0, s1, f0, f1, 0.05), x0: at(s0, f0, 0)[0], y0: at(s0, f0, 0)[1], x1: at(s1, f1, 0)[0], y1: at(s1, f1, 0)[1], z2: o.z + o.h, color: cfg.colors.roof }), s = W - 0.05, f = L - 0.05;

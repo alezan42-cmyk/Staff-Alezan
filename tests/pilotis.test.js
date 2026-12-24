@@ -7,7 +7,7 @@ import { pilotisPrintHtml, pilotisSheets, cutGroups, whereOf, surfaceName } from
 import { bigTentFrame, bigTentGuys, bigTentQuads, frameText, roofAt, vehicleAt } from '../src/lib/pilotis-camp.js';
 import { mergeModel } from '../src/lib/pilotis-merge.js';
 import { addRails, crossingPairs, drawn, mergeUprights, pitchOf } from '../src/lib/pilotis-joints.js';
-import { netAt, onGrid, resizeNet } from '../src/lib/pilotis-roofs.js';
+import { mergeRoofs, netAt, onGrid, resizeNet } from '../src/lib/pilotis-roofs.js';
 import { zoneAt, zoneName } from '../src/lib/pilotis-zones.js';
 import { gridCenter, usedCells, gridRoom, growTo, keepCamp, resizeGrid, slideCamp, trimGrid, turnTerrain } from '../src/lib/pilotis-grid.js';
 import { areaOf, areaText, borderOf, fromMercator, imageUrl, surfaceOf, tileUrl, toMercator, boundsOf, imageSources, parseCoordinates, placeWhere, rankPlaces, slopeOf, groundOf, terrainCenter } from '../src/lib/pilotis-terrain.js';
@@ -182,7 +182,7 @@ test('étages : copier, déplacer, supprimer ; tout suit', () => {
 });
 
 test('deux étages : un poteau reste d’un seul tenant, sauf si on accepte deux morceaux', () => {
-  const p = fromTemplate('base'); copyFloor(p, 2.2, 4.4);
+  const p = fromTemplate('base'); copyFloor(p, 2.2, 4.4); p.stock = [{ length: 5, qty: null }];
   let m = buildModel(p); assert.equal(m.totals.V, 9); assert.ok(m.coherent); assert.match(m.warnings.join(), /Plus long que ta plus grande perche.*5,15/);
   p.stock = [{ length: 6, qty: null }]; assert.ok(!/Plus long/.test(buildModel(p).warnings.join()));
   p.stock = [{ length: 5, qty: null }]; p.settings.splice = true; m = buildModel(p); const joints = m.nodes.filter(n => n.joint);
@@ -315,7 +315,7 @@ test('découpe : même résultat que la recherche exhaustive sur de petits cas',
 });
 
 test('découpe du pilotis staff dans 100 perches de 5 m', () => {
-  const list = buildModel(fromTemplate('staff')).poles, stock = [{ length: 5, qty: 100 }], r = optimizeCuts(list, stock);
+  const stock = [{ length: 5, qty: 100 }], list = buildModel({ ...fromTemplate('staff'), stock }).poles, r = optimizeCuts(list, stock);
   check(list, stock, r, 0.01); assert.equal(r.unplaced.length, 0); assert.equal(r.tooLong.length, 0);
   assert.deepEqual(orderOptions(list, [5]).map(o => o.count >= r.bars.length), [true]);
 });
@@ -392,7 +392,7 @@ test('plusieurs modèles : le modèle ajouté garde ses perches, ses retouches e
 });
 
 test('découpe résumée : toutes les perches y sont, en moins de lignes', () => {
-  const m = buildModel(fromTemplate('staff')), cuts = optimizeCuts(m.poles, [{ length: 5, qty: null }]), groups = cutGroups(cuts);
+  const stock = [{ length: 5, qty: null }], m = buildModel({ ...fromTemplate('staff'), stock }), cuts = optimizeCuts(m.poles, stock), groups = cutGroups(cuts);
   assert.equal(groups.reduce((n, g) => n + g.count, 0), cuts.bars.length); assert.equal(groups.reduce((n, g) => n + g.count * g.items.length, 0), m.poles.length); assert.ok(groups.length < cuts.bars.length / 3, `${groups.length} lignes pour ${cuts.bars.length} perches`);
 });
 
@@ -441,7 +441,8 @@ test('feuillées : assise à 48 cm, tenue par quatre poteaux, bâches sur trois 
 });
 
 test('terrain : chaque serveur de la config est autorisé par les deux pages', () => {
-  for (const page of ['index.html', 'pilotis-hors-ligne.html']) { const rule = readFileSync(new URL(`../${page}`, import.meta.url), 'utf8').match(/connect-src[^;]*/)[0]; for (const s of [...PILOTIS.terrain.images, ...PILOTIS.terrain.reliefs, ...PILOTIS.terrain.places]) assert.ok(rule.includes(new URL(s.url.replace(/[{}]/g, '')).origin), `${page} ${s.url}`); }
+  for (const page of ['index.html', 'pilotis-hors-ligne.html']) { // la page des scouts est une copie de la seconde
+     const rule = readFileSync(new URL(`../${page}`, import.meta.url), 'utf8').match(/connect-src[^;]*/)[0]; for (const s of [...PILOTIS.terrain.images, ...PILOTIS.terrain.reliefs, ...PILOTIS.terrain.places]) assert.ok(rule.includes(new URL(s.url.replace(/[{}]/g, '')).origin), `${page} ${s.url}`); }
 });
 
 test('camp autour : un fichier abîmé est nettoyé', () => {
@@ -574,7 +575,7 @@ test('toit en pente : sous une terrasse de 4 × 4 m, il utilise ses poteaux et l
   }
 });
 test('toit en pente : nombre de cases au choix, avec ses propres poteaux là où il n’y en a pas', () => {
-  const p = freshProject(), o = net(p, 'pitch', [6, 6], 2.5, 0, { cols: 4, rows: 3 }), m = buildModel(p); assert.equal(m.totals.V, 20); assert.deepEqual(crossed(m), []); assert.ok(m.coherent); assert.ok(m.poles.every(x => x.length <= 5));
+  const p = freshProject(), o = net(p, 'pitch', [6, 6], 2.5, 0, { cols: 4, rows: 3 }), m = buildModel(p); assert.equal(m.totals.V, 20); assert.deepEqual(crossed(m), []); assert.ok(m.coherent); assert.ok(m.poles.every(x => x.length <= p.stock[0].length));
   const back = o.y - o.l / 2, rate = o.fall / o.l; resizeNet(o, 'l', 2, 2); assert.equal(o.l, 4); assert.ok(Math.abs(o.y - o.l / 2 - back) < 1e-6); assert.ok(Math.abs(o.fall / o.l - rate) < 0.01); assert.ok(buildModel(p).coherent);
   o.dir = 1; Object.assign(o, onGrid(o, 2)); assert.equal((o.x - o.l / 2) % 2, 0); const kept = normalizeProject(JSON.parse(JSON.stringify(p))).objects[0]; assert.deepEqual([kept.w, kept.l, kept.fall], [o.w, o.l, o.fall]);
 });
@@ -605,4 +606,32 @@ test('objets voisins : aucune paire plausible ne se traverse, et ce qui ne rentr
   for (let i = 0; i < spots.length; i++) for (let j = i + 1; j < spots.length; j++) sits(buildModel(site(spots[i], spots[j])));
   const p = site({ net: ['pitch', [4, 4], 2.2, 0, {}] }); assert.match(clashOf(p, netAt(p, 'pitch', [3, 3], 2.2, 0, { cols: 1, rows: 1, dir: 1, slope: 15 }, PILOTIS)), /Pas la place/); assert.equal(clashOf(p, plain('table', 5, 5)), null);
   assert.match(clashOf(site(plain('table', 3, 3)), plain('table', 3, 3)), /déjà une table/); assert.equal(clashOf(site(plain('rail', 3, 2, 2, 2.2)), plain('rail', 5, 2, 2, 2.2)), null);
+});
+
+test('réglages par défaut : perches de 8 m, vaisselier de 60 cm sur toute la largeur du carré', () => {
+  assert.deepEqual(freshProject().stock, [{ length: 8, qty: null }]); assert.deepEqual([PILOTIS.prefabs.dish.w, PILOTIS.prefabs.dish.l], [PILOTIS.defaults.module, 0.6]);
+  const m = buildModel(site(plain('dish', 3, 2, 2))), weave = m.surfaces.find(f => f.object === 'dish'); assert.ok(m.coherent, m.warnings.join()); assert.deepEqual(crossed(m), []); assert.ok(weave);
+});
+test('table et banc contre le pilotis : ils se servent des poteaux déjà là et ne plantent que les pieds manquants', () => {
+  const own = o => { const m = buildModel(site(o)); sits(m); return m.poles.filter(p => p.object); };
+  const legs = list => list.filter(p => p.direction === 'vertical').length, free = own(plain('table', 4, 12)).length;
+  for (const dir of [0, 1]) { for (const at of [[3, 7], [7, 3], [1, 3], [3, 1]]) { const list = own(plain('table', ...at, dir)); assert.equal(legs(list), 2, at.join()); assert.ok(list.length < free); } assert.equal(legs(own(plain('table', 7, 7, dir))), 3, 'un seul poteau, au coin'); }
+  sits(buildModel(site(plain('table', 5, 7, 0), plain('dish', 3, 6, 0)))); sits(buildModel(site(plain('table', 5, 1, 1), plain('bench', 7, 2, 0))));
+  assert.equal(legs(own(plain('bench', 7, 2, 0))), 1); assert.equal(legs(own(plain('bench', 2, 7, 1))), 1);
+});
+test('deux toits en pente côte à côte n’en font qu’un ; sens, hauteur ou alignement différents : ils restent séparés', () => {
+  const two = (a, b, dir = 0, z = 2.2, dir2 = dir) => { const p = fromTemplate('base'); net(p, 'pitch', a, 2.2, 0, { cols: 1, rows: 1, dir }); const last = net(p, 'pitch', b, z, 0, { cols: 1, rows: 1, dir: dir2 }); return { p, last }; };
+  for (const [a, b, dir] of [[[3, 7], [5, 7], 0], [[7, 5], [7, 3], 1]]) {
+    const { p, last } = two(a, b, dir), before = p.objects.map(o => ({ ...o })); mergeRoofs(p); const m = buildModel(p); assert.equal(m.surfaces.filter(f => f.object === 'pitch').length, 1); assert.ok(m.coherent, m.warnings.join()); assert.deepEqual(crossed(m), []);
+    assert.equal(p.objects.length, 1); const o = p.objects[0]; assert.equal(o.id, last.id); assert.equal(o.w, before[0].w + before[1].w); assert.equal(dir % 2 ? o.y : o.x, 4);
+    const apart = fromTemplate('base'); apart.objects.push(...before); assert.equal(buildModel(normalizeProject(JSON.parse(JSON.stringify(apart)))).surfaces.filter(f => f.object === 'pitch').length, 1, 'un ancien projet est repris');
+  }
+  for (const { p } of [two([3, 7], [7, 3], 0, 2.2, 1), two([1, 7], [5, 7])]) { mergeRoofs(p); assert.equal(p.objects.length, 2); }
+  const three = fromTemplate('base'); for (const x of [1, 5, 3]) net(three, 'pitch', [x, 7], 2.2, 0, { cols: 1, rows: 1, dir: 0 }); mergeRoofs(three); assert.equal(three.objects.length, 1); assert.equal(three.objects[0].w, 6);
+});
+test('page des scouts : aucun réglage du staff, pas de retour vers le site', () => {
+  const read = f => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8'), sw = read('public/sw.js');
+  for (const page of [PILOTIS.scoutPage, PILOTIS.offlinePage]) assert.ok(sw.includes(`'/${page}'`), page);
+  assert.equal(JSON.parse(read('public/pilotis-scouts.webmanifest')).start_url, `/${PILOTIS.scoutPage}`);
+  assert.match(read('src/tools/pilotis.js'), /import \{ STAFF_NAME \} from '\.\.\/config\/staff\.config\.js'/); assert.ok(!/supabase/i.test(read('src/tools/pilotis.js') + read('src/offline/pilotis.js')));
 });

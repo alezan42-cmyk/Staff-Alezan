@@ -26,13 +26,13 @@ self.addEventListener('notificationclick', event => {
 });
 
 // Simulateur de pilotis sans réseau : la version en ligne si elle répond, sinon la dernière gardée. Le reste du site n'est pas concerné.
-const OFFLINE_PAGE = '/pilotis-hors-ligne', OFFLINE_CACHE = 'pilotis-hors-ligne', OFFLINE_WAIT = 4000;
+const OFFLINE_PAGES = ['/pilotis-hors-ligne', '/pilotis'], OFFLINE_CACHE = 'pilotis-hors-ligne', OFFLINE_WAIT = 4000;
 self.addEventListener('fetch', event => {
-  const url = new URL(event.request.url);
-  if (event.request.method !== 'GET' || url.origin !== self.location.origin || url.pathname.replace(/\.html$/, '') !== OFFLINE_PAGE) return;
+  const url = new URL(event.request.url), page = url.pathname.replace(/\.html$/, '');
+  if (event.request.method !== 'GET' || url.origin !== self.location.origin || !OFFLINE_PAGES.includes(page)) return;
   event.respondWith((async () => {
-    const cache = await caches.open(OFFLINE_CACHE), saved = await cache.match(OFFLINE_PAGE);
-    const live = fetch(event.request).then(async response => { if (response.ok && !response.redirected) await cache.put(OFFLINE_PAGE, response.clone()); return response; });
+    const cache = await caches.open(OFFLINE_CACHE), saved = await cache.match(page);
+    const live = fetch(event.request).then(async response => { if (response.ok && !response.redirected) await cache.put(page, response.clone()); return response; });
     if (!saved) return live;
     event.waitUntil(live.catch(() => {}));
     return Promise.race([live, new Promise(resolve => { setTimeout(() => resolve(saved.clone()), OFFLINE_WAIT); })]).catch(() => saved.clone());
