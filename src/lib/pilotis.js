@@ -8,6 +8,7 @@ import { groundOf, normalizeTerrain } from './pilotis-terrain.js';
 import { normalizeZones, zoneModel } from './pilotis-zones.js';
 import { absorbPosts, crossingPairs, drawn, isUpright, joinBeams, lying, mergeUprights, raisePosts, separate, settle, shareLegs, spread } from './pilotis-joints.js';
 import { compactLabels } from './pilotis-plans.js';
+import { peopleOf } from './pilotis-people.js';
 import { cutWall, wallQuads, wallSize } from './pilotis-walls.js';
 import { NETS, leanOn, mergeRoofs, netPosts } from './pilotis-roofs.js';
 import { dishCorners, localOf, postNeeds, prefabPoles, prefabSurfaces, seatIn } from './pilotis-prefabs.js';
@@ -21,7 +22,7 @@ export const SURFACE_NAMES = { tent: 'Tente', roof: 'Bâche à deux pans', slope
 const SURFACES = Object.keys(SURFACE_NAMES).filter(k => k !== 'pit'), OBJECTS = Object.keys(OBJECT_NAMES);
 
 export function freshProject(cfg = PILOTIS) {
-  return { name: '', season: '', cols: cfg.grid.cols, rows: cfg.grid.rows, settings: { ...cfg.defaults }, floors: [cfg.defaults.height], squares: [], poles: [], objects: [], surfaces: [], vehicles: [], zones: [], terrain: null, overrides: {}, stock: cfg.defaultStock.map(s => ({ ...s })), kerf: cfg.kerf, notes: '' };
+  return { name: '', season: '', cols: cfg.grid.cols, rows: cfg.grid.rows, settings: { ...cfg.defaults }, floors: [cfg.defaults.height], squares: [], poles: [], objects: [], surfaces: [], vehicles: [], people: [], zones: [], terrain: null, overrides: {}, stock: cfg.defaultStock.map(s => ({ ...s })), kerf: cfg.kerf, notes: '' };
 }
 
 export function fromTemplate(id, cfg = PILOTIS) {
@@ -77,6 +78,7 @@ export function normalizeProject(raw, cfg = PILOTIS) {
     ...(f.type === 'tent' && f.posts > 0 ? { model: cfg.bigTents.some(t => t.id === f.model) ? f.model : '', hip: num(f.hip, 0, 20, 0), open: f.open === true, ...(f.arch === true ? { arch: true, shut: f.shut === true } : {}), masts: Math.round(num(f.masts, f.arch === true ? 0 : 1, 12, 2)), posts: 2 * Math.round(num(f.posts, 4, 80, 8) / 2) } : {})
   }));
   const vehicles = list(src.vehicles, 60).filter(v => cfg.vehicles.some(m => m.id === v.type)).map(v => { const m = cfg.vehicles.find(x => x.id === v.type); return { id: keepId(v.id), type: v.type, x: num(v.x, -400, 400, 0), y: num(v.y, -400, 400, 0), dir: ((Math.round(Number(v.dir)) || 0) % 4 + 4) % 4, w: num(v.w, 0.5, 4, m.w), l: num(v.l, 0.5, 15, m.l), h: num(v.h, 0.3, 4.5, m.h), color: /^#[0-9a-f]{6}$/i.test(v.color || '') ? v.color : m.color }; });
+  const people = list(src.people, 60).filter(p => cfg.people.some(k => k.id === p.type)).map(p => { const k = cfg.people.find(x => x.id === p.type); return { id: keepId(p.id), type: p.type, x: num(p.x, -400, 400, 0), y: num(p.y, -400, 400, 0), z: num(p.z, 0, cfg.topFloor, 0), dir: ((Math.round(Number(p.dir)) || 0) % 4 + 4) % 4, h: num(p.h, 0.8, 2.3, k.h), color: /^#[0-9a-f]{6}$/i.test(p.color || '') ? p.color : k.color }; });
   const zones = normalizeZones(list(src.zones, 100), keepId, num, text, cfg);
   const floors = [...new Set([settings.height, ...(Array.isArray(src.floors) ? src.floors.slice(0, 10) : []).map(z => round(num(z, 0.3, cfg.topFloor, settings.height), 2)), ...squares.map(q => q.z)])].sort((a, b) => a - b);
   const overrides = {};
@@ -87,11 +89,11 @@ export function normalizeProject(raw, cfg = PILOTIS) {
   }
   const stock = list(src.stock, 20).map(x => ({ length: num(x.length, 0.5, 20, 5), qty: x.qty === null || x.qty === undefined || x.qty === '' ? null : Math.round(num(x.qty, 0, 5000, 0)) }));
   mergeUprights({ poles }); mergeRoofs({ settings, objects, overrides });
-  return { name: text(src.name, 80), season: text(src.season, 20), cols, rows, settings, floors, squares, poles, objects, surfaces, vehicles, zones, terrain: normalizeTerrain(src.terrain), overrides, stock: stock.length ? stock : base.stock, kerf: num(src.kerf, 0, 0.05, cfg.kerf), notes: text(src.notes, 2000) };
+  return { name: text(src.name, 80), season: text(src.season, 20), cols, rows, settings, floors, squares, poles, objects, surfaces, vehicles, people, zones, terrain: normalizeTerrain(src.terrain), overrides, stock: stock.length ? stock : base.stock, kerf: num(src.kerf, 0, 0.05, cfg.kerf), notes: text(src.notes, 2000) };
 }
 
 export const squareKey = q => `${q.i},${q.j},${round(q.z, 2)}`;
-export const nextId = project => 1 + Math.max(0, ...[...project.poles, ...project.objects, ...project.surfaces, ...(project.vehicles || []), ...(project.zones || [])].map(x => x.id));
+export const nextId = project => 1 + Math.max(0, ...[...project.poles, ...project.objects, ...project.surfaces, ...(project.vehicles || []), ...(project.people || []), ...(project.zones || [])].map(x => x.id));
 
 // dir : sens de la perche de séparation, 'y' (avant-arrière) ou 'x' (gauche-droite).
 export function toggleSquare(project, i, j, z, dir = 'y') {
@@ -478,7 +480,7 @@ export function buildModel(project, cfg = PILOTIS) {
   const check = checkStructure({ poles, surfaces, contacts: links, project }, cfg);
   const ground = groundOf(project), vehicles = campVehicles(project, cfg);
   if (ground) { for (const v of vehicles) v.lift = ground(v.x, v.y); for (const f of surfaces) if (isBig(f)) f.lift = ground((f.x0 + f.x1) / 2, (f.y0 + f.y1) / 2); }
-  return { poles, surfaces, vehicles, zones: zoneModel(project, cfg), nodes, flying: check.flying, coherent: !check.problems.length, beds: surfaces.filter(f => f.type === 'weave' && !['dish', 'nook'].includes(f.object)).length, lashings: nodes.reduce((n, x) => n + x.lashings, 0), totals: total, wood: poles.reduce((n, p) => n + p.length, 0), warnings: [...check.problems, ...warningsFor(project, poles, surfaces, cfg), ...campWarnings({ poles, surfaces, vehicles }, cfg)] };
+  return { poles, surfaces, vehicles, people: peopleOf(project, ground, cfg), zones: zoneModel(project, cfg), nodes, flying: check.flying, coherent: !check.problems.length, beds: surfaces.filter(f => f.type === 'weave' && !['dish', 'nook'].includes(f.object)).length, lashings: nodes.reduce((n, x) => n + x.lashings, 0), totals: total, wood: poles.reduce((n, p) => n + p.length, 0), warnings: [...check.problems, ...warningsFor(project, poles, surfaces, cfg), ...campWarnings({ poles, surfaces, vehicles }, cfg)] };
 }
 
 // Points les plus proches de deux perches : [distance, point au milieu, position 0-1 sur p, position 0-1 sur q].

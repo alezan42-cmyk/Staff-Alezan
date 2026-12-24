@@ -6,6 +6,7 @@ import { surfaceQuads } from '../lib/pilotis.js';
 import { bigTentFrame, isBig, tentAxes } from '../lib/pilotis-camp.js';
 import { createReality } from './pilotis-real.js';
 import { vehicleMesh } from './pilotis-vehicles.js';
+import { personMesh } from './pilotis-people.js';
 
 const V = p => new THREE.Vector3(p[0], p[2], p[1]);
 const UP = new THREE.Vector3(0, 1, 0);
@@ -209,6 +210,10 @@ export function createViewer(host, { colors, vehicleShape, nodeColor = '#1f4fa3'
       const mesh = vehicleMesh(v, vehicleShape(v), owned, hot.has(v.key) ? colors.selected : null); mesh.position.y = v.lift || 0; mesh.traverse(m => { m.userData.key = v.key; }); world.add(mesh);
       if ((showLabels && !real) || selected.has(v.key)) { const s = labelSprite(v.label, v.color); s.position.set(v.x, v.h + 0.25 + (v.lift || 0), v.y); s.userData.first = true; labels.add(s); }
     }
+    for (const p of model.people || []) {
+      const mesh = personMesh(p, owned, hot.has(p.key) ? colors.selected : null); mesh.traverse(m => { m.userData.key = p.key; }); world.add(mesh);
+      if ((showLabels && !real) || selected.has(p.key)) { const s = nameSprite(p.label, p.color); s.position.set(p.x, p.z + p.h + 0.25, p.y); s.userData.first = true; labels.add(s); }
+    }
     if (real) { realModel(model, { diameter, hot, showSurfaces }); fitShadow(); invalidate(); return; }
     for (const p of model.poles) {
       const mesh = poleMesh(p.a, p.b, diameter * (p.object && !p.heavy ? 0.75 : 1), material(hot.has(p.key) ? colors.selected : model.flying.has(p.key) ? colors.flying : colors[p.prefix])), edge = outlineOf(mesh); mesh.userData.key = p.key; mesh.userData.pole = true; mesh.castShadow = mesh.receiveShadow = true; world.add(mesh); rims.add(edge);
@@ -253,6 +258,7 @@ export function createViewer(host, { colors, vehicleShape, nodeColor = '#1f4fa3'
       const mat = new THREE.MeshBasicMaterial({ color: colors.selected, transparent: true, opacity: 0.55 }); ghostOwned.push(mat);
       if (shape.point) { const geo = new THREE.SphereGeometry(0.1, 12, 8); ghostOwned.push(geo); const m = new THREE.Mesh(geo, mat); m.position.copy(V(shape.point)); ghost.add(m); }
       for (const [a, b] of shape.poles || []) ghost.add(poleMesh(a, b, 0.1, mat));
+      for (const p of shape.people || []) { const mesh = personMesh(p, ghostOwned, colors.selected); mesh.traverse(m => { m.castShadow = false; }); ghost.add(mesh); }
       for (const v of shape.vehicles || []) { const geo = new THREE.BoxGeometry(v.x1 - v.x0, v.h, v.y1 - v.y0), nose = new THREE.ConeGeometry(0.3, 0.8, 4), tip = new THREE.Mesh(nose, mat), m = new THREE.Mesh(geo, mat), a = v.dir * Math.PI / 2; ghostOwned.push(geo, nose); m.position.set(v.x, v.h / 2, v.y); tip.position.set(v.x + Math.cos(a) * (v.l / 2 + 0.5), 0.3, v.y + Math.sin(a) * (v.l / 2 + 0.5)); tip.quaternion.setFromUnitVectors(UP, new THREE.Vector3(Math.cos(a), 0, Math.sin(a))); ghost.add(m, tip); }
       if (shape.outline) {
         const { x0, y0, x1, y1, step, text } = shape.outline, at = (x, y) => [x, y, level(x, y) + 0.1], pts = [];

@@ -3,7 +3,7 @@ const MARGIN = 0.06, RISE = 0.3; // bord du toit toléré ; jusqu'où la bâche 
 const mix = (a, b, t) => a + (b - a) * t;
 
 // Hauteur d'un toit (à un ou deux pans) au-dessus d'un point.
-function roofAt(f, x, y) {
+export function heightAt(f, x, y) {
   const t = f.axis === 'x' ? (y - f.y0) / (f.y1 - f.y0) : (x - f.x0) / (f.x1 - f.x0);
   return f.type === 'roof' ? mix(f.z, f.z2, 1 - Math.abs(2 * t - 1)) : mix(f.z, f.z2, t);
 }
@@ -19,8 +19,8 @@ export function cutWall(f, surfaces) {
   stops.sort((a, b) => a - b); const parts = []; let cut = false;
   for (let i = 1; i < stops.length; i++) {
     const t0 = stops[i - 1], t1 = stops[i], x = X((t0 + t1) / 2), y = Y((t0 + t1) / 2); if (t1 - t0 < 1e-4) continue;
-    const over = roofs.filter(r => x > r.x0 - MARGIN && x < r.x1 + MARGIN && y > r.y0 - MARGIN && y < r.y1 + MARGIN).map(r => ({ r, h: roofAt(r, x, y) })).filter(({ h }) => h > low + RISE && h < high + RISE).sort((a, b) => a.h - b.h)[0];
-    if (over) cut = true; parts.push(over ? { t0, t1, z0: roofAt(over.r, X(t0), Y(t0)), z1: roofAt(over.r, X(t1), Y(t1)) } : { t0, t1, z0: high, z1: high });
+    const over = roofs.filter(r => x > r.x0 - MARGIN && x < r.x1 + MARGIN && y > r.y0 - MARGIN && y < r.y1 + MARGIN).map(r => ({ r, h: heightAt(r, x, y) })).filter(({ h }) => h > low + RISE && h < high + RISE).sort((a, b) => a.h - b.h)[0];
+    if (over) cut = true; parts.push(over ? { t0, t1, z0: heightAt(over.r, X(t0), Y(t0)), z1: heightAt(over.r, X(t1), Y(t1)) } : { t0, t1, z0: high, z1: high });
   }
   return cut ? { ...f, z: low, z2: high, parts } : f;
 }

@@ -94,6 +94,13 @@ export const PILOTIS = {
     { id: 'van', name: 'Camionnette', shape: 'van', w: 2, l: 5.4, h: 2.4, color: '#e8e8e4' },
     { id: 'trailer', name: 'Remorque', shape: 'trailer', w: 1.6, l: 3.4, h: 1.5, color: '#5b6063' }
   ],
+  // Personnages à l'échelle (h = taille en mètres) : on peut en ajouter ou changer leur taille ici.
+  people: [
+    { id: 'chef', name: 'Chef', h: 1.8, color: '#1f4e8c' },
+    { id: 'scout', name: 'Scout', h: 1.65, color: '#3e7d4f' }
+  ],
+  // Page des scouts : pilotis de base en cases, nombre d'étages, et nombre de cases construites autour. null = sans limite.
+  scoutLimits: { core: [2, 2], floors: 1, extras: 2 },
   vehiclePrefix: 'C',
   // Zones : emplacements nommés, sans perches. h = hauteur du volume indicatif.
   zones: [

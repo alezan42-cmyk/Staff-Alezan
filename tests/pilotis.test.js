@@ -13,6 +13,9 @@ import { gridCenter, usedCells, gridRoom, growTo, keepCamp, resizeGrid, slideCam
 import { areaOf, areaText, borderOf, fromMercator, imageUrl, surfaceOf, tileUrl, toMercator, boundsOf, imageSources, parseCoordinates, placeWhere, rankPlaces, slopeOf, groundOf, terrainCenter } from '../src/lib/pilotis-terrain.js';
 import { readFileSync } from 'node:fs';
 import { groundPlan, levelPlans, elevation } from '../src/lib/pilotis-plans.js';
+import { headroom, personAt, sizeText } from '../src/lib/pilotis-people.js';
+import { refusal, sizeOf } from '../src/lib/pilotis-limits.js';
+import { lessonExamples, lessonsFor, sketch } from '../src/lib/pilotis-lessons.js';
 
 const near = (a, b) => assert.ok(Math.abs(a - b) < 0.011, `${a} ≠ ${b}`);
 const wide = p => { p.stock = [{ length: 7, qty: null }]; return p; };
@@ -661,3 +664,25 @@ test('bâche verticale sous un toit en pente : elle suit la pente et ne traverse
   for (const side of ['front', 'side']) assert.ok(!/NaN|undefined/.test(elevation(m, p, side)));
 });
 test('page des scouts : pas d’onglet Réglages', () => { assert.match(readFileSync(new URL('../src/tools/pilotis.js', import.meta.url), 'utf8'), /scouts && id === 'settings'/); assert.match(readFileSync(new URL('../src/offline/pilotis.js', import.meta.url), 'utf8'), /renderPilotis\(\{ offline: true, scouts \}\)/); });
+
+test('personnages : à la bonne taille, debout sur le plancher visé, sans perche en plus, gardés dans le fichier', () => {
+  assert.deepEqual(PILOTIS.people.map(k => [k.name, k.h, sizeText(k.h)]), [['Chef', 1.8, '1 m 80'], ['Scout', 1.65, '1 m 65']]);
+  const p = fromTemplate('base'), bare = buildModel(p), at = (...a) => personAt(p, bare, ...a); assert.equal(at('chef', 3, 3, 2.2).z, 2.2); assert.equal(at('chef', 3, 3, 0).z, 0); assert.equal(at('chef', 9, 9, 2.2).z, 0);
+  p.people.push({ id: nextId(p), ...at('chef', 3.1, 3.5, 0) }, { id: nextId(p) + 1, ...at('scout', 5, 5, 2.2) }); const m = buildModel(p); assert.equal(m.poles.length, bare.poles.length); assert.equal(m.people.length, 2);
+  const room = headroom(m, m.people[0]); assert.ok(room > 0.1 && room < 0.4, String(room)); assert.equal(headroom(m, m.people[1]), null); assert.ok(headroom(m, { ...m.people[0], h: 2.2 }) < 0);
+  assert.deepEqual(normalizeProject(JSON.parse(JSON.stringify(p))).people, p.people); assert.deepEqual(normalizeProject({}).people, []); assert.ok(!levelPlans(m, p).some(l => l.title === 'Plan du camp'), 'un personnage ne fait pas un camp');
+  for (const side of ['front', 'side']) assert.ok(!/NaN|undefined/.test(elevation(m, p, side)));
+});
+test('limites des scouts : un étage, deux avancées ; un plan trop grand peut encore être réduit', () => {
+  const L = PILOTIS.scoutLimits, with2 = (...cells) => { const p = fromTemplate('base'); for (const [i, j, z = 2.2] of cells) p.squares.push({ i, j, z }); return p; }, base = with2();
+  assert.deepEqual(sizeOf(base, L), { floors: 1, extras: 0 }); const two = with2([2, 3]); net(two, 'pitch', [5, 1], 2.2, 0, { cols: 1, rows: 1, dir: 2 }); net(two, 'nook', [5, 1], 2.2, 0, { cols: 1, rows: 1, dir: 0 });
+  assert.deepEqual(sizeOf(two, L), { floors: 1, extras: 2 }, 'toit et coin coussins dans la même case'); assert.equal(refusal(base, two, L), null);
+  const three = JSON.parse(JSON.stringify(two)); three.squares.push({ i: 3, j: 1, z: 2.2 }); assert.match(refusal(two, three, L), /2 avancées/); assert.equal(refusal(three, two, L), null); assert.equal(refusal(three, three, L), null);
+  assert.match(refusal(base, with2([1, 1, 4.4]), L), /1 seul étage/); const wide = fromTemplate('base'); net(wide, 'pitch', [4, 7], 2.2, 0, { cols: 2, rows: 1, dir: 0 }); assert.equal(sizeOf(wide, L).extras, 2);
+});
+test('tutoriel : chaque exemple tient, respecte les limites et valide son étape', () => {
+  for (const scouts of [true, false]) {
+    const lessons = lessonsFor(PILOTIS.scoutLimits, scouts), list = lessonExamples(lessons);
+    lessons.forEach((l, i) => { const p = list[i]; if (!p) return; const m = buildModel(p), now = sizeOf(p, PILOTIS.scoutLimits); assert.ok(m.coherent, `${l.id} : ${m.warnings.join()}`); assert.deepEqual(crossed(m), [], l.id); assert.ok(now.floors <= 1 && now.extras <= 2, l.id); assert.ok(l.done(p, m), l.id); assert.ok(!/NaN|undefined/.test(sketch(p)), l.id); });
+  }
+});
