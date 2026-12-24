@@ -6,7 +6,7 @@ import { groundPlan, levelPlans, elevation, squareCheck, compactLabels } from '.
 import { PILOTIS } from '../config/pilotis.config.js';
 
 export const guyLines = model => model.surfaces.filter(f => f.guys?.length).map(f => `${f.label} : ${[frameText(f), guyText(f.guys)].filter(Boolean).join(' · ')}`);
-export const usageOf = p => (p.splint ? 'Attelle de poteau' : p.rail ? 'Perche de tendeurs' : p.object ? OBJECT_NAMES[p.object] : p.direction === 'vertical' ? 'Poteau' : p.direction === 'oblique' ? 'En biais' : p.level ? `Plancher ${metres(p.level)}` : 'Ajoutée');
+export const usageOf = p => (p.splint ? 'Attelle de poteau' : p.rail ? 'Perche de tendeurs' : p.object ? OBJECT_NAMES[p.object] : p.direction === 'vertical' ? 'Poteau' : p.direction === 'oblique' ? (p.prefix === 'H' || Math.abs(p.a[2] - p.b[2]) < 0.6 * Math.hypot(p.a[0] - p.b[0], p.a[1] - p.b[1]) ? 'En pente' : 'En biais') : p.level ? `Plancher ${metres(p.level)}` : 'Ajoutée');
 
 export const whereOf = n => (n.joint ? 'Joint d’un poteau' : n.object ? OBJECT_NAMES[n.object] : n.post ? 'Sur un poteau' : 'Entre perches');
 export const surfaceName = f => (f.object === 'dish' ? 'Tissage du vaisselier' : null) || f.name || (f.object ? `${SURFACE_NAMES[f.type]} · ${OBJECT_NAMES[f.object]}` : SURFACE_NAMES[f.type]);

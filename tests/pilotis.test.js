@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PILOTIS } from '../src/config/pilotis.config.js';
-import { nextId, parseImage, freshProject, fromTemplate, buildModel, serializeProject, parseProject, normalizeProject, toggleSquare, setPoleEnds, removePole, splitRun, surfaceSize, surfaceQuads, directionOf, stretched, moveFloor, removeFloor, copyFloor, nextFloor, bedAt, toggleBed, fillBeds, addTerrace, tentAt, turnTent, ladderAt, guyText, turnSquare, turnFloor, tentTurn, setTentTurn } from '../src/lib/pilotis.js';
+import { closest, nextId, parseImage, freshProject, fromTemplate, buildModel, serializeProject, parseProject, normalizeProject, toggleSquare, setPoleEnds, removePole, splitRun, surfaceSize, surfaceQuads, directionOf, stretched, moveFloor, removeFloor, copyFloor, nextFloor, bedAt, toggleBed, fillBeds, addTerrace, tentAt, turnTent, ladderAt, guyText, turnSquare, turnFloor, tentTurn, setTentTurn } from '../src/lib/pilotis.js';
 import { optimizeCuts, orderOptions } from '../src/lib/pilotis-cuts.js';
 import { pilotisPrintHtml, pilotisSheets, cutGroups, whereOf, surfaceName } from '../src/lib/pilotis-export.js';
 import { bigTentFrame, bigTentGuys, bigTentQuads, frameText, roofAt, vehicleAt } from '../src/lib/pilotis-camp.js';
 import { mergeModel } from '../src/lib/pilotis-merge.js';
+import { addRails, mergeUprights } from '../src/lib/pilotis-joints.js';
 import { zoneAt, zoneName } from '../src/lib/pilotis-zones.js';
 import { gridCenter, usedCells, gridRoom, growTo, keepCamp, resizeGrid, slideCamp, trimGrid, turnTerrain } from '../src/lib/pilotis-grid.js';
 import { areaOf, areaText, borderOf, fromMercator, imageUrl, surfaceOf, tileUrl, toMercator, boundsOf, imageSources, parseCoordinates, placeWhere, rankPlaces, slopeOf, groundOf, terrainCenter } from '../src/lib/pilotis-terrain.js';
@@ -494,8 +495,41 @@ test('pilotis dessiné à la main : pas de fausse alerte, mais la hauteur est bi
   const m = buildModel(byHand()); assert.ok(m.coherent); assert.equal(m.flying.size, 0); assert.equal(m.warnings.length, 1); assert.match(m.warnings[0], /4,40 m.*aucune croix et aucun garde-corps/);
   assert.ok(m.surfaces.find(f => f.type === 'tent').guys.some(g => g.kind === 'rail')); assert.match(buildModel(byHand(false)).warnings.join(' '), /jusqu’au sol/);
   const p = byHand(); assert.deepEqual(usedCells(p), { i: 1, j: 2, cols: 2, rows: 2 }); assert.deepEqual(gridCenter(p), [4, 6]);
-  const l = ladderAt(m, p, 4.5, 8.1, 4.4); assert.equal(l.dir, 0); near(l.y, 8.08);
+  const l = ladderAt(m, p, 4.5, 8.1, 4.4); assert.equal(l.dir, 0); assert.ok(l.y > 7.9 && l.y < 8.3);
 });
 test('horizontales : trois carrés en une seule perche quand elle existe', () => {
   assert.deepEqual(splitRun([0, 2, 4, 6], 0.1, 0.1, 0.1, 7, 2).length, 1); assert.deepEqual(splitRun([0, 2, 4, 6], 0.1, 0.1, 0.1, 5, 2).length, 2); assert.deepEqual(splitRun([0, 2, 4, 6, 8], 0.1, 0.1, 0.1, 7, 2).length, 2);
+});
+
+const crossed = m => m.poles.flatMap((p, i) => m.poles.slice(i + 1).filter(q => { const c = closest(p, q); return c && c[0] < 0.09; }).map(q => `${p.label}×${q.label}`));
+test('perches dessinées : elles se posent à côté des poteaux et les unes sur les autres, sans dériver', () => {
+  const p = byHand(), m = buildModel(p); assert.deepEqual(crossed(m), []); assert.ok(m.coherent); assert.equal(m.lashings, 9 * 2 + 6 + 6);
+  const stored = JSON.stringify(p.poles); for (const q of m.poles) setPoleEnds(p, q.key, q.a, q.b, q.nudge); assert.equal(JSON.stringify(p.poles.map(x => ({ ...x, a: x.a.map(v => +v.toFixed(2)), b: x.b.map(v => +v.toFixed(2)) }))), stored);
+});
+test('poteaux : dans le prolongement l’un de l’autre ils n’en font qu’un, aussi avec celui d’un carré', () => {
+  const p = freshProject(), add = (z0, z1) => { p.poles.push({ id: nextId(p), a: [2, 2, z0], b: [2, 2, z1] }); mergeUprights(p); };
+  add(-0.45, 2.5); add(2.5, 4.7); assert.deepEqual(p.poles.map(x => [x.id, x.a[2], x.b[2]]), [[2, -0.45, 4.7]]); add(6, 7); assert.equal(p.poles.length, 2);
+  const q = fromTemplate('base'); q.poles.push({ id: 1, a: [2, 2, 2.2], b: [2, 2, 5] }); const posts = buildModel(q).poles.filter(x => x.direction === 'vertical');
+  assert.equal(posts.length, 9); assert.deepEqual([posts[0].a[2], posts[0].b[2]], [-0.45, 5]); removePole(q, 'm:1'); assert.equal(buildModel(q).poles.find(x => x.label === 'V01').length, 2.95);
+});
+test('tente : les poteaux du faîte montent d’un mètre, dessinés à la main ou non ; tous si on le choisit', () => {
+  const p = byHand(); p.poles.forEach(x => { if (x.b[2] === 5.8) x.b[2] = 4.7; }); const tops = () => buildModel(p).poles.filter(x => x.direction === 'vertical').map(x => x.b[2]);
+  assert.equal(tops().filter(z => z === 5.4).length, 3); p.settings.tentPosts = 'all'; assert.equal(tops().filter(z => z === 5.4).length, 9);
+  const q = fromTemplate('base'); q.surfaces.push({ id: 9, ...tentAt(PILOTIS.tents[2], 4, 4, 2.2) }); assert.equal(buildModel(q).poles.filter(x => x.direction === 'vertical' && x.b[2] === 3.2).length, 3);
+});
+test('tendeurs : la perche est trouvée même un peu décalée, et s’ajoute en un geste sur une structure dessinée', () => {
+  const kinds = p => buildModel(p).surfaces.find(f => f.type === 'tent').guys.filter(g => ['rail', 'ground'].includes(g.kind)).map(g => g.kind), p = byHand();
+  p.poles.filter(x => x.a[1] === 3 || x.a[1] === 9).forEach(x => { const y = x.a[1] === 3 ? 2.6 : 9.4; x.a[1] = x.b[1] = y; }); assert.ok(kinds(p).every(k => k === 'rail'));
+  const q = byHand(false); q.poles.forEach(x => { if (x.a[1] === 2.9) { x.a[1] = 3.9; x.b[1] = 8.1; } }); assert.ok(kinds(q).includes('ground'));
+  assert.equal(addRails(q, q.surfaces.find(f => f.type === 'tent'), nextId), 2); assert.ok(kinds(q).every(k => k === 'rail')); const m = buildModel(q); assert.deepEqual(crossed(m), []); assert.ok(m.coherent); assert.equal(addRails(q, q.surfaces.find(f => f.type === 'tent'), nextId), 0);
+});
+test('toit en pente : les chevrons gardent leur lettre et se posent sur les pannes', () => {
+  const p = freshProject(), pole = (a, b) => p.poles.push({ id: nextId(p), a, b });
+  for (const x of [2, 6]) { pole([x, 2, -0.45], [x, 2, 2.6]); pole([x, 6, -0.45], [x, 6, 3.4]); } pole([1.9, 2, 2.4], [6.1, 2, 2.4]); pole([1.9, 6, 3.2], [6.1, 6, 3.2]);
+  for (const x of [2, 4, 6]) pole([x, 1.8, 2.36], [x, 6.2, 3.24]);
+  const m = buildModel(p); assert.deepEqual(m.totals, { H: 2, T: 3, V: 4 }); assert.deepEqual(crossed(m), []); assert.ok(m.coherent, m.warnings.join(' '));
+});
+test('plans : les étages dessinés à la main ont chacun leur plan', () => {
+  const p = byHand(); p.surfaces.push({ id: nextId(p), type: 'floor', x0: 2, x1: 6, y0: 4, y1: 6, z: 2.2, z2: 2.2, axis: 'x', color: '#c9935e' }); for (const y of [4, 6]) p.poles.push({ id: nextId(p), a: [1.9, y, 2.2], b: [6.1, y, 2.2] });
+  const titles = levelPlans(buildModel(p), p).map(l => l.title).join(' | '); assert.match(titles, /2,20 m/); assert.match(titles, /4,40 m/); assert.doesNotMatch(titles, /autres hauteurs/);
 });

@@ -133,7 +133,10 @@ function nodePlan(model, project, z, poles, posts, cfg) {
 
 // Un plan par plancher, puis les perches à d'autres hauteurs, les aménagements et les bâches.
 export function levelPlans(model, project, cfg = PILOTIS, terrainImage = '') {
-  const d = project.settings.diameter, posts = model.poles.filter(isPost), floors = [...new Set(project.squares.map(q => q.z))].sort((a, b) => a - b);
+  const d = project.settings.diameter, posts = model.poles.filter(isPost), floors = [...new Set(project.squares.map(q => q.z))];
+  // Un étage dessiné à la main compte aussi : on le reconnaît à ses planchers et à ses lits.
+  for (const f of project.surfaces) if ((f.type === 'floor' || f.type === 'weave') && f.z > 0.3 && !floors.some(z => Math.abs(z - f.z) <= 0.3)) floors.push(f.z);
+  floors.sort((a, b) => a - b);
   const groups = new Map();
   for (const p of model.poles) { if (isPost(p) || isUpper(p)) continue; const k = levelOf(p, floors); groups.set(k, [...(groups.get(k) || []), p]); }
   const flats = model.surfaces.filter(f => !f.object && (f.type === 'floor' || f.type === 'weave')), covers = model.surfaces.filter(f => f.object), tarps = model.surfaces.filter(f => !flats.includes(f) && !f.object);
