@@ -7,6 +7,7 @@ import { pilotisPrintHtml, pilotisSheets, cutGroups, whereOf, surfaceName } from
 import { bigTentFrame, bigTentGuys, bigTentQuads, frameText, roofAt, vehicleAt } from '../src/lib/pilotis-camp.js';
 import { mergeModel } from '../src/lib/pilotis-merge.js';
 import { addRails, drawn, mergeUprights, pitchOf } from '../src/lib/pilotis-joints.js';
+import { netAt, onGrid, resizeNet } from '../src/lib/pilotis-roofs.js';
 import { zoneAt, zoneName } from '../src/lib/pilotis-zones.js';
 import { gridCenter, usedCells, gridRoom, growTo, keepCamp, resizeGrid, slideCamp, trimGrid, turnTerrain } from '../src/lib/pilotis-grid.js';
 import { areaOf, areaText, borderOf, fromMercator, imageUrl, surfaceOf, tileUrl, toMercator, boundsOf, imageSources, parseCoordinates, placeWhere, rankPlaces, slopeOf, groundOf, terrainCenter } from '../src/lib/pilotis-terrain.js';
@@ -562,3 +563,24 @@ test('pentes : deux perches en pente se croisent l’une sur l’autre, et une b
   const m = buildModel(ROOFS['un pan vers l’avant']), t = pitchOf(m.poles, { x0: 2, x1: 6, y0: 2, y1: 6 }, 0.1); assert.equal(t.axis, 'x'); assert.ok(t.z > 2.3 && t.z < 2.45 && t.z2 > 3.1 && t.z2 < 3.25);
   assert.equal(pitchOf(buildModel(ROOFS['un pan vers la droite']).poles, { x0: 2, x1: 6, y0: 2, y1: 4 }, 0.1).axis, 'y'); assert.equal(pitchOf(buildModel(ROOFS['deux pans']).poles, { x0: 2, x1: 6, y0: 2, y1: 6 }, 0.1), null);
 });
+
+const net = (p, type, at, work, below, o = {}) => { p.objects.push({ id: nextId(p), ...netAt(p, type, at, work, below, { cols: 2, rows: 2, dir: 0, slope: 15, ...o }, PILOTIS) }); return p.objects.at(-1); };
+test('toit en pente : sous une terrasse de 4 × 4 m, il utilise ses poteaux et l’eau coule du bon côté', () => {
+  for (const dir of [0, 1, 2, 3]) {
+    const p = freshProject(); for (const i of [1, 2]) for (const j of [1, 2]) addTerrace(p, i, j, 2.2); const o = net(p, 'pitch', [4.3, 3.8], 2.2, 0, { dir });
+    const m = buildModel(p), tarp = m.surfaces.find(f => f.object === 'pitch'), roof = m.poles.filter(x => x.object === 'pitch'); assert.deepEqual([o.x, o.y, o.w, o.l], [4, 4, 4, 4]);
+    assert.deepEqual(crossed(m), [], `sens ${dir}`); assert.ok(m.coherent); assert.equal(m.totals.V, 9); assert.equal(roof.length, 3 + 5); assert.ok(Math.max(tarp.z, tarp.z2) < 1.99);
+    assert.equal(tarp.axis, dir % 2 ? 'y' : 'x'); assert.equal(tarp.z > tarp.z2, dir < 2);
+  }
+});
+test('toit en pente : nombre de cases au choix, avec ses propres poteaux là où il n’y en a pas', () => {
+  const p = freshProject(), o = net(p, 'pitch', [6, 6], 2.5, 0, { cols: 4, rows: 3 }), m = buildModel(p); assert.equal(m.totals.V, 20); assert.deepEqual(crossed(m), []); assert.ok(m.coherent); assert.ok(m.poles.every(x => x.length <= 5));
+  const back = o.y - o.l / 2, rate = o.fall / o.l; resizeNet(o, 'l', 2, 2); assert.equal(o.l, 4); assert.ok(Math.abs(o.y - o.l / 2 - back) < 1e-6); assert.ok(Math.abs(o.fall / o.l - rate) < 0.01); assert.ok(buildModel(p).coherent);
+  o.dir = 1; Object.assign(o, onGrid(o, 2)); assert.equal((o.x - o.l / 2) % 2, 0); const kept = normalizeProject(JSON.parse(JSON.stringify(p))).objects[0]; assert.deepEqual([kept.w, kept.l, kept.fall], [o.w, o.l, o.fall]);
+});
+test('coin coussins : un tissage à mi-étage, accroché aux poteaux, même dessinés à la main', () => {
+  const p = fromTemplate('base'); net(p, 'nook', [3, 3], 2.2, 0, { cols: 1, rows: 1 }); net(p, 'nook', [5, 3], 2.2, 0, { cols: 1, rows: 1 }); const m = buildModel(p);
+  assert.equal(m.totals.V, 9); assert.deepEqual(crossed(m), []); assert.ok(m.coherent); assert.equal(m.beds, 0); const w = m.surfaces.filter(f => f.object === 'nook'); assert.deepEqual([w.length, w[0].z, w[0].area], [2, 1.1, 4]);
+  const h = byHand(); net(h, 'nook', [3, 5], 4.4, 2.2, { cols: 1, rows: 1 }); const n = buildModel(h); assert.equal(n.totals.V, 9); assert.ok(n.coherent); assert.equal(n.surfaces.find(f => f.object === 'nook').z, 3.3);
+});
+test('garde-corps : aux coins d’une terrasse, les mains courantes ne se traversent pas', () => { const p = freshProject(); addTerrace(p, 1, 1, 2.2); assert.deepEqual(crossed(buildModel(p)), []); });

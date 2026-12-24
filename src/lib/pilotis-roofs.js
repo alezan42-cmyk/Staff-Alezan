@@ -1,0 +1,54 @@
+// Toit en pente et coin coussins : une nappe de perches de plusieurs cases, accrochée aux poteaux du pilotis (ou aux siens s'il n'y en a pas).
+// Repère de l'objet : `side` le long de sa largeur, `front` vers le côté bas. h = hauteur du dessus côté arrière, fall = différence de hauteur.
+import { splitRun } from './pilotis.js';
+
+export const NETS = ['pitch', 'nook'];
+const round = (n, d = 3) => { const f = 10 ** d, r = Math.round(n * f) / f; return r === 0 ? 0 : r; };
+const drop = o => (o.type === 'pitch' ? o.fall || 0 : 0);
+export const topAt = (o, front) => o.h - drop(o) * (front + o.l / 2) / o.l;
+const cells = (size, m) => Math.max(1, Math.round(size / m));
+const lines = (size, m) => Array.from({ length: cells(size, m) + 1 }, (_, i) => round(-size / 2 + i * size / cells(size, m)));
+
+// Endroits où il faut un poteau : [side, front, hauteur à atteindre].
+export function netPosts(o, m, d) {
+  return lines(o.l, m).flatMap(f => lines(o.w, m).map(s => [s, f, round(topAt(o, f) - 1.4 * d)]));
+}
+// Pannes d'un poteau à l'autre, puis chevrons (ou transversales) posés dessus tous les mètres.
+export function netPoles(o, { diameter: d, module: m, spacing, overhang, max = Infinity }, foot, hasPost) {
+  const out = [], lean = Math.hypot(1, drop(o) / o.l), rows = lines(o.l, m), cols = lines(o.w, m), last = rows.length - 1;
+  for (const [s, f, z] of netPosts(o, m, d)) if (!hasPost(s, f)) out.push([[s, f, foot], [s, f, z]]);
+  const beams = splitRun(cols, overhang, overhang, overhang, max, 2), spare = overhang + (beams.length > 1 ? d : 0);
+  // Chaque panne passe à côté des poteaux ; deux pannes bout à bout passent chacune d'un côté.
+  rows.forEach((f, i) => beams.forEach((b, n) => { const at = f + (i === last ? -d : d) * (n % 2 ? -1 : 1), z = topAt(o, at) - (0.5 + 1) * d * lean; out.push([[b.from, at, z], [b.to, at, z]]); }));
+  const roof = o.type === 'pitch', count = Math.max(1, cells(o.w, m) * Math.max(1, Math.round(m / spacing)));
+  const rafters = splitRun(rows, spare + (roof ? 0.05 : 0), spare + (roof ? 0.2 : 0), overhang + d, max / lean);
+  for (let k = 0; k <= count; k++) {
+    const s = -o.w / 2 + k * o.w / count, post = cols.some(c => Math.abs(c - s) < 0.05);
+    rafters.forEach((r, n) => { const odd = n % 2, x = s + (k === 0 ? 1 + odd : k === count ? -1 - odd : post ? (odd ? -1 : 1) : odd) * d; out.push([[x, r.from, topAt(o, r.from) - 0.5 * d * lean], [x, r.to, topAt(o, r.to) - 0.5 * d * lean]]); });
+  }
+  return out;
+}
+// Centre qui fait tomber les bords sur la grille, en gardant le coin arrière gauche au plus près.
+export function onGrid(o, m) {
+  const [w, l] = o.dir % 2 ? [o.l, o.w] : [o.w, o.l], fit = (c, size) => round(Math.round((c - size / 2) / m) * m + size / 2);
+  return { x: fit(o.x, w), y: fit(o.y, l) };
+}
+// Nouveau nombre de cases : le coin arrière gauche ne bouge pas.
+export function resizeNet(o, key, count, m) {
+  const corner = () => { const [w, l] = o.dir % 2 ? [o.l, o.w] : [o.w, o.l]; return [o.x - w / 2, o.y - l / 2, w, l]; }, [x, y] = corner(), slope = o.l && drop(o) / o.l;
+  o[key] = round(count * m); if (o.type === 'pitch' && key === 'l') o.fall = round(slope * o.l, 2);
+  const [, , w, l] = corner(); o.x = round(x + w / 2); o.y = round(y + l / 2);
+}
+// Où se pose un toit ou un coin coussins visé à l'étage `work` : juste sous la terrasse s'il y en a une, sinon à cette hauteur ; à mi-étage pour les coussins.
+export function netAt(project, type, point, work, below, { cols, rows, dir, slope }, cfg) {
+  const { module: m, diameter: d } = project.settings, o = { type, x: point[0], y: point[1], dir, z: 0, h: work, w: cols * m, l: rows * m };
+  const odd = (n, v) => (n % 2 ? (Math.floor(v / m) + 0.5) * m : Math.round(v / m) * m), [nx, ny] = dir % 2 ? [rows, cols] : [cols, rows]; o.x = odd(nx, o.x); o.y = odd(ny, o.y);
+  const deck = z => project.squares.some(q => Math.abs(q.z - z) < 0.011 && inside(o, (q.i + 0.5) * m, (q.j + 0.5) * m)) || project.surfaces.some(f => (f.type === 'floor' || f.type === 'weave') && Math.abs(f.z - z) < 0.011 && inside(o, (f.x0 + f.x1) / 2, (f.y0 + f.y1) / 2));
+  o.z = below > 0.01 && deck(below) ? below : 0;
+  if (type === 'nook') { o.h = round((work - below) / 2 + below - o.z, 2); return o; }
+  const steep = slope / 100; o.under = work > 0.01 && deck(work);
+  const top = o.under ? work - 2 * d - 0.05 - steep * (2 * d + 0.1) : work || cfg.prefabs.pitch.h;
+  o.h = round(top - o.z, 2); o.fall = round(Math.min(steep * o.l, Math.max(0.05, o.h - 0.4)), 2); delete o.under;
+  return o;
+}
+const inside = (o, x, y) => { const [w, l] = o.dir % 2 ? [o.l, o.w] : [o.w, o.l]; return Math.abs(x - o.x) < w / 2 && Math.abs(y - o.y) < l / 2; };

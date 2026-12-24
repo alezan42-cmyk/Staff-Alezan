@@ -2,6 +2,7 @@
 // Dimensions de départ : `prefabs` dans src/config/pilotis.config.js. Un objet : { type, x, y, dir, z, h, w, l }
 // x, y = centre ; dir = quart de tour ; z = sol ou plancher où il est posé ; h = hauteur au-dessus de z ; w = largeur ; l = profondeur.
 import { PILOTIS } from '../config/pilotis.config.js';
+import { NETS, netPoles, netPosts, topAt } from './pilotis-roofs.js';
 
 const DIRS = [[0, 1], [1, 0], [0, -1], [-1, 0]]; // avant, droite, arrière, gauche
 const same = (a, b) => Math.abs(a - b) < 0.06;
@@ -10,14 +11,16 @@ const same = (a, b) => Math.abs(a - b) < 0.06;
 function placer(o) { const [fx, fy] = DIRS[o.dir]; return (side, front, z) => [o.x - fy * side + fx * front, o.y + fx * side + fy * front, o.z + z]; }
 
 // Poteaux du pilotis utilisés par l'objet : [x, y, hauteur à atteindre]. Le pilotis les allonge si besoin.
-export function postNeeds(o, module) {
+export function postNeeds(o, module, d = PILOTIS.defaults.diameter) {
+  if (NETS.includes(o.type)) { const at = placer(o); return netPosts(o, module, d).map(([s, f, z]) => at(s, f, z)); }
   if (!['rail', 'bunk', 'dish'].includes(o.type)) return [];
   const at = placer(o), half = o.type === 'dish' ? Math.max(o.w, module) / 2 : o.w / 2;
   return [-half, half].map(side => { const p = at(side, 0, o.h + 0.1); return p; });
 }
 
 // Perches d'un objet. `posts` = poteaux du pilotis [{ x, y }] : un objet accroché à deux poteaux n'en ajoute pas.
-export function prefabPoles(o, { diameter: r, burial, overhang, module }, posts, cfg = PILOTIS) {
+export function prefabPoles(o, settings, posts, cfg = PILOTIS) {
+  const { diameter: r, burial, overhang, module } = settings;
   const at = placer(o), out = [], add = (a, b) => out.push([a, b]), W = o.w / 2, L = o.l / 2;
   // Au sol, les pieds sont enterrés ; sur un plancher, ils descendent le long des perches pour y être brêlés.
   const foot = o.z > 0.01 ? -3 * r : -burial, light = o.z > 0.01 ? -3 * r : -cfg.lightBurial;
@@ -31,7 +34,7 @@ export function prefabPoles(o, { diameter: r, burial, overhang, module }, posts,
       for (const front of [-f + r, f - r]) add(at(-w / 2, front, h - 0.5 * r), at(w / 2, front, h - 0.5 * r));
     }
   };
-  if (o.type === 'ladder') {
+  if (NETS.includes(o.type)) { for (const [a, b] of netPoles(o, settings, foot, (s, f) => { const [x, y] = at(s, f, 0); return posts.some(p => same(p.x, x) && same(p.y, y)); })) add(at(...a), at(...b)); } else if (o.type === 'ladder') {
     const c = cfg.ladder, front = z => c.lean * (o.h - z), half = o.w / 2, top = o.h + c.above, rung = half + 0.1;
     for (const side of [-half, half]) add(at(side, front(0), 0), at(side, front(top), top));
     for (let z = c.step; z <= o.h + 1e-6; z += c.step) add(at(-rung, front(z) + r, z), at(rung, front(z) + r, z));
@@ -75,9 +78,9 @@ export function prefabPoles(o, { diameter: r, burial, overhang, module }, posts,
     for (const h of [o.h - 0.2, o.h - 0.7]) add(at(-W - 0.3, r, h), at(W + 0.3, r, h));
   } else if (o.type === 'rail') {
     // Deux garde-corps voisins passent chacun d'un côté du poteau commun.
-    const along = DIRS[o.dir][0] === 0 ? o.x : o.y, side = Math.round((along - W) / module) % 2 ? -r : r;
+    const along = DIRS[o.dir][0] === 0 ? o.x : o.y, side = Math.round((along - W) / module) % 2 ? -r : r, low = DIRS[o.dir][0] ? r : 0; // au coin, une main courante passe sous l'autre
     for (const s of [-W, W]) if (!hasPost(s)) add(at(s, 0, foot), at(s, 0, o.h + 0.1));
-    for (const h of [o.h / 2, o.h]) add(at(-W - overhang, side, h), at(W + overhang, side, h));
+    for (const h of [o.h / 2, o.h]) add(at(-W - overhang, side, h - low), at(W + overhang, side, h - low));
   } else if (o.type === 'brace') {
     const low = 0.2, high = o.h - 0.45, len = Math.hypot(o.w, high - low), ex = o.w / len * 0.15, ez = (high - low) / len * 0.15;
     for (const k of [1, -1]) add(at(-k * (W + ex), k * r, low - ez), at(k * (W + ex), k * r, high + ez));
@@ -97,6 +100,12 @@ const shelvesOf = (o, cfg) => { const n = cfg.prefabs[o.type].shelves; return Ar
 export function prefabSurfaces(o, cfg = PILOTIS) {
   const at = placer(o), rect = (type, s0, s1, f0, f1, h) => { const a = at(s0, f0, h), b = at(s1, f1, h); return { type, x0: Math.min(a[0], b[0]), x1: Math.max(a[0], b[0]), y0: Math.min(a[1], b[1]), y1: Math.max(a[1], b[1]), z: a[2], z2: a[2], axis: 'x', color: cfg.colors[type] }; };
   const W = o.w / 2, L = o.l / 2;
+  if (o.type === 'nook') return [rect('weave', -W, W, -L, L, o.h)];
+  if (o.type === 'pitch') {
+    // La bâche dépasse du côté bas, pour que l'eau tombe hors du pilotis.
+    const f = rect('slope', -W - 0.05, W + 0.05, -L - 0.1, L + 0.25, 0), high = o.z + topAt(o, -L - 0.1), low = o.z + topAt(o, L + 0.25), back = o.dir === 0 || o.dir === 1;
+    return [{ ...f, axis: o.dir % 2 ? 'y' : 'x', z: back ? high : low, z2: back ? low : high }];
+  }
   if (['table', 'landing', 'fire'].includes(o.type)) return [rect('floor', -W, W, -L, L, o.h)];
   if (o.type === 'latrine') {
     const [a, b] = latrineBars(o), wall = (s0, f0, s1, f1) => ({ ...rect('wall', s0, s1, f0, f1, 0.05), x0: at(s0, f0, 0)[0], y0: at(s0, f0, 0)[1], x1: at(s1, f1, 0)[0], y1: at(s1, f1, 0)[1], z2: o.z + o.h, color: cfg.colors.roof }), s = W - 0.05, f = L - 0.05;

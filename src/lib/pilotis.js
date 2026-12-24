@@ -8,6 +8,7 @@ import { groundOf, normalizeTerrain } from './pilotis-terrain.js';
 import { normalizeZones, zoneModel } from './pilotis-zones.js';
 import { absorbPosts, drawn, isUpright, lying, mergeUprights, raisePosts, settle } from './pilotis-joints.js';
 import { compactLabels } from './pilotis-plans.js';
+import { NETS } from './pilotis-roofs.js';
 import { postNeeds, prefabPoles, prefabSurfaces } from './pilotis-prefabs.js';
 
 const round = (n, d = 3) => { const f = 10 ** d, r = Math.round(n * f) / f; return r === 0 ? 0 : r; };
@@ -66,7 +67,7 @@ export function normalizeProject(raw, cfg = PILOTIS) {
   const poles = list(src.poles).map(p => ({ id: p.id, a: point(p.a), b: point(p.b) })).filter(p => p.a && p.b && distance(p.a, p.b) >= 0.05).map(p => ({ ...p, id: keepId(p.id) }));
   const objects = list(src.objects, 200).filter(o => OBJECTS.includes(o.type)).map(o => ({ id: keepId(o.id), type: o.type, x: num(o.x, -400, 400, 0), y: num(o.y, -400, 400, 0), dir: ((Math.round(Number(o.dir)) || 0) % 4 + 4) % 4, z: num(o.z, 0, cfg.topFloor, 0),
     // Avant les préfabriqués réglables, `h` d'une table valait la hauteur du plancher : on reprend sa vraie hauteur.
-    h: o.w === undefined && cfg.prefabs[o.type].h ? cfg.prefabs[o.type].h : num(o.h, 0.2, 8, cfg.prefabs[o.type].h || settings.height), w: num(o.w, 0.3, 10, cfg.prefabs[o.type].w), l: num(o.l, 0.1, 10, cfg.prefabs[o.type].l) }));
+    h: o.w === undefined && cfg.prefabs[o.type].h ? cfg.prefabs[o.type].h : num(o.h, 0.2, 8, cfg.prefabs[o.type].h || settings.height), w: num(o.w, 0.3, NETS.includes(o.type) ? 40 : 10, cfg.prefabs[o.type].w), l: num(o.l, 0.1, NETS.includes(o.type) ? 40 : 10, cfg.prefabs[o.type].l), ...(o.type === 'pitch' ? { fall: num(o.fall, 0, 6, 0.6) } : {}) }));
   const surfaces = list(src.surfaces, 200).filter(f => SURFACES.includes(f.type)).map(f => ({
     id: keepId(f.id), type: f.type, x0: num(f.x0, -400, 400, 0), y0: num(f.y0, -400, 400, 0), x1: num(f.x1, -400, 400, 0), y1: num(f.y1, -400, 400, 0),
     z: num(f.z, 0, 12, settings.height), z2: num(f.z2, 0, 15, num(f.z, 0, 12, settings.height)), axis: f.axis === 'y' ? 'y' : 'x',
@@ -286,7 +287,7 @@ export function regionsOf(squares) {
 
 export function generatePoles(project, cfg = PILOTIS) {
   const { settings: s, squares } = project, m = s.module, d = s.diameter, max = longestStock(project), out = [];
-  const posts = postsOf(project), tents = project.surfaces.filter(f => f.type === 'tent'), needs = project.objects.flatMap(o => postNeeds(o, m)), ground = groundOf(project);
+  const posts = postsOf(project), tents = project.surfaces.filter(f => f.type === 'tent'), needs = project.objects.flatMap(o => postNeeds(o, m, d)), ground = groundOf(project);
   for (const [key, post] of posts) {
     const high = Math.max(...post.floors), near = ([x, y]) => Math.abs(x - post.x) < 0.06 && Math.abs(y - post.y) < 0.06;
     const top = Math.max(high + s.above, ...tents.filter(f => post.floors.has(round(f.z, 2)) && holdsTent(s, f, post.x, post.y)).map(f => f.z + s.tentPost), ...needs.filter(near).map(n => n[2]));
@@ -360,8 +361,8 @@ const LOOSE = ['table', 'bench', 'fire', 'shelf', 'gate', 'latrine'];
 function liftOf(project, cfg) { const ground = groundOf(project); return o => (ground && o.z < 0.01 && LOOSE.includes(o.type) ? ground(o.x, o.y) : 0); }
 
 export function objectPoles(project, cfg = PILOTIS) {
-  const posts = [...postsOf(project).values()], up = (p, dz) => (dz ? [p[0], p[1], p[2] + dz] : p), lift = liftOf(project, cfg);
-  return project.objects.flatMap(o => prefabPoles(o, project.settings, posts, cfg).map(([a, b], n) => ({ key: `o:${o.id}:${n}`, a: up(a, lift(o)), b: up(b, lift(o)), ...(lift(o) ? { lift: lift(o) } : {}), object: o.type, objectId: o.id })));
+  const posts = [...postsOf(project).values(), ...project.poles.filter(isUpright).map(p => ({ x: p.a[0], y: p.a[1] }))], settings = { ...project.settings, max: longestStock(project) }, up = (p, dz) => (dz ? [p[0], p[1], p[2] + dz] : p), lift = liftOf(project, cfg);
+  return project.objects.flatMap(o => prefabPoles(o, settings, posts, cfg).map(([a, b], n) => ({ key: `o:${o.id}:${n}`, a: up(a, lift(o)), b: up(b, lift(o)), ...(lift(o) ? { lift: lift(o) } : {}), object: o.type, objectId: o.id, ...(NETS.includes(o.type) ? { heavy: true } : {}) })));
 }
 
 // Aperçu d'un objet avant de le poser : ses perches et ses planchers.
@@ -428,16 +429,16 @@ export function buildModel(project, cfg = PILOTIS) {
     built.push(o ? { ...p, a: p.a.map((v, i) => v + o.da[i]), b: p.b.map((v, i) => v + o.db[i]), edited: true } : p);
   }
   for (const p of project.poles) built.push({ key: `m:${p.id}`, a: p.a, b: p.b, manual: true });
-  const s = project.settings, tents = project.surfaces.filter(f => f.type === 'tent' && f.z > 0.01);
+  const s = project.settings, tents = project.surfaces.filter(f => f.type === 'tent' && f.z > 0.01), wants = project.objects.flatMap(o => postNeeds(o, s.module, s.diameter));
   // Un poteau dessiné à la main monte lui aussi assez haut pour la tente posée autour de lui.
   const raised = absorbPosts(built).map(p => {
     if (!p.manual || !isUpright(p)) return p;
-    const [low, high] = p.a[2] < p.b[2] ? ['a', 'b'] : ['b', 'a'], need = Math.max(0, ...tents.filter(f => p[low][2] < f.z - 0.3 && p[high][2] > f.z - 0.3 && holdsTent(s, f, p.a[0], p.a[1])).map(f => f.z + s.tentPost));
+    const [low, high] = p.a[2] < p.b[2] ? ['a', 'b'] : ['b', 'a'], need = Math.max(0, ...tents.filter(f => p[low][2] < f.z - 0.3 && p[high][2] > f.z - 0.3 && holdsTent(s, f, p.a[0], p.a[1])).map(f => f.z + s.tentPost), ...wants.filter(([x, y]) => Math.abs(x - p.a[0]) < 0.06 && Math.abs(y - p.a[1]) < 0.06).map(n => n[2]));
     return need > p[high][2] ? { ...p, [high]: [p[high][0], p[high][1], need] } : p;
   });
   const poles = settle(raisePosts(raised, s.diameter, cfg.postReach), project.surfaces, s.diameter).map(p => {
     const a = vec(p.a), b = vec(p.b), direction = directionOf({ a, b });
-    return { ...p, a, b, direction, prefix: cfg.prefixes[direction === 'oblique' && !p.object ? lying({ a, b }) || direction : direction], length: Math.ceil(distance(a, b) * 100 - 0.01) / 100 };
+    return { ...p, a, b, direction, prefix: cfg.prefixes[direction === 'oblique' && (!p.object || p.object === 'pitch') ? lying({ a, b }) || direction : direction], length: Math.ceil(distance(a, b) * 100 - 0.01) / 100 };
   });
   const mid = (p, i) => (p.a[i] + p.b[i]) / 2;
   // Arrondi à 50 cm : deux perches de la même file, de part et d'autre des poteaux, restent voisines dans la numérotation.
@@ -460,7 +461,7 @@ export function buildModel(project, cfg = PILOTIS) {
   const check = checkStructure({ poles, surfaces, contacts: links, project }, cfg);
   const ground = groundOf(project), vehicles = campVehicles(project, cfg);
   if (ground) { for (const v of vehicles) v.lift = ground(v.x, v.y); for (const f of surfaces) if (isBig(f)) f.lift = ground((f.x0 + f.x1) / 2, (f.y0 + f.y1) / 2); }
-  return { poles, surfaces, vehicles, zones: zoneModel(project, cfg), nodes, flying: check.flying, coherent: !check.problems.length, beds: surfaces.filter(f => f.type === 'weave' && f.object !== 'dish').length, lashings: nodes.reduce((n, x) => n + x.lashings, 0), totals: total, wood: poles.reduce((n, p) => n + p.length, 0), warnings: [...check.problems, ...warningsFor(project, poles, surfaces, cfg), ...campWarnings({ poles, surfaces, vehicles }, cfg)] };
+  return { poles, surfaces, vehicles, zones: zoneModel(project, cfg), nodes, flying: check.flying, coherent: !check.problems.length, beds: surfaces.filter(f => f.type === 'weave' && !['dish', 'nook'].includes(f.object)).length, lashings: nodes.reduce((n, x) => n + x.lashings, 0), totals: total, wood: poles.reduce((n, p) => n + p.length, 0), warnings: [...check.problems, ...warningsFor(project, poles, surfaces, cfg), ...campWarnings({ poles, surfaces, vehicles }, cfg)] };
 }
 
 // Points les plus proches de deux perches : [distance, point au milieu, position 0-1 sur p, position 0-1 sur q].
