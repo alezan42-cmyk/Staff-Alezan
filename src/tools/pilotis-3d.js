@@ -211,7 +211,7 @@ export function createViewer(host, { colors, vehicleShape, nodeColor = '#1f4fa3'
     }
     if (real) { realModel(model, { diameter, hot, showSurfaces }); fitShadow(); invalidate(); return; }
     for (const p of model.poles) {
-      const mesh = poleMesh(p.a, p.b, diameter * (p.object ? 0.75 : 1), material(hot.has(p.key) ? colors.selected : model.flying.has(p.key) ? colors.flying : colors[p.prefix])), edge = outlineOf(mesh); mesh.userData.key = p.key; mesh.userData.pole = true; mesh.castShadow = mesh.receiveShadow = true; world.add(mesh); rims.add(edge);
+      const mesh = poleMesh(p.a, p.b, diameter * (p.object && !p.heavy ? 0.75 : 1), material(hot.has(p.key) ? colors.selected : model.flying.has(p.key) ? colors.flying : colors[p.prefix])), edge = outlineOf(mesh); mesh.userData.key = p.key; mesh.userData.pole = true; mesh.castShadow = mesh.receiveShadow = true; world.add(mesh); rims.add(edge);
       if ((showLabels && p.object !== 'ladder') || selected.has(p.key)) { const s = labelSprite(p.label, colors[p.prefix]), t = p.direction === 'vertical' ? 1 : p.direction === 'x' ? Math.min(0.5, 0.75 / p.length) : p.direction === 'y' ? Math.min(0.5, 1.15 / p.length) : 0.5; s.position.copy(V(p.a.map((v, i) => v + (p.b[i] - v) * t))); s.position.y += 0.12; s.userData.first = selected.has(p.key); labels.add(s); }
     }
     if (showNodes) for (const n of model.nodes) { const s = labelSprite(n.label, nodeColor, true); s.position.copy(V(n.point)); labels.add(s); }
@@ -228,7 +228,7 @@ export function createViewer(host, { colors, vehicleShape, nodeColor = '#1f4fa3'
 
   // Le même modèle en bois, toile et corde. Une sélection ou une perche qui flotte garde sa couleur d'alerte.
   function realModel(model, { diameter, hot, showSurfaces }) {
-    const alert = key => (hot.has(key) ? colors.selected : model.flying.has(key) ? colors.flying : null), size = p => diameter * (p.object ? 0.75 : 1), spin = new THREE.Quaternion();
+    const alert = key => (hot.has(key) ? colors.selected : model.flying.has(key) ? colors.flying : null), size = p => diameter * (p.object && !p.heavy ? 0.75 : 1), spin = new THREE.Quaternion();
     model.poles.forEach((p, i) => {
       const mesh = poleMesh(p.a, p.b, size(p), reality.wood(p.length, i, alert(p.key) || undefined)); mesh.geometry = reality.poleGeo; mesh.quaternion.multiply(spin.setFromAxisAngle(UP, i * 2.4)); mesh.userData.key = p.key; mesh.userData.pole = true; mesh.castShadow = mesh.receiveShadow = true; world.add(mesh);
     });

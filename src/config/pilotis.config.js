@@ -117,6 +117,8 @@ export const PILOTIS = {
     rail: { name: 'Garde-corps', w: 2, l: 0.1, h: 1 },
     brace: { name: 'Croix de stabilité', w: 2, l: 0.1 },              // h = hauteur de l'étage
     bunk: { name: 'Lit superposé', w: 2, l: 1, h: 1 },
+    nook: { name: 'Coin coussins', w: 2, l: 2, h: 1.1 },               // tissage de deux lits de large, à mi-étage
+    pitch: { name: 'Toit en pente', w: 4, l: 4, h: 2.5, slope: 15 },   // slope = pente en %, pour que l'eau coule ; se glisse sous une terrasse s'il y en a une
     table: { name: 'Table et bancs', w: 2.5, l: 0.9, h: 0.8 },
     bench: { name: 'Banc', w: 2, l: 0.3, h: 0.45 },
     fire: { name: 'Table à feu', w: 1.2, l: 0.8, h: 0.5 },
