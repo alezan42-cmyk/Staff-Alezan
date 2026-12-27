@@ -18,6 +18,8 @@
 10. **Les fiches se lisent par groupes** : lignes sur fond blanc, fermer à gauche, enregistrer à droite (`src/components/modal-head.js`). Les listes de choix courtes sont des pastilles, pas des menus déroulants.
 11. **Les personnes ont un visage** : `avatarMarkup` affiche la photo ou, à défaut, les initiales. La photo reste facultative.
 
+12. **Une tâche, une seule fiche.** Un clic l'ouvre directement ; pas de panneau intermédiaire. L'échéance est une date ou un événement du calendrier.
+
 ## Logo
 `public/logo.svg` (complet : connexion, bienvenue) et `public/logo-mark.svg` (sans le texte : barre, lancement, icônes `icon-*.png`). Toujours en noir sur blanc, sans déformation. Un logo envoyé dans Paramètres › Apparence passe devant.
 

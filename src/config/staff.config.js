@@ -36,6 +36,9 @@ export const EVENT_PRESETS = [
   { id: 'allday', label: 'Grande journée', allDay: true }
 ];
 
+// Délais proposés pour une tâche liée à un événement : [jours avant le début, libellé].
+export const TASK_EVENT_OFFSETS = [[0, 'le jour même'], [1, 'la veille'], [3, '3 jours avant'], [7, '1 semaine avant'], [14, '2 semaines avant'], [30, '1 mois avant'], [60, '2 mois avant']];
+
 // Garde-fou : nombre maximal d'occurrences créées en une fois pour un événement récurrent.
 export const MAX_EVENT_REPEATS = 60;
 
