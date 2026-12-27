@@ -146,3 +146,10 @@ body.pil-locked{overflow:hidden}
 .pil-guide li p{margin:0;font-size:14px;line-height:1.5}
 .pil-guide svg{width:100%;max-height:260px}
 @media(max-width:700px){.pil-guide li{grid-template-columns:minmax(0,1fr)}.pil-guide svg{max-height:220px}}
+/* Le projet se règle rarement : replié pour que la construction arrive tout de suite. */
+.pil-models{border-bottom:0;margin-bottom:0;padding-bottom:8px}
+.pil-project{margin-bottom:10px;border-bottom:1px solid var(--edge);padding-bottom:6px}
+.pil-project>summary{cursor:pointer;min-height:40px;display:flex;align-items:center;font-size:13px;font-weight:600;color:var(--green)}
+.pil-project>summary::before{content:'+';width:18px;font-size:17px}
+.pil-project[open]>summary::before{content:'–'}
+@media(max-width:760px){.pil-models .pil-actions{flex-wrap:nowrap;overflow-x:auto;max-width:100%;scrollbar-width:none}.pil-models .pil-actions .button{flex:none}}
