@@ -18,6 +18,8 @@ Il n’y a pas de compte personnel ni d’adresse e-mail du fondateur codés dan
 ## Apparence et menu
 
 - Couleurs, logo et photo : Paramètres › Apparence (aucun code).
+- Logo par défaut, visible avant la connexion : `public/logo.svg`, `public/logo-mark.svg` et `public/icon-*.png` (ou `VITE_STAFF_LOGO`, `VITE_STAFF_LOGO_MARK`).
+- Textes de bienvenue : `src/config/onboarding.config.js`.
 - Menu, onglets du téléphone et icônes des pages, rôles et outils : `src/config/navigation.config.js`.
 - Règles visuelles et rédactionnelles : [`DESIGN.md`](DESIGN.md).
 - Le portail est exclu des moteurs de recherche (`public/_headers`, `index.html`) : à conserver, il contient des données de mineurs.

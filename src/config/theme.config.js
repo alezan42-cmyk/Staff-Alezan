@@ -20,6 +20,12 @@ export const THEME_SETTING_KEY = 'theme';
 
 // Logo et photo d'en-tête (bucket Storage privé « branding », réglage app_settings « branding »).
 export const BRANDING = {
+  // Logo par défaut, visible aussi avant la connexion. Pour un autre staff : remplace public/logo.svg (complet) et
+  // public/logo-mark.svg (version simplifiée pour les petites tailles), plus les icônes public/icon-*.png.
+  // VITE_STAFF_LOGO="" et VITE_STAFF_LOGO_MARK="" : pas de logo, la première lettre du nom est affichée.
+  // Un logo envoyé dans Paramètres › Apparence passe devant celui-ci une fois connecté.
+  defaultLogo: env.VITE_STAFF_LOGO ?? 'logo.svg',
+  defaultMark: env.VITE_STAFF_LOGO_MARK ?? 'logo-mark.svg',
   bucket: 'branding',
   settingKey: 'branding',
   logoMaxPx: 256,     // le logo est redimensionné (PNG, transparence conservée)

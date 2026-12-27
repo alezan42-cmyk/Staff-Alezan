@@ -7,6 +7,10 @@ import { taskSummary, homeSentence, firstSteps, sortOpenTasks, upcoming } from '
 import { firstStepsMarkup } from '../src/components/first-steps.js';
 import { authErrorMessage } from '../src/lib/auth-errors.js';
 import { authPage } from '../src/pages/auth-page.js';
+import { flowSteps, identityErrors } from '../src/pages/welcome-flow.js';
+import { fullLogoMarkup } from '../src/lib/branding.js';
+import { matchesFilter } from '../src/pages/task-pages.js';
+import { WELCOME } from '../src/config/onboarding.config.js';
 import { VIEW_PATHS } from '../src/config/staff.config.js';
 import { NAV_GROUPS, MOBILE_TABS, VIEW_ICONS, ROLE_ICONS, TOOL_ICONS } from '../src/config/navigation.config.js';
 import { iconNames } from '../src/components/icons.js';
@@ -78,4 +82,21 @@ test('portail privé : aucune page indexable', () => {
   assert.match(readFileSync('index.html', 'utf8'), /name="robots" content="noindex/);
   assert.match(readFileSync('public/_headers', 'utf8'), /^\/\*\n\s+X-Robots-Tag: noindex/);
   assert.doesNotMatch(readFileSync('public/robots.txt', 'utf8'), /^Disallow: \/\s*$/m);
+});
+
+test('nouveau chef : seules les étapes utiles, champs obligatoires, pages finales existantes', () => {
+  assert.deepEqual(flowSteps({ canNotify: true, roles: [{}] }), ['welcome', 'identity', 'season', 'roles', 'notify', 'finish']);
+  assert.deepEqual(flowSteps({ canNotify: false, roles: [] }), ['welcome', 'identity', 'season', 'finish']);
+  assert.deepEqual(identityErrors({ first_name: 'A', last_name: ' ', totem: '' }), ['last_name', 'totem']);
+  for (const [name, , , view] of WELCOME.finish) assert.ok(iconNames.includes(name) && VIEW_PATHS[view]);
+});
+
+test('logo : par défaut présent, remplacé par celui du staff, adresse échappée', () => {
+  for (const file of ['logo.svg', 'logo-mark.svg']) assert.match(readFileSync(`public/${file}`, 'utf8'), /^<svg/);
+  assert.match(fullLogoMarkup(null, 'X'), /src="logo\.svg"/);
+  assert.match(fullLogoMarkup('https://a/"x', 'X'), /src="https:\/\/a\/&quot;x"/);
+});
+
+test('filtres de tâches', () => {
+  assert.ok(matchesFilter({ status: 'doing' }, 'active') && !matchesFilter({ status: 'done' }, 'active') && matchesFilter({ status: 'done' }, 'all') && matchesFilter({ status: 'done' }, 'done'));
 });
