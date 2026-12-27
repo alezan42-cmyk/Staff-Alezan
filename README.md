@@ -15,6 +15,13 @@ Le nom affiché, la saison, l’adresse de Supabase et les identifiants Google s
 
 Il n’y a pas de compte personnel ni d’adresse e-mail du fondateur codés dans l’application. Le dépôt GitHub, le projet Supabase et le projet Cloudflare sont trois ressources séparées : pour transférer le projet à l’adresse de l’Alezan, transfère le dépôt à son compte/organisation GitHub, ajoute son compte comme propriétaire/admin de l’organisation Supabase et Cloudflare, puis reconnecte Pages au dépôt. Dans Supabase, invite d’abord le nouveau chef, donne-lui le rôle chef, vérifie sa connexion, puis retire l’ancien administrateur. Les comptes d’authentification sont rattachés à des utilisateurs, pas à l’adresse du créateur du site.
 
+## Apparence et menu
+
+- Couleurs, logo et photo : Paramètres › Apparence (aucun code).
+- Ordre et groupes du menu : `NAV_MAIN`, `NAV_MANAGE` et `NAV_MANAGE_LABEL` dans `src/config/staff.config.js`.
+- Règles visuelles et rédactionnelles : [`DESIGN.md`](DESIGN.md).
+- Le portail est exclu des moteurs de recherche (`public/_headers`, `index.html`) : à conserver, il contient des données de mineurs.
+
 ## Aperçu beta immédiat (sans compte ni configuration)
 
 Le site connecté se lance en local avec `npm install`, puis `npm run dev`. Les comptes, tâches, rôles, scouts et événements sont alors lus et enregistrés dans Supabase. L’adresse locale `http://localhost:5173` ne rend pas le site public et ne nécessite pas Cloudflare.
