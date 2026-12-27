@@ -12,6 +12,12 @@
 5. **Tout se trouve par la recherche** (Ctrl K, ou en haut de l'écran). Elle travaille dans le navigateur sur les données déjà chargées : rien n'est envoyé ni mémorisé.
 6. **L'accueil répond à « que dois-je faire ? »** : une tâche mise en avant, la suite sur une ligne du temps, puis les rendez-vous.
 
+7. **Une question par écran** pour un nouveau chef (`src/pages/welcome-flow.js`) : progression visible, retour possible, « Plus tard » quand c'est facultatif, enregistrement à chaque étape. Ne demander que le nécessaire. Textes : `src/config/onboarding.config.js`.
+8. **On filtre d'un doigt** : pastilles avec le nombre de résultats plutôt que des listes déroulantes.
+
+## Logo
+`public/logo.svg` (complet : connexion, bienvenue) et `public/logo-mark.svg` (sans le texte : barre, lancement, icônes `icon-*.png`). Toujours en noir sur blanc, sans déformation. Un logo envoyé dans Paramètres › Apparence passe devant.
+
 ## Couleurs
 | Jeton | Rôle |
 |---|---|

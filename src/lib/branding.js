@@ -1,6 +1,7 @@
 // Logo et photo d'en-tête : redimensionnement local (retire aussi les métadonnées EXIF/GPS), envoi dans le bucket privé,
 // URL signées pour l'affichage. Les chemins sont mémorisés dans app_settings (clé « branding »).
 import { BRANDING } from '../config/theme.config.js';
+import { esc } from './escape-html.js';
 
 export const BRANDING_KINDS = {
   logo: { max: BRANDING.logoMaxPx, type: 'image/png', ext: 'png', quality: 1 },
@@ -52,15 +53,27 @@ export function applyBranding({ logoUrl, heroUrl }, staffName = 'Staff') {
   applyAppIcons(logoUrl, getComputedStyle(root).getPropertyValue('--green').trim() || '#173f82');
   if (heroUrl) root.style.setProperty('--hero-image', `url("${heroUrl}")`); else root.style.removeProperty('--hero-image');
   root.classList.toggle('has-hero', Boolean(heroUrl));
-  const mark = document.querySelector('.brand-mark');
-  if (!mark) return;
-  mark.classList.toggle('has-logo', Boolean(logoUrl));
-  if (logoUrl) {
-    const img = document.createElement('img');
-    img.src = logoUrl; img.alt = `Logo ${staffName}`; img.className = 'brand-logo';
-    mark.replaceChildren(img);
-  } else mark.textContent = (staffName.trim()[0] || 'S').toLocaleUpperCase('fr-BE');
+  showBrandMark(logoUrl, staffName);
 }
+
+// Emblème de la barre et de l'écran de lancement : logo envoyé, sinon logo par défaut, sinon première lettre du nom.
+export function showBrandMark(logoUrl, staffName = 'Staff') {
+  const url = logoUrl || BRANDING.defaultMark;
+  document.querySelectorAll('.brand-mark').forEach(mark => {
+    mark.classList.toggle('has-logo', Boolean(url));
+    if (!url) { mark.textContent = (staffName.trim()[0] || 'S').toLocaleUpperCase('fr-BE'); return; }
+    if (mark.querySelector('img')?.getAttribute('src') === url) return;
+    const img = document.createElement('img');
+    img.src = url; img.alt = ''; img.className = 'brand-logo';
+    mark.replaceChildren(img);
+  });
+}
+
+// Logo complet des écrans d'accueil. Chaîne vide si le staff n'en a pas.
+export const fullLogoMarkup = (logoUrl, staffName) => {
+  const url = logoUrl || BRANDING.defaultLogo;
+  return url ? `<img src="${esc(url)}" alt="Logo ${esc(staffName)}" class="full-logo">` : '';
+};
 
 // Envoie une nouvelle image, met à jour le réglage puis supprime l'ancienne. Renvoie les chemins à jour.
 export async function uploadBranding(supabase, userId, kind, file, current) {
