@@ -14,6 +14,9 @@
 
 7. **Une question par écran** pour un nouveau chef (`src/pages/welcome-flow.js`) : progression visible, retour possible, « Plus tard » quand c'est facultatif, enregistrement à chaque étape. Ne demander que le nécessaire. Textes : `src/config/onboarding.config.js`.
 8. **On filtre d'un doigt** : pastilles avec le nombre de résultats plutôt que des listes déroulantes.
+9. **On avance ensemble.** L'accueil montre un seul objectif pour tout le staff (`src/config/team-goal.config.js`) : jamais de classement, de score ni de comparaison entre chefs.
+10. **Les fiches se lisent par groupes** : lignes sur fond blanc, fermer à gauche, enregistrer à droite (`src/components/modal-head.js`). Les listes de choix courtes sont des pastilles, pas des menus déroulants.
+11. **Les personnes ont un visage** : `avatarMarkup` affiche la photo ou, à défaut, les initiales. La photo reste facultative.
 
 ## Logo
 `public/logo.svg` (complet : connexion, bienvenue) et `public/logo-mark.svg` (sans le texte : barre, lancement, icônes `icon-*.png`). Toujours en noir sur blanc, sans déformation. Un logo envoyé dans Paramètres › Apparence passe devant.

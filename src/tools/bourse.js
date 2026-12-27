@@ -5,7 +5,6 @@ import './bourse.css';
 import { BOURSE } from '../config/bourse.config.js';
 import { freshState, normalizeState, portfolio, total, rankTeams, changePct, marketMove, randomPct, shock, recordResult, trade, renameTeam, addLog, formatters as fmt } from '../lib/bourse.js';
 import { esc } from '../lib/escape-html.js';
-import { config } from '../config/staff.config.js';
 
 const { euro, num } = fmt;
 const CHANNEL = 'alz-scout-market';
@@ -23,13 +22,11 @@ function loadState() {
 // ---------------------------------------------------------------- écran de jeu
 export function renderBourse() {
   return `<div class="bourse"><div class="wrap">
-  <header class="head"><div class="brand"><div class="logo">B</div><div><h2 style="margin:0;font-size:19px">${esc(BOURSE.title)}</h2><div class="tag">${esc(config.staffName)}</div></div></div>
-    <div class="headbtns"><button data-b="undo" class="gray" title="Annuler la dernière action (Ctrl+Z)">↶ Annuler</button><button data-b="openMarket">Écran des cours ↗</button></div></header>
-  <section class="intro"><h2>Choisissez vos investissements !</h2><p>Chaque patrouille choisit ses actions. Les épreuves changent les liquidités ; les achats, les ventes et les boutons du marché font bouger les cours.</p></section>
+  <header class="head"><p>Les épreuves changent les liquidités. Les achats, les ventes et les boutons du marché font bouger les cours.</p><div class="headbtns"><button data-b="undo" class="gray" title="Annuler la dernière action (Ctrl+Z)">Annuler</button><button data-b="openMarket">Écran des cours ↗</button></div></header>
   <section class="layout">
     <article class="card"><div class="priceLine"><div><h3 data-b="chartTitle">Cours de l’action</h3><div class="muted" data-b="chartSub"></div></div><div class="price" data-b="price"></div></div>
       <div class="chips" data-b="chips"></div><div class="chart"><canvas data-b="chart" aria-label="Évolution du cours de l’action sélectionnée"></canvas></div>
-      <div class="row"><button data-b="up">+ ${BOURSE.marketStepPct} %</button><button data-b="down" class="red">− ${BOURSE.marketStepPct} %</button><button data-b="random" class="gray">🎲 Aléatoire</button><button data-b="shock" class="gray" title="Variation aléatoire de toutes les actions">🌪️ Choc sur tout le marché</button></div></article>
+      <div class="row"><button data-b="up">+ ${BOURSE.marketStepPct} %</button><button data-b="down" class="red">− ${BOURSE.marketStepPct} %</button><button data-b="random" class="gray">Aléatoire</button><button data-b="shock" class="gray" title="Variation aléatoire de toutes les actions">Choc sur tout le marché</button></div></article>
     <div class="side">
       <article class="card"><h3>Classement</h3><div class="muted">Valeur totale = liquidités + portefeuille, et évolution depuis le départ.</div><ol class="rank" data-b="rank"></ol></article>
       <article class="card"><h3>Préparer la partie</h3><div class="basebox"><label>Budget de départ (€)<input data-b="base" type="number" min="0" step="50" value="${BOURSE.startBudget}"></label><button data-b="newGame">Nouvelle partie</button></div>

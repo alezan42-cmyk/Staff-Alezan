@@ -30,10 +30,10 @@ export function renderCoureurDesBois() {
     <div class="tabs" role="tablist"><button class="button small" role="tab" data-tab="codes" aria-selected="true">Codes</button><button class="button secondary small" role="tab" data-tab="memo" aria-selected="false">Mémo du carnet</button></div>
     <div data-panel="codes">
       <p class="subheading">Badge correspondant : tape un message et choisis le code. Les accents sont retirés et tout est mis en majuscules.</p>
+      <fieldset class="segmented"><legend class="sr-only">Sens</legend><label><input type="radio" name="cdb-mode" value="encode" checked><span>Coder</span></label><label><input type="radio" name="cdb-mode" value="decode"><span>Décoder</span></label></fieldset>
       <div class="form-grid">
-        <label>Code<select class="field" id="cdb-code">${CODES.map(code => `<option value="${code.id}">${esc(code.title)}</option>`).join('')}</select></label>
+        <fieldset class="wide chip-fieldset"><legend>Quel code ?</legend><div class="chip-group">${CODES.map((code, i) => `<label class="chip-choice"><input type="radio" name="cdb-code" value="${code.id}" ${i ? '' : 'checked'}><span>${esc(code.title)}</span></label>`).join('')}</div></fieldset>
         <label id="cdb-key-label">Clé<input class="field" id="cdb-key" maxlength="30" autocomplete="off" spellcheck="false"></label>
-        <fieldset class="tool-mode"><legend>Sens</legend><label><input type="radio" name="cdb-mode" value="encode" checked> Coder</label><label><input type="radio" name="cdb-mode" value="decode"> Décoder</label></fieldset>
         <label id="cdb-visual-label"><input type="checkbox" id="cdb-visual"> Dessiner avec des barres | et –</label>
         <label class="wide">Message<textarea class="field" id="cdb-input" rows="3" placeholder="Rendez-vous à minuit"></textarea></label>
       </div>
@@ -54,7 +54,7 @@ export function renderCoureurDesBois() {
 
 export function mountCoureurDesBois(root) {
   const $ = selector => root.querySelector(selector);
-  const code = () => CODES.find(item => item.id === $('#cdb-code').value);
+  const code = () => CODES.find(item => item.id === root.querySelector('input[name="cdb-code"]:checked').value);
   const mode = () => root.querySelector('input[name="cdb-mode"]:checked').value;
 
   function refreshCode() {
@@ -94,8 +94,7 @@ export function mountCoureurDesBois(root) {
     root.querySelectorAll('[data-tab]').forEach(item => { const on = item === button; item.setAttribute('aria-selected', String(on)); item.classList.toggle('secondary', !on); });
     root.querySelectorAll('[data-panel]').forEach(panel => { panel.hidden = panel.dataset.panel !== button.dataset.tab; });
   }));
-  $('#cdb-code').addEventListener('change', refreshCode);
-  root.querySelectorAll('input[name="cdb-mode"]').forEach(radio => radio.addEventListener('change', refreshCode));
+  root.querySelectorAll('input[name="cdb-mode"], input[name="cdb-code"]').forEach(radio => radio.addEventListener('change', refreshCode));
   for (const id of ['#cdb-input', '#cdb-key', '#cdb-visual']) $(id).addEventListener('input', run);
   for (const id of ['#cdb-ref-text', '#cdb-ref-n', '#cdb-ref-start', '#cdb-ref-code']) $(id).addEventListener('input', runReference);
   $('#cdb-copy').onclick = async () => { try { await navigator.clipboard.writeText($('#cdb-output').value); $('#cdb-notice').textContent = 'Copié.'; } catch { $('#cdb-notice').textContent = 'Copie impossible : sélectionne le texte à la main.'; } };
