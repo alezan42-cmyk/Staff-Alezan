@@ -1,0 +1,36 @@
+// Icônes au trait du site, dessinées sur une grille de 24. Pour en ajouter une : un nom et ses tracés.
+const PATHS = {
+  home: '<path d="M3.5 11.2 12 4l8.5 7.2"/><path d="M5.8 9.8v9.7h12.4V9.8"/><path d="M10 19.5v-5h4v5"/>',
+  tasks: '<circle cx="12" cy="12" r="8.8"/><path d="m8.3 12.4 2.7 2.7 4.8-5.3"/>',
+  calendar: '<rect x="3.5" y="5" width="17" height="15.5" rx="3.2"/><path d="M3.5 10h17M8 3.2v3.6M16 3.2v3.6"/>',
+  team: '<circle cx="9" cy="8.5" r="3.1"/><path d="M3.2 19.2c.5-3.3 2.8-4.9 5.8-4.9s5.3 1.6 5.8 4.9"/><circle cx="17.2" cy="9.4" r="2.4"/><path d="M16.6 14.5c2.3.1 3.9 1.5 4.3 4.3"/>',
+  more: '<circle cx="12" cy="12" r="8.8"/><path d="M8 12h.01M12 12h.01M16 12h.01" stroke-width="2.6"/>',
+  flag: '<path d="M5.5 21V3.5"/><path d="M5.5 4.5h12.8l-3 4.3 3 4.2H5.5"/>',
+  list: '<path d="M9 6.5h11M9 12h11M9 17.5h11"/><path d="M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01" stroke-width="2.6"/>',
+  folder: '<path d="M3.5 7.2c0-1.2.8-2 2-2h3.8l2 2.4h7.2c1.2 0 2 .8 2 2v7.7c0 1.2-.8 2-2 2h-13c-1.2 0-2-.8-2-2Z"/>',
+  tool: '<path d="M14.6 6.6a4.2 4.2 0 0 0-5.5 5.3l-5.2 5.2a1.9 1.9 0 0 0 2.7 2.7l5.3-5.2a4.2 4.2 0 0 0 5.4-5.4l-2.5 2.4-2.4-.5-.5-2.4Z"/>',
+  repeat: '<path d="M4.5 11V9.5a3 3 0 0 1 3-3h11"/><path d="m15.8 3.7 2.8 2.8-2.8 2.8"/><path d="M19.5 13v1.5a3 3 0 0 1-3 3h-11"/><path d="m8.2 20.3-2.8-2.8 2.8-2.8"/>',
+  settings: '<path d="M4 7h9M17.5 7H20M4 17h2.5M11 17h9"/><circle cx="15.2" cy="7" r="2.3"/><circle cx="8.8" cy="17" r="2.3"/>',
+  lock: '<rect x="5" y="10.5" width="14" height="9.7" rx="2.6"/><path d="M8.2 10.5V8a3.8 3.8 0 0 1 7.6 0v2.5"/>',
+  person: '<circle cx="12" cy="8.3" r="3.7"/><path d="M4.8 20c.7-3.8 3.4-5.6 7.2-5.6s6.500 1.800 7.200 5.600"/>',
+  code: '<path d="m8 7.500-4.500 4.500L8 16.500M16 7.500l4.500 4.500-4.500 4.500M13.600 5l-3.200 14"/>',
+  check: '<rect x="4" y="4" width="16" height="16" rx="4"/><path d="m8.300 12.300 2.600 2.600 4.900-5.400"/>',
+  mail: '<rect x="3.500" y="5.500" width="17" height="13" rx="3"/><path d="m4.500 8 7.500 5.300L19.500 8"/>',
+  meal: '<path d="M4 12.500h16a8 8 0 0 1-16 0Z"/><path d="M9 9c-1.200-1.400 1.200-2.400 0-4M13.500 9c-1.200-1.400 1.200-2.400 0-4"/>',
+  share: '<circle cx="6.500" cy="12" r="2.500"/><circle cx="17" cy="6.500" r="2.500"/><circle cx="17" cy="17.500" r="2.500"/><path d="m8.800 10.900 6-3.200M8.800 13.100l6 3.200"/>',
+  globe: '<circle cx="12" cy="12" r="8.800"/><path d="M3.300 12h17.400M12 3.200c5 5.300 5 12.300 0 17.600-5-5.300-5-12.300 0-17.600Z"/>',
+  box: '<path d="M4 8.200 12 4l8 4.200v7.600L12 20l-8-4.200Z"/><path d="m4 8.200 8 4.200 8-4.200M12 12.400V20"/>',
+  camera: '<path d="M3.500 9.500c0-1.200.800-2 2-2h2.300l1.400-2.300h5.600l1.400 2.300h2.300c1.200 0 2 .800 2 2V17c0 1.200-.800 2-2 2h-13c-1.200 0-2-.800-2-2Z"/><circle cx="12" cy="13" r="3.300"/>',
+  badge: '<circle cx="12" cy="9.500" r="5.500"/><path d="m8.700 14-1.400 6.500L12 18l4.700 2.500-1.400-6.500"/>',
+  wallet: '<path d="M4 8.500c0-1.500 1-2.500 2.500-2.500H17v3"/><rect x="4" y="9" width="16.500" height="10.500" rx="2.500"/><path d="M16.500 14.200h.01" stroke-width="2.600"/>',
+  star: '<path d="m12 4 2.400 5 5.500.700-4 3.800 1 5.500-4.900-2.700L7.100 19l1-5.500-4-3.800 5.500-.700Z"/>',
+  tent: '<path d="M12 5 3.500 19.500h17Z"/><path d="m12 12-3.500 7.500h7ZM12 5l1.500-2M12 5l-1.500-2"/>',
+  compass: '<circle cx="12" cy="12" r="8.800"/><path d="m15.500 8.500-2 5-5 2 2-5Z"/>',
+  chart: '<path d="M4 4v16h16"/><path d="m7.500 14.500 3.700-4 3 2.500 5-6"/>',
+  search: '<circle cx="10.800" cy="10.800" r="6.300"/><path d="m15.500 15.500 4.700 4.700"/>',
+  pin: '<path d="M12 21c4.500-4.600 6.700-7.900 6.700-10.700a6.700 6.700 0 0 0-13.400 0C5.300 13.100 7.500 16.400 12 21Z"/><circle cx="12" cy="10.300" r="2.300"/>',
+  chevron: '<path d="m9 6 6 6-6 6"/>',
+  panel: '<rect x="3.500" y="4.500" width="17" height="15" rx="3"/><path d="M9.500 4.500v15"/>'
+};
+export const icon = (name, size = 22) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PATHS[name] || PATHS.star}</svg>`;
+export const iconNames = Object.keys(PATHS);

@@ -29,12 +29,6 @@ export const VIEW_PATHS = {
   'Outils': 'outils', 'Paramètres': 'parametres', 'Mon profil': 'profil', 'Vie privée': 'vie-privee', 'Web developer': 'web-developer'
 };
 
-// Menu du haut (ordinateur). « @roles » = menu déroulant des rôles de la personne connectée.
-// Change l'ordre ou déplace une page d'un groupe à l'autre ici ; les noms sont les clés de VIEW_PATHS.
-export const NAV_MAIN = ['Accueil', 'Mes tâches', 'Calendrier', 'Équipe', 'Patrouilles', '@roles', 'TODO', 'Documents', 'Outils'];
-export const NAV_MANAGE = ['Récurrences', 'Paramètres', 'Vie privée'];
-export const NAV_MANAGE_LABEL = 'Gestion';
-
 // Modèles d'horaire proposés dans le formulaire d'événement (modifiables par staff).
 // { id, label, start: 'HH:MM', end: 'HH:MM' } ou { id, label, allDay: true }.
 export const EVENT_PRESETS = [
