@@ -27,20 +27,22 @@ export function calendarYear({ year, events, todayKey, esc }) {
 const ICON_EDIT = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
 const ICON_TRASH = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></svg>';
 
-function agendaCard(event, { esc, todayKey, audienceText }) {
+function agendaCard(event, { esc, todayKey, audienceText, taskCount }) {
   const time = timeBlock(event), range = rangeText(event);
   const meta = [event.location, event.responsible_names?.length ? `Responsables : ${event.responsible_names.join(', ')}` : '', event.audience_ids?.length ? `Pour : ${audienceText(event)}` : ''].filter(Boolean);
+  const linked = taskCount(event);
   const past = (event.ends_at || event.starts_at) < todayKey;
   return `<article class="agenda-event ${eventKind(event)} ${past ? 'is-past' : ''}" data-edit-event="${event.id}" tabindex="0" role="button" aria-label="Modifier ${esc(event.title)}">
 <div class="agenda-time"><strong>${esc(time.main)}</strong>${time.sub ? `<span>${esc(time.sub)}</span>` : ''}</div>
 <div class="agenda-body"><h3>${esc(event.title)}</h3>
 ${range || event.scout_visible || event.audience_ids?.length ? `<div class="agenda-tags">${range ? `<span class="tag">${esc(range)}</span>` : ''}${event.scout_visible ? `<span class="tag scout-tag" title="Dans l’agenda des scouts">Scouts · ${esc(event.scout_kind || '')}</span>` : ''}${event.audience_ids?.length ? '<span class="tag">Personnel</span>' : ''}</div>` : ''}
 ${meta.length ? `<p class="agenda-meta">${meta.map(esc).join(' · ')}</p>` : ''}${event.notes ? `<p class="agenda-note">${esc(event.notes)}</p>` : ''}</div>
-<div class="agenda-actions">${event.photo_url ? `<a class="button secondary small" href="${esc(event.photo_url)}" target="_blank" rel="noopener noreferrer">Photos</a>` : ''}${event.file_url ? `<a class="button secondary small" href="${esc(event.file_url)}" target="_blank" rel="noopener">${esc(event.file_name || 'Fichier')}</a>` : ''}<button type="button" class="icon-button" data-edit-event="${event.id}" title="Modifier" aria-label="Modifier ${esc(event.title)}">${ICON_EDIT}</button><button type="button" class="icon-button danger" data-delete-event="${event.id}" title="Supprimer" aria-label="Supprimer ${esc(event.title)}">${ICON_TRASH}</button></div>
+${linked.total ? `<p class="agenda-tasks">${linked.done} tâche${linked.done > 1 ? 's' : ''} sur ${linked.total} terminée${linked.done > 1 ? 's' : ''}</p>` : ''}
+<div class="agenda-actions">${event.audience_ids?.length || past ? '' : `<button type="button" class="button secondary small" data-event-task="${event.id}">+ Tâche</button>`}${event.photo_url ? `<a class="button secondary small" href="${esc(event.photo_url)}" target="_blank" rel="noopener noreferrer">Photos</a>` : ''}${event.file_url ? `<a class="button secondary small" href="${esc(event.file_url)}" target="_blank" rel="noopener">${esc(event.file_name || 'Fichier')}</a>` : ''}<button type="button" class="icon-button" data-edit-event="${event.id}" title="Modifier" aria-label="Modifier ${esc(event.title)}">${ICON_EDIT}</button><button type="button" class="icon-button danger" data-delete-event="${event.id}" title="Supprimer" aria-label="Supprimer ${esc(event.title)}">${ICON_TRASH}</button></div>
 </article>`;
 }
 
-export function calendarPage({ monthName, days, monthIndex, year, events, esc, todayISO, selectedDay = null, audienceLabel, canShareScouts = false }) {
+export function calendarPage({ monthName, days, monthIndex, year, events, esc, todayISO, selectedDay = null, audienceLabel, canShareScouts = false, taskCount = () => ({ total: 0, done: 0 }) }) {
   const todayKey = todayISO();
   const dayCells = days.map(day => {
     const key = keyOf(day), dayEvents = eventsOn(events, key), outside = day.getMonth() !== monthIndex;
@@ -53,7 +55,7 @@ export function calendarPage({ monthName, days, monthIndex, year, events, esc, t
   const monthEnd = `${year}-${pad(monthIndex + 1)}-${pad(new Date(year, monthIndex + 1, 0).getDate())}`;
   const groups = agendaGroups(events, monthStart, monthEnd, selectedDay);
   const heading = selectedDay ? dayHeading(selectedDay, todayKey) : null;
-  const ctx = { esc, todayKey, audienceText: event => audienceLabel(event) };
+  const ctx = { esc, todayKey, taskCount, audienceText: event => audienceLabel(event) };
   const agenda = groups.map(group => {
     const h = dayHeading(group.key, todayKey);
     return `<section class="agenda-day"><h3 class="agenda-day-title"><span>${esc(h.text)}</span>${h.relative ? `<span class="tag today-tag">${h.relative}</span>` : ''}</h3>${group.items.map(event => agendaCard(event, ctx)).join('')}</section>`;

@@ -357,3 +357,7 @@ Pas de page pour les scouts : ils s'abonnent à un calendrier. Dans le formulair
 **Objectif commun** : l'accueil vise automatiquement le prochain rendez-vous du staff qui a au moins 3 tâches datées à préparer, ou l'objectif choisi avec le bouton « Choisir l'objectif » (titre, date, façon de fêter ça ; réglage `app_settings` « team_goal », sans migration). Les tâches de tous comptent ensemble, sans score par personne. Réglages : `src/config/team-goal.config.js`.
 
 **Icône de l'onglet** : `public/favicon-logo.png` et `public/favicon.ico`. Pour un autre staff, remplace-les avec les autres icônes ; change aussi le nom du fichier dans `index.html`, car Safari garde longtemps l'ancienne icône.
+
+## Tâches liées à un événement
+
+L'échéance d'une tâche est une date, ou un événement du calendrier avec un délai (« Semaine Vélo, 1 semaine avant »). Si l'événement est déplacé, la date suit. « Refaire chaque année » crée un modèle dans **Récurrences** : à la saison suivante, « Générer » recrée la tâche et la relie à l'événement du même nom (majuscules, emojis et année ignorés). S'il n'est pas encore au calendrier, la date se remplit dès qu'il est ajouté. Délais proposés : `TASK_EVENT_OFFSETS` dans `src/config/staff.config.js`. Migration : `supabase/migrations/20270124_task_event_deadline.sql`.
