@@ -1,0 +1,4 @@
+# Portail privé : l'exclusion des moteurs passe par « noindex » (voir _headers et index.html).
+# Ne pas ajouter « Disallow: / » : un robot qui ne peut pas lire la page ne voit pas le « noindex ».
+User-agent: *
+Disallow:

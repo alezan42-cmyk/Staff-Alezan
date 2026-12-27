@@ -19,11 +19,18 @@ export function sanitizeTheme(raw) {
 }
 function safeJson(text) { try { return JSON.parse(text); } catch { return null; } }
 
+// Couleur du texte posé sur l'accent (logo, initiales) : la principale si elle est lisible, sinon noir ou blanc.
+export function textOnAccent({ primary, accent }) {
+  if (contrast(primary, accent) >= 4.5) return primary;
+  return contrast('#000000', accent) >= contrast('#ffffff', accent) ? '#000000' : '#ffffff';
+}
+
 export function applyTheme(theme) {
   const t = sanitizeTheme(theme) || DEFAULT_THEME;
   const root = document.documentElement.style;
   root.setProperty('--green', t.primary);
   root.setProperty('--lime', t.accent);
+  root.setProperty('--on-accent', textOnAccent(t));
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', t.primary);
   try { localStorage.setItem(THEME_STORAGE_KEY, JSON.stringify(t)); } catch { /* stockage indisponible */ }
   return t;

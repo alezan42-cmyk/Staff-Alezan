@@ -12,7 +12,7 @@ export function privacyPage({ staffName, contact, retentionYears, scouts, season
 <p>${contactLine}</p></section>
 <section class="card"><h3>Droits d’une personne</h3>
 <p>Droit d’accès (export JSON) et droit à l’effacement. L’effacement supprime la fiche et tout ce qui y est rattaché (parents, présences, historique).</p>
-<div class="page-actions"><select class="field" id="gdpr-scout"><option value="">Choisir un scout…</option>${options}</select>
+<div class="page-actions"><select class="field" id="gdpr-scout" aria-label="Scout concerné"><option value="">Choisir un scout…</option>${options}</select>
 <button class="button secondary" id="gdpr-export">Exporter (JSON)</button><button class="button danger" id="gdpr-erase">Effacer</button></div>
 <div class="notice" id="gdpr-notice" aria-live="polite"></div></section>
 <section class="card"><h3>Durée de conservation</h3>

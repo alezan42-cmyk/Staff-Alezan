@@ -1,0 +1,36 @@
+# Direction visuelle du portail
+
+À lire avant de modifier l'apparence. Les valeurs vivent dans `styles.css` (`:root` et la section « Direction visuelle ») et `src/config/theme.config.js`.
+
+## Principes
+1. **Utilisable par n'importe quel chef dès le premier jour.** Une page = une question. Le plus utile en haut.
+2. **Le menu ne bouge pas.** Première chose sous l'en-tête, même place partout. Ordre : `NAV_MAIN` et `NAV_MANAGE` dans `src/config/staff.config.js`.
+3. **Une page de rôle commence par l'outil du rôle** (`src/roles/<slug>.js`), puis tâches, Drive, documents et notes de transmission.
+4. **Des aplats.** Pas de dégradé décoratif ni de halo. Seules exceptions : la photo d'en-tête choisie par le staff et les malles du matériel.
+
+## Couleurs
+| Jeton | Rôle |
+|---|---|
+| `--green` | Couleur principale du staff (bleu par défaut) : en-tête, titres, bouton principal |
+| `--lime` | Accent du staff (orange par défaut) : logo, filet, avancement |
+| `--on-accent` | Texte posé sur l'accent, calculé pour rester lisible quel que soit le thème |
+| `--accent-dark`, `--accent-mid`, `--tint` | Déclinaisons de l'accent |
+| `--ink`, `--ink-soft`, `--muted` | Texte principal, secondaire, discret |
+| `--ok`, `--bad` et leurs fonds `-bg` | Réussite, retard ou suppression |
+
+Les deux couleurs du staff se changent dans Paramètres › Apparence, sans toucher au code. Les noms `--green` et `--lime` sont historiques. Ne pas écrire de gris en dur : utiliser `--muted`.
+
+## Texte
+- Police système, sinon DM Sans et Manrope (`--font-ui`, `--font-display`).
+- 12 px minimum (11 px pour les onglets du téléphone), 14 px pour le contenu, 18 px pour un titre de carte.
+- Contraste d'au moins 4,5:1.
+- Tutoiement. Un bouton dit ce qu'il fait (« Publier une annonce »). Un état vide dit quoi faire ensuite. Une erreur donne la marche à suivre.
+
+## Composants
+- Une seule action principale (bouton plein) par carte ; les autres en `secondary` ou `text-button`.
+- Tout champ a un libellé visible ou un `aria-label`.
+- Un lien vers une page est un `<a>` ; une action est un `<button>`.
+- Zones tactiles d'au moins 44 px sur téléphone.
+
+## Vie privée
+Portail privé contenant des données de mineurs : aucune page ne doit être indexée (`public/_headers`, `index.html`). Pas d'outil de mesure d'audience, pas de police ni de script de suivi externe.
