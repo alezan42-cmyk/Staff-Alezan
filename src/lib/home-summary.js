@@ -24,3 +24,12 @@ export function firstSteps({ profileComplete, inSeason, hasRole, season }) {
     { done: hasRole, label: 'Prendre au moins un rôle', hint: 'Coche ta colonne dans le tableau des rôles.', view: 'Paramètres', action: 'Choisir mes rôles' }
   ];
 }
+
+// Ordre utile : en retard, urgent, puis échéance la plus proche ; sans date en dernier.
+export function sortOpenTasks(tasks, today) {
+  const rank = t => t.due_date && t.due_date < today ? 0 : t.priority === 'urgent' ? 1 : 2;
+  return tasks.filter(t => t.status !== 'done').sort((a, b) => rank(a) - rank(b) || (a.due_date || '9999').localeCompare(b.due_date || '9999'));
+}
+
+// Rendez-vous à venir, y compris ceux de plusieurs jours déjà commencés (un camp en cours reste affiché).
+export const upcoming = (events, today) => events.filter(e => (e.ends_at || e.starts_at) >= today);

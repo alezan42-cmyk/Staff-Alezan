@@ -3,10 +3,14 @@
 À lire avant de modifier l'apparence. Les valeurs vivent dans `styles.css` (`:root` et la section « Direction visuelle ») et `src/config/theme.config.js`.
 
 ## Principes
+0. **Des repères déjà connus.** Les grandes applications ont inspiré les principes (recherche en premier, une prochaine action claire, menu groupé, cartes à faire glisser, onglets flottants), jamais leur identité : ni logo, ni couleurs, ni illustrations.
 1. **Utilisable par n'importe quel chef dès le premier jour.** Une page = une question. Le plus utile en haut.
-2. **Le menu ne bouge pas.** Première chose sous l'en-tête, même place partout. Ordre : `NAV_MAIN` et `NAV_MANAGE` dans `src/config/staff.config.js`.
+2. **Le menu ne bouge pas.** Barre latérale sur ordinateur (réductible), onglets flottants et feuille « Plus » sur téléphone. Une seule liste pour les deux : `src/config/navigation.config.js` (groupes, onglets, icônes).
 3. **Une page de rôle commence par l'outil du rôle** (`src/roles/<slug>.js`), puis tâches, Drive, documents et notes de transmission.
 4. **Des aplats.** Pas de dégradé décoratif ni de halo. Seules exceptions : la photo d'en-tête choisie par le staff et les malles du matériel.
+
+5. **Tout se trouve par la recherche** (Ctrl K, ou en haut de l'écran). Elle travaille dans le navigateur sur les données déjà chargées : rien n'est envoyé ni mémorisé.
+6. **L'accueil répond à « que dois-je faire ? »** : une tâche mise en avant, la suite sur une ligne du temps, puis les rendez-vous.
 
 ## Couleurs
 | Jeton | Rôle |
@@ -27,6 +31,8 @@ Les deux couleurs du staff se changent dans Paramètres › Apparence, sans touc
 - Tutoiement. Un bouton dit ce qu'il fait (« Publier une annonce »). Un état vide dit quoi faire ensuite. Une erreur donne la marche à suivre.
 
 ## Composants
+- Rayons : 28 px pour l'accueil et la connexion, 22 px pour une carte, 18 px pour une petite carte, pilule pour les boutons. Une seule ombre : `--shadow-1`.
+- Icônes : `src/components/icons.js`, trait de 1,8 sur une grille de 24. Pas d'émoji.
 - Une seule action principale (bouton plein) par carte ; les autres en `secondary` ou `text-button`.
 - Tout champ a un libellé visible ou un `aria-label`.
 - Un lien vers une page est un `<a>` ; une action est un `<button>`.

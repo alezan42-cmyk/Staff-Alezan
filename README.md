@@ -18,7 +18,7 @@ Il n’y a pas de compte personnel ni d’adresse e-mail du fondateur codés dan
 ## Apparence et menu
 
 - Couleurs, logo et photo : Paramètres › Apparence (aucun code).
-- Ordre et groupes du menu : `NAV_MAIN`, `NAV_MANAGE` et `NAV_MANAGE_LABEL` dans `src/config/staff.config.js`.
+- Menu, onglets du téléphone et icônes des pages, rôles et outils : `src/config/navigation.config.js`.
 - Règles visuelles et rédactionnelles : [`DESIGN.md`](DESIGN.md).
 - Le portail est exclu des moteurs de recherche (`public/_headers`, `index.html`) : à conserver, il contient des données de mineurs.
 
