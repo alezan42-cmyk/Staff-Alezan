@@ -18,7 +18,7 @@ Il n’y a pas de compte personnel ni d’adresse e-mail du fondateur codés dan
 ## Apparence et menu
 
 - Couleurs, logo et photo : Paramètres › Apparence (aucun code).
-- Logo par défaut, visible avant la connexion : `public/logo.svg`, `public/logo-mark.svg` et `public/icon-*.png` (ou `VITE_STAFF_LOGO`, `VITE_STAFF_LOGO_MARK`).
+- Logo par défaut, visible avant la connexion : `public/logo.svg`, `public/logo-mark.svg` et `public/app-icon-*.png` (ou `VITE_STAFF_LOGO`, `VITE_STAFF_LOGO_MARK`).
 - Textes de bienvenue : `src/config/onboarding.config.js`.
 - Menu, onglets du téléphone et icônes des pages, rôles et outils : `src/config/navigation.config.js`.
 - Règles visuelles et rédactionnelles : [`DESIGN.md`](DESIGN.md).
@@ -350,13 +350,13 @@ Classement du défi vélo sur Accueil et validation des km par les responsables 
 
 Pas de page pour les scouts : ils s'abonnent à un calendrier. Dans le formulaire d'un événement, la section « Pour les scouts » choisit ce qui est partagé : type (liste `SCOUT_EVENT_KINDS` dans `src/config/staff.config.js`) et note ; date, heure et lieu viennent de l'événement. Calendrier › « Agenda des scouts » donne le lien d'abonnement (iPhone/Mac ou Google/Outlook) à envoyer ; « Régénérer » invalide l'ancien lien. Le flux est servi par la fonction Edge `calendar-feed` (`?audience=scouts`). Migrations : `20270115_scout_schedule.sql`, `20270116_scout_schedule_feed.sql`.
 
-## Photos de profil et objectif commun
+## Photos de profil et feux de l'accueil
 
 **Photos de profil** : chaque chef ajoute ou retire la sienne dans « Mon profil » (facultatif). La photo est recadrée en carré et débarrassée de ses métadonnées dans le navigateur, puis stockée dans le bucket privé `avatars`, lisible par les chefs uniquement. Chacun n'écrit que dans son dossier ; un Web developer peut supprimer la photo d'un chef parti (Supabase → Storage → `avatars`). Réglages : `src/config/avatar.config.js`. Migration : `supabase/migrations/20270123_profile_photos.sql`. Sans elle, le site affiche les initiales.
 
-**Objectif commun** : l'accueil vise automatiquement le prochain rendez-vous du staff qui a au moins 3 tâches datées à préparer, ou l'objectif choisi avec le bouton « Choisir l'objectif » (titre, date, façon de fêter ça ; réglage `app_settings` « team_goal », sans migration). Les tâches de tous comptent ensemble, sans score par personne. Réglages : `src/config/team-goal.config.js`.
+**Feux de l'accueil** : chaque échéance a son feu (`src/lib/team-goal.js`). Une tâche liée à un événement va dans le feu de cet événement, sinon dans celui du mois de sa date. Une tâche terminée reste dans la liste, cochée, et la flamme grandit ; le feu reste allumé jusqu'à l'échéance. « + Objectif du staff » ajoute un feu qui réunit toutes les tâches avant une date, avec une façon de fêter ça (réglage `app_settings` « team_goal », sans migration). Aucun score par personne. Réglages : `src/config/team-goal.config.js`.
 
-**Icône de l'onglet** : `public/favicon-logo.png` et `public/favicon.ico`. Pour un autre staff, remplace-les avec les autres icônes ; change aussi le nom du fichier dans `index.html`, car Safari garde longtemps l'ancienne icône.
+**Icône de l'onglet** : `public/favicon-32.png`, `public/favicon-96.png` et `public/favicon.ico`. Pour un autre staff, remplace-les avec les autres icônes ; change aussi le nom du fichier dans `index.html`, car Safari garde longtemps l'ancienne icône.
 
 ## Tâches liées à un événement
 

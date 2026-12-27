@@ -64,8 +64,8 @@ import { searchButtonMarkup, openSearch } from './components/search.js';
 import { icon } from './components/icons.js';
 import { avatarUrl, loadAvatars, uploadAvatar, removeAvatar } from './lib/avatars.js';
 import { TEAM_GOAL } from './config/team-goal.config.js';
-import { parseGoal, teamGoal, helpWanted, doneThisWeek } from './lib/team-goal.js';
-import { teamGoalMarkup, goalFields } from './components/team-goal.js';
+import { parseGoal, teamFires, pickFire, doneThisWeek } from './lib/team-goal.js';
+import { teamFiresMarkup, goalFields } from './components/team-goal.js';
 import { modalHead } from './components/modal-head.js';
 import { toolsPage } from './pages/tools-page.js';
 import { dueFromEvent, eventForSeason, eventKey, isStaffEvent, offsetLabel } from './lib/task-event.js';
@@ -102,7 +102,7 @@ const brandName = document.querySelector('#brand-name');
 applyTheme(loadCachedTheme());
 let externalContacts = [];
 let branding = { paths: { logo: null, hero: null }, logoUrl: null, heroUrl: null };
-let supabase, session, profile, activeView = 'Accueil', tasks = [], events = [], scouts = [], members = [], staffEmails = [], patrolScouts = [], scoutYearRecords = [], parentContacts = [], staffContacts = [], patrols = [], patrolSeason = '', settingsSeason = '', roles = [], assignments = [], staffSeasons = [], roleDocuments = [], documents = [], taskTemplates = [], pendingProfiles = [], pendingProfilesError = '', month = new Date(), announcements = [], customGoal = null, yearView = false;
+let supabase, session, profile, activeView = 'Accueil', tasks = [], events = [], scouts = [], members = [], staffEmails = [], patrolScouts = [], scoutYearRecords = [], parentContacts = [], staffContacts = [], patrols = [], patrolSeason = '', settingsSeason = '', roles = [], assignments = [], staffSeasons = [], roleDocuments = [], documents = [], taskTemplates = [], pendingProfiles = [], pendingProfilesError = '', month = new Date(), announcements = [], customGoal = null, openFire = null, yearView = false;
 const seasonNow = new Date().getMonth() >= 7 ? new Date().getFullYear() : new Date().getFullYear()-1;
 // Saison active : réglage « current_season » en base (modifiable depuis Paramètres), sinon VITE_SEASON, sinon calculée selon la date.
 let currentSeason = config.season || `${seasonNow}-${seasonNow+1}`;
@@ -283,35 +283,37 @@ async function privacyView(){
 async function webDeveloperView(){const {data:permissions}=await supabase.from('role_permissions').select('*');shell(webDeveloperPage({roles,esc,email:session?.user?.email||'',permissions:permissions||[]}));document.querySelectorAll('[data-permission]').forEach(box=>box.onchange=async()=>{const row={role_id:box.dataset.permissionRole,permission:box.dataset.permission},notice=document.querySelector('#permission-notice');const {error}=box.checked?await supabase.from('role_permissions').insert(row):await supabase.from('role_permissions').delete().match(row);if(error){box.checked=!box.checked;notice.textContent=error.message;return;}notice.textContent='Enregistré.';});document.querySelectorAll('[data-role-view]').forEach(button=>button.onclick=()=>{activeView=`role:${button.dataset.roleView}`;render()});document.querySelector('#copy-webdeveloper-sql').onclick=async()=>{const sql=buildWebDeveloperSql(session?.user?.email||'');try{await navigator.clipboard.writeText(sql);document.querySelector('#webdeveloper-notice').textContent='SQL copié. Exécute-le après la migration dans Supabase.';}catch{document.querySelector('#webdeveloper-notice').textContent=sql;}};}
 function dashboard() {
   const personal=myTasks(), done=personal.filter(t=>t.status==='done').length, progress=personal.length?Math.round(done/personal.length*100):0;
-  const today=todayISO(),open=sortOpenTasks(personal,today),shown=open.slice(0,4),nextEvents=upcoming(events,today).slice(0,6);
+  const today=todayISO(),open=sortOpenTasks(personal,today),shown=[...open.slice(0,4),...personal.filter(t=>t.status==='done'&&t.completed_at&&String(t.completed_at).slice(0,10)===today)],nextEvents=upcoming(events,today).slice(0,6);
   setAppBadge(open.filter(t=>t.priority==='urgent'||t.due_date&&t.due_date<today).length);
-  const taskCards=shown.map(t=>{const late=Boolean(t.due_date&&t.due_date<today);return {id:t.id,title:t.title,late,canEdit:canManageTask(t),flag:late?`En retard · ${dateLabel(t.due_date)}`:t.priority==='urgent'?'Urgent':t.due_date===today?'Aujourd’hui':'',meta:[taskResponsibility(t),late&&!t.event_id?'':taskDue(t)].filter(Boolean).join(' · ')};});
+  const taskCards=shown.map(t=>{const late=t.status!=='done'&&Boolean(t.due_date&&t.due_date<today);return {id:t.id,title:t.title,done:t.status==='done',late,canEdit:canManageTask(t),flag:t.status==='done'?'':late?`En retard · ${dateLabel(t.due_date)}`:t.priority==='urgent'?'Urgent':t.due_date===today?'Aujourd’hui':'',meta:[taskResponsibility(t),late&&!t.event_id?'':taskDue(t)].filter(Boolean).join(' · ')};});
   const eventCards=nextEvents.map(e=>{const date=new Date(`${e.starts_at}T12:00:00`),last=e.ends_at&&e.ends_at!==e.starts_at?`Jusqu’au ${dateLabel(e.ends_at)}`:'';return {day:e.starts_at,dayNumber:String(date.getDate()),month:new Intl.DateTimeFormat('fr-BE',{month:'short'}).format(date),title:e.title,when:last||(e.all_day||!e.starts_time?'Toute la journée':`${String(e.starts_time).slice(0,5)}${e.ends_time?` – ${String(e.ends_time).slice(0,5)}`:''}`),place:e.location||''};});
   const mine=new Set(myActiveAssignments().map(a=>a.role_id)),shortcuts=[...menuRoles().roles.map(r=>({view:`role:${r.id}`,label:r.name,icon:roleIcon(r)}))].map(item=>({...item,href:viewToHash(item.view,roles)}));
   const team=activeMembers().map(m=>({id:m.id,name:m.totem||m.name,roles:activeAssignments().filter(a=>a.staff_member_id===m.id).map(a=>a.staff_roles?.name).filter(Boolean).join(', ')||'Sans rôle'}));
-  const goal=currentGoal(),mineIds=new Set(personal.map(t=>t.id)),help=helpWanted(goal,mineIds).map(t=>({id:t.id,title:t.title,meta:[taskResponsibility(t),taskDue(t)].filter(Boolean).join(' · ')}));
+  const fires=currentFires(),fire=pickFire(fires,openFire),fireRows=(fire?.tasks||[]).map(t=>({id:t.id,title:t.title,done:t.status==='done',canEdit:canManageTask(t),meta:[taskResponsibility(t),t.due_date?dateLabel(t.due_date):''].filter(Boolean).join(' · ')}));
   shell(homePage({
-    goal:teamGoalMarkup({goal,dateText:goal.date?dateLabel(goal.date):'',help,week:doneThisWeek(tasks,today)}),
+    goal:teamFiresMarkup({fires,fire,rows:fireRows,dateText:fire?.date?`Pour le ${dateLabel(fire.date)}`:'',week:doneThisWeek(tasks,today),visible:TEAM_GOAL.visibleTasks}),
     hero:homeHero({name:firstName(),season:currentSeason,staffName:config.staffName,sentence:homeSentence(taskSummary(personal,today)),progress:{done,total:personal.length,percent:progress}}),
     notices:pushPromptMarkup()+programTodoCard({events:programCandidates(events,members.find(m=>m.id===profile?.id),today),esc}),
     firstSteps:firstStepsMarkup(firstSteps({profileComplete:profileComplete(),inSeason:staffSeasons.some(s=>s.staff_member_id===profile.id&&s.season===currentSeason),hasRole:mine.size>0,season:currentSeason})),
-    announcements:announcementsMarkup(announcements,esc),shortcuts,tasks:taskCards,moreTasks:open.length-shown.length,events:eventCards,members:team,memberCount:team.length})+cyclingHomeCard());
+    announcements:announcementsMarkup(announcements,esc),shortcuts,tasks:taskCards,moreTasks:Math.max(0,open.length-4),events:eventCards,members:team,memberCount:team.length})+cyclingHomeCard());
   document.querySelectorAll('[data-task-card]').forEach(b=>b.onclick=()=>openTask(b.dataset.taskCard));
   document.querySelectorAll('[data-event-day]').forEach(b=>b.onclick=()=>openDay(b.dataset.eventDay));
-  document.querySelector('#edit-goal').onclick=()=>goalModal(goal);
+  document.querySelector('#edit-goal')?.addEventListener('click',()=>goalModal(customGoal&&customGoal.date>=today?customGoal:null));
+  document.querySelectorAll('[data-fire]').forEach(b=>b.onclick=()=>{openFire=b.dataset.fire;const left=document.querySelector('.fire-tabs').scrollLeft;dashboard();document.querySelector('.fire-tabs').scrollLeft=left;document.querySelector(`[data-fire="${CSS.escape(openFire)}"]`)?.focus({preventScroll:true});});
   bindTaskControls();
   bindTaskPanels();bindAnnouncements();
   mountCyclingHome(document.querySelector('#cycling-card'),{supabase,onOpenValidation:()=>{const site=roles.find(r=>r.slug===CYCLING.roleSlug);if(site){activeView=`role:${site.id}`;render();}}});
 }
-const currentGoal=()=>teamGoal({custom:customGoal,tasks,events,today:todayISO()});
+const currentFires=()=>teamFires({custom:customGoal,tasks,events,today:todayISO()});
 function goalModal(goal){
-  openModal('Notre objectif commun',goalFields({goal,minDate:todayISO()}),async v=>{
-    const value={title:v.title.trim(),date:v.date,reward:(v.reward||'').trim(),since:goal.custom&&goal.since?goal.since:todayISO()};
+  openModal('Objectif du staff',goalFields({goal,minDate:todayISO()}),async v=>{
+    const value={title:v.title.trim(),date:v.date,reward:(v.reward||'').trim(),since:goal?.since||todayISO()};
     if(!parseGoal(value))throw new Error('Indique un objectif et une date.');
     const {error}=await supabase.from('app_settings').upsert({key:TEAM_GOAL.settingKey,value:JSON.stringify(value),updated_by:session.user.id},{onConflict:'key'});if(error)throw new Error(error.message);
+    openFire='custom';
   });
-  if(!goal.custom)return;
-  const backdrop=document.querySelector('.modal-backdrop:last-child'),button=document.createElement('button');button.type='button';button.className='button secondary';button.textContent='Revenir à l’objectif automatique';backdrop.querySelector('.modal-actions').append(button);
+  if(!goal)return;
+  const backdrop=document.querySelector('.modal-backdrop:last-child'),button=document.createElement('button');button.type='button';button.className='button secondary';button.textContent='Supprimer cet objectif';backdrop.querySelector('.modal-actions').append(button);
   button.onclick=async()=>{const {error}=await supabase.from('app_settings').delete().eq('key',TEAM_GOAL.settingKey);if(error){backdrop.querySelector('[data-modal-error]').textContent=error.message;return;}backdrop.querySelector('[data-cancel]').click();await bootstrap();};
 }
 function bindAnnouncements(){document.querySelector('#add-announcement').onclick=()=>announcementModal();document.querySelectorAll('[data-edit-announcement]').forEach(button=>button.onclick=()=>announcementModal(announcements.find(item=>item.id===button.dataset.editAnnouncement)));document.querySelectorAll('[data-delete-announcement]').forEach(button=>button.onclick=async()=>{const item=announcements.find(value=>value.id===button.dataset.deleteAnnouncement);if(!item||!confirm(`Supprimer l’annonce « ${item.title} » ?`))return;const {error}=await supabase.from('announcements').delete().eq('id',item.id);if(error){alert(error.message);return;}await bootstrap();activeView='Accueil';render();});}
@@ -453,7 +455,7 @@ function todoView(){
   const fill=()=>{const own=tasks.filter(t=>person.value==='all'||taskOwners(t).some(x=>x===person.value||activeMembers().find(m=>m.name===person.value)?.totem===x));chips.forEach(chip=>{chip.setAttribute('aria-pressed',String(chip.dataset.taskFilter===status));chip.querySelector('span').textContent=own.filter(t=>matchesFilter(t,chip.dataset.taskFilter)).length;});document.querySelector('#task-list').innerHTML=taskRows(own.filter(t=>matchesFilter(t,status)),true,status!=='done');bindTaskPanels();bindTaskControls();};
   chips.forEach(chip=>chip.onclick=()=>{status=chip.dataset.taskFilter;fill();});person.onchange=fill;fill();document.querySelector('#add-task').onclick=()=>taskModal();
 }
-async function setTaskDone(id,done){const {error}=await supabase.from('tasks').update({status:done?'done':'todo',completed_at:done?new Date().toISOString():null}).eq('id',id);if(error)alert(error.message);await bootstrap();const goal=currentGoal();if(!error&&done)toast(goal.tasks.some(t=>t.id===id)?(goal.left?`Merci ! Le staff en est à ${goal.done} sur ${goal.total}.`:'Objectif commun atteint. Bravo à tout le staff !'):'Tâche terminée.',{label:'Annuler',run:()=>setTaskDone(id,false)});}
+async function setTaskDone(id,done){const {error}=await supabase.from('tasks').update({status:done?'done':'todo',completed_at:done?new Date().toISOString():null}).eq('id',id);if(error)alert(error.message);await bootstrap();const fire=currentFires().find(f=>f.kind!=='custom'&&f.tasks.some(t=>t.id===id));if(!error&&done)toast(fire?(fire.left?`Merci ! ${fire.title} : ${fire.done} sur ${fire.total}.`:`${fire.title} : tout est prêt. Bravo à tout le staff !`):'Tâche terminée.',{label:'Annuler',run:()=>setTaskDone(id,false)});}
 let calendarDay=null;
 function calendarView(){
   const y=month.getFullYear(),m=month.getMonth(),first=new Date(y,m,1),offset=(first.getDay()+6)%7,start=new Date(y,m,1-offset),days=Array.from({length:Math.ceil((offset+new Date(y,m+1,0).getDate())/7)*7},(_,i)=>new Date(start.getFullYear(),start.getMonth(),start.getDate()+i));

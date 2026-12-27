@@ -8,8 +8,8 @@ self.addEventListener('push', event => {
   event.waitUntil(self.registration.showNotification(data.title || 'Staff', {
     body: data.body || '',
     tag: data.tag,
-    icon: 'icon-192.png',
-    badge: 'icon-192.png',
+    icon: 'app-icon-192.png',
+    badge: 'app-icon-192.png',
     data: { url: data.url || '#/accueil' },
   }));
 });
