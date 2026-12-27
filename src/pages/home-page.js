@@ -12,7 +12,7 @@ const sectionHead = (id, title, view, label) => `<div class="section-head"><h2 i
 
 // Une tâche = un rond à cocher sur la ligne du temps et une carte à ouvrir. La première est mise en avant.
 function taskItem(task, first) {
-  return `<li class="path-item${first ? ' is-next' : ''}">${task.canEdit ? `<input type="checkbox" class="path-check" data-done="${esc(task.id)}" aria-label="Terminer ${esc(task.title)}">` : '<span class="path-dot" aria-hidden="true"></span>'}<button type="button" class="path-card" data-task-card="${esc(task.id)}">${task.flag ? `<span class="path-flag${task.late ? ' is-late' : ''}">${esc(task.flag)}</span>` : ''}<strong>${esc(task.title)}</strong><span>${esc(task.meta)}</span></button></li>`;
+  return `<li class="path-item${first && !task.done ? ' is-next' : ''}${task.done ? ' is-done' : ''}">${task.canEdit ? `<input type="checkbox" class="path-check" data-done="${esc(task.id)}" ${task.done ? 'checked' : ''} aria-label="${task.done ? 'Rouvrir' : 'Terminer'} ${esc(task.title)}">` : '<span class="path-dot" aria-hidden="true"></span>'}<button type="button" class="path-card" data-task-card="${esc(task.id)}">${task.flag ? `<span class="path-flag${task.late ? ' is-late' : ''}">${esc(task.flag)}</span>` : ''}<strong>${esc(task.title)}</strong><span>${esc(task.meta)}</span></button></li>`;
 }
 
 const eventCard = event => `<button type="button" class="event-card" data-event-day="${esc(event.day)}"><span class="date-tile"><strong>${esc(event.dayNumber)}</strong><span>${esc(event.month)}</span></span><span class="event-card-text"><strong>${esc(event.title)}</strong><span>${esc(event.when)}</span>${event.place ? `<span>${icon('pin', 14)}${esc(event.place)}</span>` : ''}</span></button>`;

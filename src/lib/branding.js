@@ -131,6 +131,7 @@ export async function applyAppIcons(logoUrl, background) {
       return;
     }
     const [i32, i180, i192, i512] = await Promise.all([32, 180, 192, 512].map(size => logoToIcon(logoUrl, size, background)));
+    document.querySelectorAll('link[rel="icon"]').forEach((link, i) => { if (i) link.remove(); });
     setLink('icon', i32, '32x32');
     setLink('apple-touch-icon', i180, '180x180');
     const manifestLink = document.querySelector('link[rel="manifest"]');
